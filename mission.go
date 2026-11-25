@@ -140,13 +140,14 @@ type Trigger struct {
 // 本结构是落盘的执行记录，续作时要靠它把关键结果全量回传给模型
 // （设计定案 3：摘要 + 关键结果全量）。
 type PlanStepRecord struct {
-	Seq      int    `json:"seq"`
-	Tool     string `json:"tool"`
-	Target   string `json:"target,omitempty"`
-	Why      string `json:"why,omitempty"`
-	OK       bool   `json:"ok"`
-	Evidence string `json:"evidence,omitempty"` // 工具结论/复验证据摘要
-	At       string `json:"at"`
+	Seq        int    `json:"seq"`
+	Tool       string `json:"tool"`
+	Target     string `json:"target,omitempty"`
+	Why        string `json:"why,omitempty"`
+	OK         bool   `json:"ok"`
+	Evidence   string `json:"evidence,omitempty"`    // 工具结论/复验证据摘要
+	CauseLayer string `json:"cause_layer,omitempty"` // 失败归因层（observation/fact/inference/decision/execution/verify）
+	At         string `json:"at"`
 }
 
 // PendingStep 断点：待确认/待执行的下一步。续作从这里接着跑。
@@ -169,6 +170,7 @@ type Mission struct {
 	Trigger  Trigger          `json:"trigger"`
 	TraceID  string           `json:"trace_id,omitempty"` // 关联审计轨迹（trace.go）
 	Plan     []PlanStepRecord `json:"plan,omitempty"`     // 已完成步骤
+	Planned  *AgentPlanRecord `json:"planned,omitempty"`  // 动手前登记的未来计划（未执行步骤也保留）
 	Pending  *PendingStep     `json:"pending,omitempty"`  // 断点
 	Playbook string           `json:"playbook,omitempty"` // 套用的预案 ID（Phase 2 起）
 	// Draft 预案起草的**未执行**步骤（Phase 2）。与 Plan（已发生）严格分开：

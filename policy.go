@@ -96,6 +96,9 @@ type policyRule struct {
 var policyRules = map[string]policyRule{
 	// ---- 只读：直接执行 ----
 	"get_system_state":   {PolicyAuto, false, "读取环境状态，无副作用"},
+	"get_facts":          {PolicyAuto, false, "读取事实账本，无副作用"},
+	"propose_plan":       {PolicyAuto, false, "登记执行计划，只写内存与行动记录，不改变环境"},
+	"verify_goal":        {PolicyAuto, false, "目标级验收只读：service/http/db_table，不改变环境"},
 	"get_logs":           {PolicyAuto, false, "读取日志，无副作用"},
 	"get_diag_report":    {PolicyAuto, false, "生成诊断报告，无副作用"},
 	"run_detection":      {PolicyAuto, false, "环境检测只读取版本信息"},

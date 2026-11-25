@@ -79,7 +79,7 @@ func errMissionTerminal(s string) error { return missionStateErr(s) }
 
 // aiMissionStep 落盘一个已完成步骤（断点续作的回放点）。
 // 普通对话（未绑定行动）时是 no-op。
-func aiMissionStep(tool, target, why string, ok bool, evidence string) {
+func aiMissionStep(tool, target, why string, ok bool, evidence string, cause ...string) {
 	s := aiMissionCur
 	if s == nil {
 		return
@@ -88,20 +88,45 @@ func aiMissionStep(tool, target, why string, ok bool, evidence string) {
 	if !ok {
 		s.fails++
 	}
+	causeLayer := ""
+	if len(cause) > 0 {
+		causeLayer = cause[0]
+	}
 	rec := PlanStepRecord{
 		Seq: s.steps, Tool: tool, Target: target, Why: why,
 		OK: ok, Evidence: truncateRunes(strings.TrimSpace(evidence), 300),
-		At: time.Now().Format(time.RFC3339),
+		CauseLayer: causeLayer,
+		At:         time.Now().Format(time.RFC3339),
 	}
 	// 每步**立即落盘**：断流时已发生的步骤不丢，续作从这里回放。
 	// 落盘失败只告警不打断执行——执行本身比记录重要。
 	if _, err := missionUpdate(s.id, func(x *Mission) error {
 		x.Plan = append(x.Plan, rec)
+		// 计划随步骤一起落盘：续作不能只知道“已完成什么”，
+		// 还要知道“原本还打算做什么”。
+		if snap := aiAgentPlanSnapshot(); snap != nil {
+			x.Planned = snap
+		}
 		// 有新步骤落地 = 断点已过去
 		x.Pending = nil
 		return nil
 	}); err != nil {
 		warn(scSys, "行动", "步骤落盘失败（%s: %s）：%v", tool, target, err)
+	}
+}
+
+// aiMissionPlanSet 在计划刚登记、还没有任何步骤时也落一次盘。
+// 否则用户在第一歩前关页面，续作只能看到一句目标，计划白白丢了。
+func aiMissionPlanSet(rec *AgentPlanRecord) {
+	s := aiMissionCur
+	if s == nil || rec == nil || len(rec.Steps) == 0 {
+		return
+	}
+	if _, err := missionUpdate(s.id, func(x *Mission) error {
+		x.Planned = rec
+		return nil
+	}); err != nil {
+		warn(scSys, "行动", "计划落盘失败：%v", err)
 	}
 }
 
@@ -204,6 +229,13 @@ func aiMissionResumeContext() string {
 	}
 	if m.Pending != nil {
 		b.WriteString("断点：等待确认「" + m.Pending.Note + "」（工具 " + m.Pending.Tool + "）——请提醒用户确认，不要自行执行。\n")
+	}
+	// 未来计划：只回放已完成步骤是不够的，续作必须知道“原本还打算做什么”。
+	if m.Planned != nil {
+		if s := aiAgentPlanPrompt(m.Planned); s != "" {
+			b.WriteString(s)
+			b.WriteString("\n")
+		}
 	}
 	// 预案起草步骤（Phase 2）：只给顺序，不给"免确认"的借口。
 	if len(m.Draft) > 0 {

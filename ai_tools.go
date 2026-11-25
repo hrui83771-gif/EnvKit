@@ -758,6 +758,11 @@ func aiHealthSnapshotFor(task string) string {
 			snap["project"] = pm
 		}
 	}
+	// 事实账本（Harness 第一层）：不是再塞一份状态，而是给状态补上
+	// source / observed_at / ttl / confidence / depends_on。
+	// 它让模型能区分“配置写的”与“刚刚探测到的”，也让“这条过期了要重采”
+	// 成为可执行判断，而不是每轮重新探索。
+	snap["facts"] = agentFactLines(agentFacts())
 	// 启动方式推断（v2.1）：把"会跑什么命令、依据是什么"直接告诉模型，
 	// 而不是让它猜。launch_plan 是人类可读的一句话，launch 是结构化明细。
 	if lp := currentLaunchPlan(); lp.WebScript != "" || lp.BackendFile != "" {
@@ -890,6 +895,22 @@ const aiSystemPrompt = `你是 EnvKit 的内置运维助手。EnvKit 是一个 W
    - 做任何动作前先调 recall_lessons 查一次；命中"反复失败"时**不要原样重试**，先换思路或先问用户。
    - 用户口述了长期规矩（"以后备份前先停服务""别动 X"之类）→ 用 manage_memories(op=add) 记下来，下次仍然生效。
 
+10b. 事实账本（快照里的 facts / get_facts）：
+   - 每条事实都带 source（config/runtime/probe/verify/inferred）、observed_at、ttl、confidence。
+   - **source=config 只代表"用户这样配置"，不代表实测为真**；与 probe/runtime 冲突时，先复验再下结论，不要站队。
+   - 标了 STALE 的事实已经过期，必须重新探测；不要把过期值当现状。
+   - 需要判断“停 A 会不会影响 B”时，先看 service.*.depends_on，不要只看当前进程。
+
+10c. 行动计划（propose_plan）：
+   - 多步任务、或包含写操作的任务，**动手前先调用 propose_plan**，写清目标、步骤、每步预期证据；一步任务不必调用。
+   - 计划不是审批，不会打断用户；写操作仍会弹确认。
+   - 执行中可因现场变化偏离，但计划外写操作会被记录为 deviation。出现偏离时，在最终回答里说明原因，不要假装按原计划执行。
+   - 计划的成败只认工具/复验结果，不由你的自述决定。
+
+10d. 目标级验收（verify_goal）：
+   - 涉及“项目能不能用 / 能不能演示 / 登录和查询是否正常”时，用 verify_goal 做业务级检查（service / http / db_table），不要只用 verify_environment 的端口结论。
+   - **后端进程在 ≠ 用户目标达成**；没有目标级证据时，明确说“环境在，但业务目标未验收”。
+
 11. **结论块（每次回答末尾必须带）**：
    - 回答的**最后**必须是这一块，三个字段名固定、每个字段一行、值只从括号里选：
 
@@ -1006,7 +1027,13 @@ func aiExecTool(name string, args map[string]any) (string, error) {
 	// 详情页什么也画不出来。不是渲染坏了，是真没记。
 	// 与 policy gate 同一个理由：**新增执行路径时不该还要记得加记录**。
 	t0 := time.Now()
+	tgt := policyTargetOf(name, args)
+	// 计划匹配放在执行前：只有“写操作不在计划内”才记 deviation，只读探索不拦。
+	aiAgentPlanObserve(name, tgt, t.Write)
 	out, err := t.Execute(args)
+	cause := classifyFailureCause(name, err, out)
+	// 计划步骤的成败只认工具/复验结果，不看模型自述。
+	aiAgentPlanResult(name, tgt, err == nil, out, cause)
 	traceToolStep(name, args, out, err, time.Since(t0).Milliseconds())
 	return out, err
 }

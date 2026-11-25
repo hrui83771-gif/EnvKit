@@ -605,7 +605,8 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			}
 			tgt := policyTargetOf(tool, args)
 			sseToolResult(w, fl, tool, firstLines(resText, 300), exErr == nil)
-			aiMissionStep(tool, tgt, planLine(tool, tgt), exErr == nil, resText)
+			aiMissionStep(tool, tgt, planLine(tool, tgt), exErr == nil, resText,
+				classifyFailureCause(tool, exErr, resText))
 			// 用 user 消息承载工具结果（避免合成 assistant+tool 触发 thinking 模型 400）
 			msgs = append(msgs, aiToolResultAsUser(tool, aiClampToolResult(tool, resText), lang))
 		}
@@ -617,6 +618,10 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 	budget := budgetFor(aiTaskHint(msgs))
 	gov := newBudgetGovernor(budget)
 	plan := &planTrack{}
+	// ActionPlan：本回合的动作契约。propose_plan 会写进这个对象；
+	// 工具执行层按它匹配步骤、记录偏离，Mission 收口时随步骤落盘。
+	agentPlan := &AgentPlanRecord{}
+	defer aiAgentPlanBind(agentPlan)()
 	rp := newReplan()
 	// v2.7：本回合是否出现过工具失败。结局判定要用它——
 	// 「答完了」与「做成了」不是一回事，中间差的就是这个。
@@ -1256,7 +1261,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				hasToolFailure = true
 				sseToolResult(w, fl, a.Name, firstLines(toolMsg.Content, 300), false)
 				aiMissionStep(a.Name, policyTargetOf(a.Name, args),
-					planLine(a.Name, policyTargetOf(a.Name, args)), false, toolMsg.Content)
+					planLine(a.Name, policyTargetOf(a.Name, args)), false, toolMsg.Content, causeDecision)
 				continue
 			case def.Write && verdict.NeedsConfirm():
 				// 写工具：转确认流程。v3.2 起**不再结束回合**——就地等用户点按，
@@ -1319,9 +1324,15 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				// 结果交给公共尾巴统一 append（role=tool + tool_call_id 成对出现）
 				toolMsg.Content = aiClampToolResult(a.Name, confirmRes)
 				// 行动落盘（T2）：写工具经确认执行的这一步同样记账
+				confirmCause := ""
+				if !d.Proceed {
+					confirmCause = causeDecision
+				} else if !aiToolOKFromText(confirmRes) {
+					confirmCause = classifyFailureText(a.Name, confirmRes)
+				}
 				aiMissionStep(a.Name, policyTargetOf(a.Name, args),
 					planLine(a.Name, policyTargetOf(a.Name, args)),
-					d.Proceed && aiToolOKFromText(confirmRes), confirmRes)
+					d.Proceed && aiToolOKFromText(confirmRes), confirmRes, confirmCause)
 				if !d.Proceed {
 					hasToolFailure = true
 				}
@@ -1369,7 +1380,8 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				sseToolResult(w, fl, a.Name, firstLines(toolMsg.Content, 300), exErr == nil)
 				// 行动落盘（Phase 1 T2）：每个步骤完成即写 PlanStepRecord，
 				// 断流时已发生的步骤不丢——续作靠它回放。
-				aiMissionStep(a.Name, tgt, planLine(a.Name, tgt), exErr == nil, toolMsg.Content)
+				aiMissionStep(a.Name, tgt, planLine(a.Name, tgt), exErr == nil, toolMsg.Content,
+					classifyFailureCause(a.Name, exErr, toolMsg.Content))
 				// ---- v2.9：复验结果上界面 ----
 				//
 				// 以前用户看到的是**模型对复验结果的转述** ——

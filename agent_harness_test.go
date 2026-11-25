@@ -1,0 +1,238 @@
+package main
+
+// agent_harness_test.go —— 新增 Harness 结构件的确定性测试。
+//
+// 这些测试不依赖真实上游模型，也不依赖本机 MySQL：
+//   - ActionPlan 测声明/匹配/偏离/落盘快照；
+//   - 失败归因测六层的分类边界；
+//   - GoalVerify 测 HTTP 业务探针与 URL 边界；
+//   - Fact ledger 测渲染与关键事实字段。
+//
+// 真正的服务/数据库验收由 verify_goal 的 service/db_table 分支在集成环境跑，
+// 这里只固定“判据不能被文案自由发挥”的部分。
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestAgentPlanTracksDeviation(t *testing.T) {
+	cleanup := aiAgentPlanBind(&AgentPlanRecord{})
+	defer cleanup()
+
+	out, err := aiAgentPlanDeclare("把后端起起来并确认端口", []AgentPlanStep{
+		{Tool: "start_service", Target: "backend", Why: "先恢复后端", ExpectedEvidence: []string{"端口监听", "HTTP 握手"}},
+		{Tool: "verify_goal", Target: "backend", Why: "确认目标达成", ExpectedEvidence: []string{"目标验收 PASS"}},
+	})
+	if err != nil {
+		t.Fatalf("登记计划失败：%v", err)
+	}
+	if !strings.Contains(out, "不是审批") {
+		t.Fatalf("计划返回没有说明非审批语义：%s", out)
+	}
+
+	aiAgentPlanObserve("start_service", "backend", true)
+	aiAgentPlanResult("start_service", "backend", true, "已启动 pid=123", "")
+
+	// 计划外的写操作：必须被记录，但不能阻断执行。
+	aiAgentPlanObserve("stop_service", "backend", true)
+
+	snap := aiAgentPlanSnapshot()
+	if snap == nil {
+		t.Fatal("计划快照为空")
+	}
+	if len(snap.Steps) != 2 {
+		t.Fatalf("计划步数 = %d，期望 2", len(snap.Steps))
+	}
+	if snap.Steps[0].Status != "done" {
+		t.Fatalf("第一步状态 = %q，期望 done", snap.Steps[0].Status)
+	}
+	if len(snap.Deviations) != 1 {
+		t.Fatalf("偏离数 = %d，期望 1", len(snap.Deviations))
+	}
+	if !strings.Contains(snap.Deviations[0].Reason, "不在已登记计划内") {
+		t.Fatalf("偏离原因不对：%s", snap.Deviations[0].Reason)
+	}
+
+	// 已经执行过一步后不允许整张替换，避免“已完成步骤”失去归属。
+	if _, err := aiAgentPlanDeclare("换一个计划", []AgentPlanStep{{Tool: "stop_service", Target: "backend"}}); err == nil {
+		t.Fatal("计划开始执行后仍允许整张替换")
+	}
+}
+
+func TestAgentPlanRequiresBind(t *testing.T) {
+	// 不 bind：模拟在 AI 回合外调用 propose_plan。
+	if _, err := aiAgentPlanDeclare("无回合计划", []AgentPlanStep{{Tool: "get_logs"}}); err == nil {
+		t.Fatal("回合外登记计划应失败")
+	}
+}
+
+func TestAgentPlanReadOnlyOutsidePlanIsNotDeviation(t *testing.T) {
+	cleanup := aiAgentPlanBind(&AgentPlanRecord{})
+	defer cleanup()
+	if _, err := aiAgentPlanDeclare("查日志后启动", []AgentPlanStep{
+		{Tool: "start_service", Target: "backend"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 计划只写了启动；中间临时查日志是合理探索，不应记偏离。
+	aiAgentPlanObserve("get_logs", "start", false)
+	snap := aiAgentPlanSnapshot()
+	if len(snap.Deviations) != 0 {
+		t.Fatalf("只读探索被误记为偏离：%+v", snap.Deviations)
+	}
+}
+
+func TestClassifyFailureCause(t *testing.T) {
+	cases := []struct {
+		name string
+		tool string
+		err  error
+		res  string
+		want string
+	}{
+		{"读文件失败", "read_file", errors.New("读取失败：no such file"), "", causeObservation},
+		{"JSON解析失败", "get_system_state", errors.New("JSON 解析失败"), "", causeFact},
+		{"启动方式未识别", "start_service", errors.New("启动方式未识别，无法确定入口"), "", causeInference},
+		{"参数不合规", "start_service", errors.New("参数不合规：service 必须是 web/backend/all"), "", causeDecision},
+		{"端口占用", "start_service", errors.New("端口 8080 被占用"), "", causeExecution},
+		{"复验未通过", "verify_goal", errors.New("复验未通过：目标未达成"), "", causeVerify},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := classifyFailureCause(c.tool, c.err, c.res); got != c.want {
+				t.Fatalf("归因 = %q，期望 %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestGoalHTTPCheck(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/bad" {
+			http.Error(w, "down", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("envkit-ok"))
+	}))
+	defer srv.Close()
+
+	pass := goalCheckHTTP(GoalCheck{Kind: "http", URL: srv.URL + "/", ExpectStatus: 200, Contains: "envkit-ok"})
+	if !pass.OK || pass.Unknown {
+		t.Fatalf("正常 HTTP 检查应 PASS：%+v", pass)
+	}
+	if len(pass.Evidence) == 0 || !strings.Contains(strings.Join(pass.Evidence, "；"), "正文包含") {
+		t.Fatalf("PASS 缺少正文证据：%+v", pass.Evidence)
+	}
+
+	fail := goalCheckHTTP(GoalCheck{Kind: "http", URL: srv.URL + "/bad", ExpectStatus: 200})
+	if fail.OK {
+		t.Fatalf("500 响应不应 PASS：%+v", fail)
+	}
+	if fail.Cause != causeVerify {
+		t.Fatalf("状态码不符归因 = %q，期望 %q", fail.Cause, causeVerify)
+	}
+
+	// 连不上属于“已执行、未验到”，不能混成“业务失败”。
+	unknown := goalCheckHTTP(GoalCheck{Kind: "http", URL: "http://127.0.0.1:1/", ExpectStatus: 200})
+	if unknown.OK || !unknown.Unknown {
+		t.Fatalf("连接失败应为 UNKNOWN：%+v", unknown)
+	}
+}
+
+func TestGoalVerificationAggregates(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	out, err := runGoalVerification("项目可演示", []GoalCheck{
+		{Kind: "http", URL: srv.URL + "/", ExpectStatus: 200, Contains: "ok"},
+	})
+	if err != nil {
+		t.Fatalf("目标验收应通过：%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "已复验通过（目标级）") {
+		t.Fatalf("通过结论缺少目标级措辞：%s", out)
+	}
+
+	_, err = runGoalVerification("项目可演示", []GoalCheck{
+		{Kind: "http", URL: srv.URL + "/", ExpectStatus: 500},
+	})
+	if err == nil {
+		t.Fatal("状态码不符时目标验收不应返回成功")
+	}
+	if !strings.Contains(err.Error(), "复验未通过") {
+		t.Fatalf("失败结论缺少“复验未通过”：%v", err)
+	}
+}
+
+func TestGoalProbeHostBoundary(t *testing.T) {
+	for _, host := range []string{"localhost", "127.0.0.1", "::1", "192.168.1.10", "10.0.0.5"} {
+		if !goalProbeHostAllowed(host) {
+			t.Fatalf("本机/私网地址 %q 被拒绝", host)
+		}
+	}
+	for _, host := range []string{"example.com", "8.8.8.8", "1.1.1.1"} {
+		if goalProbeHostAllowed(host) {
+			t.Fatalf("外网地址 %q 不应放行", host)
+		}
+	}
+}
+
+func TestGoalDBTableRejectsBadIdentifier(t *testing.T) {
+	res := goalCheckDBTable(GoalCheck{Kind: "db_table", Table: "bad;drop"})
+	if res.OK || res.Cause != causeDecision {
+		t.Fatalf("非法表名应被决策层拒绝：%+v", res)
+	}
+}
+
+func TestAgentFactsBuild(t *testing.T) {
+	facts := agentFacts()
+	if len(facts) == 0 {
+		t.Fatal("事实账本为空")
+	}
+	keys := map[string]bool{}
+	for _, f := range facts {
+		keys[f.Key] = true
+		if f.Key == "" {
+			t.Fatal("存在空 key 的事实")
+		}
+	}
+	for _, want := range []string{"runtime.phase", "env.ready", "db.connected", "chain.node_alive"} {
+		if !keys[want] {
+			t.Fatalf("事实账本缺少 %q；实际 keys=%v", want, keys)
+		}
+	}
+}
+
+func TestAgentFactLinesCarryProvenance(t *testing.T) {
+	lines := agentFactLines([]AgentFact{
+		{Key: "service.backend.phase", Value: "running", Source: "runtime", ObservedAt: "2026-11-25 10:00:00", TTLSeconds: 15},
+		{Key: "service.backend.depends_on", Value: []string{"mysql"}, Source: "config", Confidence: 1},
+		{Key: "db.connected", Value: false, Source: "probe", Stale: true},
+	})
+	for _, want := range []string{"source=runtime", "source=config", "STALE", "depends_on", "mysql"} {
+		if !strings.Contains(lines, want) {
+			t.Fatalf("事实渲染缺少 %q：\n%s", want, lines)
+		}
+	}
+}
+
+func TestHarnessToolsRegisteredReadOnly(t *testing.T) {
+	t.Logf("registered tools = %d", len(aiToolRegistry))
+	for _, name := range []string{"get_facts", "propose_plan", "verify_goal"} {
+		tool, ok := aiToolRegistry[name]
+		if !ok {
+			t.Fatalf("工具 %s 未注册", name)
+		}
+		if tool.Write {
+			t.Fatalf("%s 不应是写工具：它只读/只登记计划", name)
+		}
+	}
+}

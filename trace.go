@@ -74,15 +74,16 @@ const (
 
 // TraceStep 轨迹里的一步。
 type TraceStep struct {
-	Seq      int    `json:"seq"`
-	Phase    string `json:"phase"`  // 见上方环节常量
-	Actor    string `json:"actor"`  // user | ai | guard | system
-	Action   string `json:"action"` // 工具名或动作名
-	Target   string `json:"target,omitempty"`
-	Result   string `json:"result,omitempty"`
-	DurMs    int64  `json:"dur_ms,omitempty"`
-	ErrKind  string `json:"err_kind,omitempty"`
-	Evidence string `json:"evidence,omitempty"` // **摘要**，不是全文——Trace 要能裁剪
+	Seq        int    `json:"seq"`
+	Phase      string `json:"phase"`  // 见上方环节常量
+	Actor      string `json:"actor"`  // user | ai | guard | system
+	Action     string `json:"action"` // 工具名或动作名
+	Target     string `json:"target,omitempty"`
+	Result     string `json:"result,omitempty"`
+	DurMs      int64  `json:"dur_ms,omitempty"`
+	ErrKind    string `json:"err_kind,omitempty"`
+	CauseLayer string `json:"cause_layer,omitempty"` // observation/fact/inference/decision/execution/verify
+	Evidence   string `json:"evidence,omitempty"`    // **摘要**，不是全文——Trace 要能裁剪
 }
 
 // Trace 一次任务的完整轨迹。
@@ -282,7 +283,7 @@ func endTrace(outcome string) {
 
 // traceStep 记一步。**必须在没有任务时静默丢弃**——
 // 守护 goroutine 与用户操作并行，不是每条操作都属于某个 AI 任务。
-func traceStep(phase, actor, action, target, result string, durMs int64, errKind, evidence string) {
+func traceStep(phase, actor, action, target, result string, durMs int64, errKind, evidence string, cause ...string) {
 	traceMu.Lock()
 	defer traceMu.Unlock()
 	if traceCur == nil {
@@ -298,16 +299,21 @@ func traceStep(phase, actor, action, target, result string, durMs int64, errKind
 		}
 		return
 	}
+	causeLayer := ""
+	if len(cause) > 0 {
+		causeLayer = cause[0]
+	}
 	tr.Steps = append(tr.Steps, TraceStep{
-		Seq:      len(tr.Steps) + 1,
-		Phase:    phase,
-		Actor:    actor,
-		Action:   action,
-		Target:   target,
-		Result:   result,
-		DurMs:    durMs,
-		ErrKind:  errKind,
-		Evidence: firstLines(evidence, 300),
+		Seq:        len(tr.Steps) + 1,
+		Phase:      phase,
+		Actor:      actor,
+		Action:     action,
+		Target:     target,
+		Result:     result,
+		DurMs:      durMs,
+		ErrKind:    errKind,
+		CauseLayer: causeLayer,
+		Evidence:   firstLines(evidence, 300),
 	})
 }
 
@@ -344,14 +350,16 @@ func traceToolStep(tool string, args map[string]any, res string, err error, durM
 	if err != nil {
 		res2 = "fail"
 	}
-	traceStep(phAction, actAI, tool, policyTargetOf(tool, args), res2, durMs, "", "")
+	cause := classifyFailureCause(tool, err, res)
+	traceStep(phAction, actAI, tool, policyTargetOf(tool, args), res2, durMs, "", "", cause)
 	if err != nil {
-		traceStep(phFailure, actAI, tool, policyTargetOf(tool, args), "fail", 0, "tool_error", firstLines(err.Error(), 200))
+		traceStep(phFailure, actAI, tool, policyTargetOf(tool, args), "fail", 0, "tool_error", firstLines(err.Error(), 200), cause)
 		return
 	}
-	// 复验类工具的结果本身就是证据
+	// 复验类工具的结果本身就是证据。result 不能用固定 "ok"：
+	// verify_goal 未通过时返回 error，若这里硬写 ok，轨迹会把失败验成成功。
 	if strings.HasPrefix(tool, "verify_") {
-		traceStep(phVerify, actAI, tool, policyTargetOf(tool, args), "ok", 0, "", firstLines(res, 300))
+		traceStep(phVerify, actAI, tool, policyTargetOf(tool, args), res2, 0, "", firstLines(res, 300))
 		return
 	}
 	// 启停类工具返回里有复验结论（aiStartVerify 会走 verify_environment）
