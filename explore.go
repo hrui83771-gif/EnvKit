@@ -69,6 +69,11 @@ var exploreSecretSuffix = []string{".pem", ".pfx", ".key", ".p12", ".jks", ".key
 // 因此分隔符用 [:=]{1,2} 才能同时吃掉 ":"、"=" 和 ":="。
 var secretAssignRe = regexp.MustCompile(`(?i)((?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)\s*[:=]{1,2}\s*)(["'])([^"']{3,})(["'])`)
 
+// secretYAMLRe 兜住 YAML/环境变量里**未加引号**的密钥赋值。
+// 真实踩到：application-local.yml 里的 DB_PASSWORD: 123456 因为没引号，
+// secretAssignRe 匹配不到，原样喂给模型，最终被抄进交付回答。
+var secretYAMLRe = regexp.MustCompile(`(?im)^([ \t]*(?:[A-Za-z0-9]+[_-])*(?:password|passwd|pwd|secret|token|[a-z0-9_]*key)[ \t]*:[ \t]*)([^\s#][^\r\n#]*)`)
+
 // secretDSNRe 数据源串里的凭据（如 root:123456@tcp(127.0.0.1:3306)），值部分整段打码。
 var secretDSNRe = regexp.MustCompile(`(?i)([a-z0-9_]+):([^:@\s"']{2,})@(tcp|unix|http|https)\(`)
 
@@ -189,6 +194,7 @@ func exploreSecretPath(p string) bool {
 // 保守替换，只动紧跟在典型敏感键名后面的引号串，以及明确的 DSN 凭据段，避免误伤正常代码。
 func redactSecrets(s string) string {
 	s = secretAssignRe.ReplaceAllString(s, "$1$2***$4")
+	s = secretYAMLRe.ReplaceAllString(s, "$1***")
 	return secretDSNRe.ReplaceAllString(s, "$1:***@$3(")
 }
 

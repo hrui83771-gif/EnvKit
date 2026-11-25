@@ -19,6 +19,26 @@ func aiBareAffirm(t string) bool {
 	return reOf(`^(好|好的|好呀|好吧|好嘞|嗯|嗯嗯|行|行吧|可以|是的|对|确认|确定|开始|开始吧|继续|麻烦了|辛苦了|需要|需要呀|需要吧|需要滴|要|要吧|要的|当然|当然可以|走起|执行吧|就这么办|go|ok|OK)[吧呢呀啊~！!。.]*$`).MatchString(t)
 }
 
+// aiInquiryOnly 判断这句话是在“问后果 / 要预演”，而不是“让我现在做”。
+//
+// 为什么需要它：预检是确定性关键词匹配，看到“重启后端”就发确认卡，
+// 连“先别执行，只做影响面预演”也会被当成执行指令——用户问影响，
+// 系统却弹一张“准备执行”的卡，正好把 preview_action 的只读价值废掉。
+// 这里只拦**明确的只读语气**，不拦“别废话，重启”这类真指令。
+func aiInquiryOnly(t string) bool {
+	l := strings.ToLower(strings.TrimSpace(t))
+	for _, p := range []string{
+		"先别执行", "先不要执行", "别执行", "不要执行", "别动手", "先别动", "不要动", "先不要动",
+		"只做预演", "只做影响", "只列影响", "只列后果", "影响面预演", "会有什么影响",
+		"有什么影响", "会影响什么", "会影响谁", "会不会影响", "预览一下", "假设我", "如果我现在", "如果我把",
+	} {
+		if strings.Contains(l, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // aiActionTopicCount 返回文本涉及的动作主题数
 func aiActionTopicCount(text string) int {
 	low := strings.ToLower(text)

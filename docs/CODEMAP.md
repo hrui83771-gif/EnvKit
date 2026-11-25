@@ -97,7 +97,8 @@ v3.7.2 按职责拆成同包 7 个文件（**纯搬家，路由一条没变**）
 `ai_preconfirm.go`（确认卡）· `ai_tools.go`（工具注册表/执行器）· `agent_facts.go`
 （事实账本：source/observed_at/TTL/depends_on + get_facts）· `agent_plan.go`
 （ActionPlan 执行契约 + propose_plan）· `goal_verify.go`（目标级验收 verify_goal）·
-`agent_failure.go`（失败归因层）· `ai_attach.go`
+`agent_failure.go`（失败归因层）· `agent_impact.go`（写操作前影响面 preview_action +
+确认卡文案）· `agent_diagnosis.go`（启动失败鉴别诊断 diagnose_startup）· `ai_attach.go`
 （图片附件：拖入/粘贴的图落盘到 `<exeDir>/aiattach/`，消息里只留 id，发上游前才转 data URL；
 **保留期 24 小时**，启动扫一次 + 每小时扫一次，`aiAttachStartGC()` 在 `main.go:107` 接线）· `ai_dbquery.go`
 （只读 DB 查询）· `aibackup.go`（AI 备份助手）· `aidebug.go` · `memory.go`/

@@ -226,7 +226,7 @@ func TestAgentFactLinesCarryProvenance(t *testing.T) {
 
 func TestHarnessToolsRegisteredReadOnly(t *testing.T) {
 	t.Logf("registered tools = %d", len(aiToolRegistry))
-	for _, name := range []string{"get_facts", "propose_plan", "verify_goal"} {
+	for _, name := range []string{"get_facts", "propose_plan", "verify_goal", "preview_action", "diagnose_startup"} {
 		tool, ok := aiToolRegistry[name]
 		if !ok {
 			t.Fatalf("工具 %s 未注册", name)
@@ -234,5 +234,67 @@ func TestHarnessToolsRegisteredReadOnly(t *testing.T) {
 		if tool.Write {
 			t.Fatalf("%s 不应是写工具：它只读/只登记计划", name)
 		}
+	}
+}
+
+func TestImpactPreviewRestart(t *testing.T) {
+	text := previewImpact("restart_service", "backend", nil)
+	for _, want := range []string{"影响面", "backend", "风险", "回滚", "start_service(backend)"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("影响面缺少 %q：\n%s", want, text)
+		}
+	}
+}
+
+func TestImpactPreviewUnknownTarget(t *testing.T) {
+	text := previewImpact("stop_service", "no-such-service", nil)
+	if !strings.Contains(text, "未知") {
+		t.Fatalf("未知目标应明确标未知：\n%s", text)
+	}
+}
+
+func TestInquiryOnlySkipsIntentPreflight(t *testing.T) {
+	for _, text := range []string{
+		"如果我现在重启后端，会有什么影响？先别执行",
+		"不要执行，只做影响面预演",
+		"假设我停掉后端，会影响谁",
+	} {
+		if !aiInquiryOnly(text) {
+			t.Fatalf("询问/预演语气应跳过预检：%q", text)
+		}
+	}
+	for _, text := range []string{
+		"重启后端",
+		"帮我重启后端并说明影响面",
+		"停掉后端再启动",
+	} {
+		if aiInquiryOnly(text) {
+			t.Fatalf("明确执行指令不应被当成询问：%q", text)
+		}
+	}
+}
+
+func TestRedactUnquotedYAMLSecrets(t *testing.T) {
+	in := "DB_PASSWORD: 123456\nDEEPSEEK_API_KEY: sk-abcdef\nAMAP_WEB_KEY: amap123\n  password: \"quoted\"\nnormal: keep"
+	out := redactSecrets(in)
+	for _, leak := range []string{"123456", "sk-abcdef", "amap123", "quoted"} {
+		if strings.Contains(out, leak) {
+			t.Fatalf("未脱敏 %q：\n%s", leak, out)
+		}
+	}
+	if !strings.Contains(out, "normal: keep") {
+		t.Fatalf("误伤普通配置：\n%s", out)
+	}
+}
+
+func TestDiagnoseStartupShape(t *testing.T) {
+	text := diagnoseStartup("backend")
+	for _, want := range []string{"启动诊断", "首要判断", "证据", "最小验证", "不要先做"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("诊断输出缺少 %q：\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "首选判断") {
+		t.Fatalf("诊断措辞错误：%s", text)
 	}
 }

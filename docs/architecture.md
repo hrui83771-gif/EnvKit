@@ -11,7 +11,7 @@ EnvKit 的全部设计可以还原为四条边界。理解这四条，其余结�
 
 | 边界 | 谁来守 | 越界时的后果 |
 |---|---|---|
-| 模型 → 系统 | 32 个受控工具（无任意命令执行） | 提示注入直接变成系统命令 |
+| 模型 → 系统 | 34 个受控工具（无任意命令执行） | 提示注入直接变成系统命令 |
 | 动作 → 授权 | `policy.go` 四档裁决 + HTTP 428 确认闸门 | 换个入口即可绕过危险判定 |
 | 执行 → 结论 | `verify.go` 三类验证器 | 模型把「命令成功」说成「环境恢复」 |
 | 结论 → 记忆 | `scope.go` 作用域 + 置信度 + 失效判定 | 别的项目的经验错套到当前项目 |
@@ -80,26 +80,26 @@ EnvKit 的全部设计可以还原为四条边界。理解这四条，其余结�
 
 ### `ai*.go` —— 工具注册表与确认闸门
 
-OpenAI 兼容任意 baseURL。32 个工具，全部副作用经此发出。
+OpenAI 兼容任意 baseURL。34 个工具，全部副作用经此发出。
 
 确认机制：需确认的动作以 HTTP 428 由**服务端强制**返回，模型无法跳过。
 白名单内的动作在评测里可自动批准，但**永不批准触碰用户数据与进程的操作**。
 
-### 工具清单（32 个）
+### 工具清单（34 个）
 
 **为什么没有「执行任意命令」**：系统只暴露下面这些接口，
 模型无法绕过工具层直接操作系统——这是提示注入防护的结构性前提。
 
 | 类别 | 工具 | 写? |
 |---|---|---|
-| 环境观测 | `get_system_state`　`get_facts`　`get_logs`　`get_diag_report`　`run_detection`　`check_env_req`　`get_project_brief`　`get_env_snapshot`（读自己这一回合的输入） | 只读 |
+| 环境观测 | `get_system_state`　`get_facts`　`get_logs`　`get_diag_report`　`diagnose_startup`（起不来时的一次性鉴别诊断）　`run_detection`　`check_env_req`　`get_project_brief`　`get_env_snapshot`（读自己这一回合的输入） | 只读 |
 | 文档 | `list_docs`　`get_doc_section`　`read_doc` | 只读 |
 | 数据读取 | `db_check`　`db_query`　`db_list`　`list_backups`（备份只读体检：sha256 真复算 + 截断检测） | 只读 |
 | 操作审计 | `get_audit_log`（读「操作审计」页的数据：按天/主体筛，新在前，含复验结论） | 只读 |
 | 项目探索 | `list_project`　`search_files`　`read_file` | 只读 |
 | 链端 | `get_chain_guard`（`chain_autorecover` 是配置开关，不是工具）　`sync_chain_ip` | 混合 |
 | 记忆 | `recall_lessons`　`manage_memories` | 混合 |
-| 计划 | `propose_plan`（动手前登记执行契约；不是审批） | 只读 |
+| 计划 | `propose_plan`（动手前登记执行契约；不是审批）　`preview_action`（写操作前推导影响面/回滚） | 只读 |
 | 服务控制 | `start_service`　`restart_service`　`stop_service`　`cleanup_processes` | **写** |
 | 数据操作 | `db_backup`　`apply_whitelist` | **写** |
 | 验证 | `verify_environment`　`verify_goal`（目标级业务探针：service/http/db_table） | 只读 |

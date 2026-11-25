@@ -278,6 +278,10 @@ func planLine(tool, target string) string {
 		return "正在读取事实账本"
 	case "propose_plan":
 		return "正在登记执行计划"
+	case "preview_action":
+		return "正在预演影响面"
+	case "diagnose_startup":
+		return "正在诊断启动失败"
 	case "verify_goal":
 		return "正在做目标级验收"
 	case "get_project_brief":

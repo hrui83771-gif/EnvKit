@@ -550,6 +550,14 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 	// 不动 preflight 本身 —— 它还兼着 aiPreconfirmExplain 的开关（模型主动发写工具时
 	// 要先给结论再弹卡），改它会白烧一次补答请求。
 	docReadOnly := aiDocReadOnlyTurn(msgs)
+	// 询问/预演回合：模型只能看到只读工具。提示词规则挡不住弱指令模型，
+	// 真实验收里就出现过“先别执行”之后仍然调 restart_service 弹卡。
+	inquiryOnly := false
+	defer func() {
+		if inquiryOnly {
+			aiReadOnly.Store(false)
+		}
+	}()
 	usage := aiUsage{} // 本回合 token 用量累计（跨多轮工具调用）
 	// 预检快通道：不依赖模型，确定性识别明确指令并直接执行（写操作仍走确认卡片）。
 	// 这样即使模型"只会念菜单"，用户的明确需求也一定会被执行。
@@ -570,6 +578,14 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		if n := aiResolveNumberInput(lastUser, msgs); n != "" {
 			cand = n
 		}
+		// 用户是在问“会怎样”而不是“现在就做”：预检必须让路给模型/只读工具。
+		// 否则“先别执行，只做影响面预演”会直接弹一张“准备执行”的确认卡。
+		if aiInquiryOnly(cand) {
+			inquiryOnly = true
+			aiReadOnly.Store(true)
+			info(scSys, "AI", "预检跳过：询问/预演语气，本回合收敛为只读")
+			cand = ""
+		}
 		// 只读模式（手机端）跳过"写操作预检"：这条路径是**确定性关键词匹配**，
 		// 不经过模型选工具，所以光靠"不把写工具发给模型"拦不住它 ——
 		// 用户在手机上打"帮我重启后端"，照样会弹确认卡。
@@ -580,7 +596,9 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			var res string
 			var exErr error
 			if isWrite {
-				// 先给一句文字反馈，避免用户只看到卡片以为没反应
+				// 先给一句文字反馈，避免用户只看到卡片以为没反应。
+				// 影响面预演挂在这里：写操作必经确认卡，不依赖模型自觉调用工具。
+				impactText := aiImpactCardText(tool, args)
 				sseWrite(w, fl, map[string]any{"type": "delta", "text": "好的，准备执行：" + aiToolCnName(tool, args) + "。请在下方点「确认执行」。\n"})
 				// 旧实现这里**只发卡、不登记**：用户一点确认就撞上 aiConfirmGate 的
 				// no_pending（"该确认请求已过期"），这两条预检路径的卡永远执行不了。
@@ -588,7 +606,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				aiRememberPending(callID, tool, args)
 				aiMissionAwaitConfirm(tool, aiToolCnName(tool, args)) // 断点登记（T3）
 				sseWrite(w, fl, map[string]any{"type": "confirm_request", "tool_call_id": callID, "tool": tool, "args": args,
-					"reason": "intent", "text": aiToolCnName(tool, args)})
+					"reason": "intent", "text": impactText})
 				// v3.2：原地等用户决定，不结束回合（等到就继续，等不到才退回旧路径）
 				d, ok := aiAwaitConfirm(ctx, w, fl, callID)
 				if !ok {
@@ -1291,8 +1309,10 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				// 客户端回传的 args 只用于哈希比对（不一致即拒绝，见 aiConfirmGate）。
 				aiRememberPending(a.ID, a.Name, args)
 				aiMissionAwaitConfirm(a.Name, aiToolCnName(a.Name, args)) // 断点登记（T3）
+				// 影响面预演随确认卡一起出现：这是写操作的必经关口，
+				// 比“让模型记得先 preview_action”可靠。
 				sseWrite(w, fl, map[string]any{"type": "confirm_request", "tool_call_id": a.ID, "tool": a.Name, "args": args,
-					"text": aiToolCnName(a.Name, args)})
+					"text": aiImpactCardText(a.Name, args)})
 				// 把带 tool_calls 的 assistant 消息留在 msgs 里：协议要求工具结果跟随它；
 				// 若最终退回旧路径，下次请求开头会被 aiTrimDanglingToolCalls 剥掉。
 				// **注意：这里只登记"要等的是一个工具"，真正的 append 交给循环末尾的

@@ -98,6 +98,8 @@ var policyRules = map[string]policyRule{
 	"get_system_state":   {PolicyAuto, false, "读取环境状态，无副作用"},
 	"get_facts":          {PolicyAuto, false, "读取事实账本，无副作用"},
 	"propose_plan":       {PolicyAuto, false, "登记执行计划，只写内存与行动记录，不改变环境"},
+	"preview_action":     {PolicyAuto, false, "影响面预演只读：依赖图+当前状态+备份，不改变环境"},
+	"diagnose_startup":   {PolicyAuto, false, "启动诊断只读：进程/端口/日志/版本/DB，不启停服务"},
 	"verify_goal":        {PolicyAuto, false, "目标级验收只读：service/http/db_table，不改变环境"},
 	"get_logs":           {PolicyAuto, false, "读取日志，无副作用"},
 	"get_diag_report":    {PolicyAuto, false, "生成诊断报告，无副作用"},
