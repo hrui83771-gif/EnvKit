@@ -5,7 +5,7 @@ package main
 // 复现的真实场景：巡检行动跑到一半 SSE 断流 → 整轮作废（旧世界）。
 // 现在要求：
 //  1. 断流不作废——已发生的步骤留在 Plan 里，行动落 paused；
-//  2. 续作不重头——下一轮的 system 里带 <mission_context>（目标 + 已完成
+//  2. 续作不重头——下一轮的 payload 里带 <mission_context>（目标 + 已完成
 //     步骤 + 关键结果全量，定案 3），模型从断点接着跑；
 //  3. 报告型巡检续作跑完 → done（trigger=patrol 的完成判据）。
 //
@@ -162,19 +162,18 @@ func TestMissionResumeAfterStreamDrop(t *testing.T) {
 		t.Fatal("续作轮没有结束")
 	}
 
-	// 续作上下文真的进了 system（定案 3：摘要 + 关键结果全量）
+	// 续作上下文真的进了 payload（定案 3：摘要 + 关键结果全量）。
+	// v3.2 缓存布局把它从 system 挪到 system 之后、历史之前：位置固定，
+	// 同一行动的多轮续作都能命中；不再拼进 system，避免 system 字节漂移。
 	mu.Lock()
 	sysMsgs := phaseBMsgs
 	mu.Unlock()
 	if len(sysMsgs) == 0 {
 		t.Fatal("续作轮没有打到上游")
 	}
-	sys := ""
+	body := ""
 	for _, mm := range sysMsgs[0] {
-		if mm.Role == "system" {
-			sys = mm.Content
-			break
-		}
+		body += mm.Content + "\n"
 	}
 	for _, want := range []string{
 		"<mission_context>",
@@ -182,8 +181,8 @@ func TestMissionResumeAfterStreamDrop(t *testing.T) {
 		"不要重头开始",
 		"fixture-42", // 第 1 步关键结果全量回传
 	} {
-		if !strings.Contains(sys, want) {
-			t.Errorf("续作 system 缺 %q：\n%s", want, firstLines(sys, 1500))
+		if !strings.Contains(body, want) {
+			t.Errorf("续作 payload 缺 %q：\n%s", want, firstLines(body, 1500))
 		}
 	}
 

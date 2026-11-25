@@ -288,8 +288,12 @@ func aiToolResultAsUser(tool, result, lang string) aiMsg {
 }
 
 // aiSleepCtx 可被客户端断开打断的退避等待；返回 false 表示上下文已取消
-// aiLastUserText 取最后一条真实用户消息（跳过工具结果与系统注入），作为轨迹目标描述。
-func aiLastUserText(msgs []aiMsg) string {
+// aiLastUserIdx 返回最后一条真实用户消息的下标（跳过工具结果与系统注入）。
+//
+// 与 aiLastUserText 共用同一套判定：注入的环境快照必须插在真实提问**之前**，
+// 否则模型最后看到的是“这不是用户发言”的机器数据，容易答非所问；
+// 回退意图也不能把快照当成用户诉求去匹配工具。
+func aiLastUserIdx(msgs []aiMsg) int {
 	for i := len(msgs) - 1; i >= 0 && i >= len(msgs)-6; i-- {
 		c := strings.TrimSpace(msgs[i].Content)
 		if c == "" || msgs[i].Role != "user" {
@@ -298,7 +302,15 @@ func aiLastUserText(msgs []aiMsg) string {
 		if strings.HasPrefix(c, "[工具 ") || strings.HasPrefix(c, "（系统") || strings.HasPrefix(c, "（系统注入") {
 			continue
 		}
-		return c
+		return i
+	}
+	return -1
+}
+
+// aiLastUserText 取最后一条真实用户消息（跳过工具结果与系统注入），作为轨迹目标描述。
+func aiLastUserText(msgs []aiMsg) string {
+	if i := aiLastUserIdx(msgs); i >= 0 {
+		return strings.TrimSpace(msgs[i].Content)
 	}
 	return ""
 }

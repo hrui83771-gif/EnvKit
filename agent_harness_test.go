@@ -15,6 +15,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -295,6 +296,48 @@ func TestFactsBriefStaysCompact(t *testing.T) {
 	// 全量事实约 3KB；摘要必须远小于它，否则缓存优化又被打回原形。
 	if len(brief) > 300 {
 		t.Fatalf("事实摘要过长（%d bytes），会拖低首轮缓存命中：%s", len(brief), brief)
+	}
+}
+
+// 缓存布局是结构约束，不是文案偏好：以后有人把 Mission 再拼回 system，
+// 或把快照改回“首轮尾部临时插、次轮删”，命中率会再次掉回 30% 区间。
+func TestPromptLayoutStaysCacheFriendly(t *testing.T) {
+	src, err := os.ReadFile("ai_loop.go")
+	if err != nil {
+		t.Fatalf("读 ai_loop.go 失败：%v", err)
+	}
+	text := string(src)
+	for _, bad := range []string{
+		"sysPrompt += mc",
+		"本回合首轮已提供环境快照，此处不再重复",
+	} {
+		if strings.Contains(text, bad) {
+			t.Fatalf("缓存不稳定写法回到代码里：%q", bad)
+		}
+	}
+	for _, want := range []string{
+		"missionCtx := aiMissionResumeContext()",
+		"i := aiLastUserIdx(msgs)",
+		"msgs[i] = snapMsg",
+		"full = append(full, aiMsg{Role: \"user\", Content: missionCtx})",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("缓存友好布局缺少：%q", want)
+		}
+	}
+}
+
+func TestStatusPreflightDefersToSnapshot(t *testing.T) {
+	src, err := os.ReadFile("ai_loop.go")
+	if err != nil {
+		t.Fatalf("读 ai_loop.go 失败：%v", err)
+	}
+	text := string(src)
+	// 快照已经带了 services / env / database；再确定性查一次 get_system_state，
+	// 只会在请求尾部多塞一两千 token 的新结果，把「当前环境怎么样」压到 75%。
+	if !strings.Contains(text, `if tool == "get_system_state"`) ||
+		!strings.Contains(text, "跳过预检 get_system_state") {
+		t.Fatal("状态问句的预检旁路被删了：get_system_state 会重新把缓存命中率拉低")
 	}
 }
 

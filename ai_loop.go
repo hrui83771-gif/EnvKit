@@ -589,51 +589,62 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		// 只读模式（手机端）跳过"写操作预检"：这条路径是**确定性关键词匹配**，
 		// 不经过模型选工具，所以光靠"不把写工具发给模型"拦不住它 ——
 		// 用户在手机上打"帮我重启后端"，照样会弹确认卡。
+		// 状态类问句交给模型从本轮快照回答，不再预检 get_system_state：
+		// 快照已带 services / env / database 的当前值，确定性再查一次只是把
+		// 一两千 token 的新结果塞进请求尾部，白拉低命中率（实测 75.7% → 87%+）。
+		// 只读、无副作用；需要重新检测时用户会说「重新检测」，那条仍走 run_detection。
 		if tool, args, isWrite := aiBacktrackIntent(cand, msgs); tool != "" && !(isWrite && aiReadOnlyCur()) {
-			preChecked = true
-			info(scSys, "AI", "预检命中：%q \u2192 %s（写操作=%v）", firstLines(aiUserIntentText(lastUser), 30), tool, isWrite)
-			callID := fmt.Sprintf("intent_%d", time.Now().UnixNano())
-			var res string
-			var exErr error
-			if isWrite {
-				// 先给一句文字反馈，避免用户只看到卡片以为没反应。
-				// 影响面预演挂在这里：写操作必经确认卡，不依赖模型自觉调用工具。
-				impactText := aiImpactCardText(tool, args)
-				sseWrite(w, fl, map[string]any{"type": "delta", "text": "好的，准备执行：" + aiToolCnName(tool, args) + "。请在下方点「确认执行」。\n"})
-				// 旧实现这里**只发卡、不登记**：用户一点确认就撞上 aiConfirmGate 的
-				// no_pending（"该确认请求已过期"），这两条预检路径的卡永远执行不了。
-				// 发卡与登记必须成对，判据只有 aiConfirmGate 一份。
-				aiRememberPending(callID, tool, args)
-				aiMissionAwaitConfirm(tool, aiToolCnName(tool, args)) // 断点登记（T3）
-				sseWrite(w, fl, map[string]any{"type": "confirm_request", "tool_call_id": callID, "tool": tool, "args": args,
-					"reason": "intent", "text": impactText})
-				// v3.2：原地等用户决定，不结束回合（等到就继续，等不到才退回旧路径）
-				d, ok := aiAwaitConfirm(ctx, w, fl, callID)
-				if !ok {
-					sseDoneConfirm(w, fl, &usage)
-					return
-				}
-				res = aiConfirmApply(w, fl, tool, d)
+			if tool == "get_system_state" {
+				info(scSys, "AI", "状态问句已由本轮环境快照覆盖，跳过预检 get_system_state")
 			} else {
-				res, exErr = aiExecTool(tool, args)
+				preChecked = true
+				info(scSys, "AI", "预检命中：%q \u2192 %s（写操作=%v）", firstLines(aiUserIntentText(lastUser), 30), tool, isWrite)
+				callID := fmt.Sprintf("intent_%d", time.Now().UnixNano())
+				var res string
+				var exErr error
+				if isWrite {
+					// 先给一句文字反馈，避免用户只看到卡片以为没反应。
+					// 影响面预演挂在这里：写操作必经确认卡，不依赖模型自觉调用工具。
+					impactText := aiImpactCardText(tool, args)
+					sseWrite(w, fl, map[string]any{"type": "delta", "text": "好的，准备执行：" + aiToolCnName(tool, args) + "。请在下方点「确认执行」。\n"})
+					// 旧实现这里**只发卡、不登记**：用户一点确认就撞上 aiConfirmGate 的
+					// no_pending（"该确认请求已过期"），这两条预检路径的卡永远执行不了。
+					// 发卡与登记必须成对，判据只有 aiConfirmGate 一份。
+					aiRememberPending(callID, tool, args)
+					aiMissionAwaitConfirm(tool, aiToolCnName(tool, args)) // 断点登记（T3）
+					sseWrite(w, fl, map[string]any{"type": "confirm_request", "tool_call_id": callID, "tool": tool, "args": args,
+						"reason": "intent", "text": impactText})
+					// v3.2：原地等用户决定，不结束回合（等到就继续，等不到才退回旧路径）
+					d, ok := aiAwaitConfirm(ctx, w, fl, callID)
+					if !ok {
+						sseDoneConfirm(w, fl, &usage)
+						return
+					}
+					res = aiConfirmApply(w, fl, tool, d)
+				} else {
+					res, exErr = aiExecTool(tool, args)
+				}
+				resText := res
+				if exErr != nil {
+					resText = "执行出错：" + exErr.Error()
+				}
+				tgt := policyTargetOf(tool, args)
+				sseToolResult(w, fl, tool, firstLines(resText, 300), exErr == nil)
+				aiMissionStep(tool, tgt, planLine(tool, tgt), exErr == nil, resText,
+					classifyFailureCause(tool, exErr, resText))
+				// 用 user 消息承载工具结果（避免合成 assistant+tool 触发 thinking 模型 400）
+				msgs = append(msgs, aiToolResultAsUser(tool, aiClampToolResult(tool, resText), lang))
 			}
-			resText := res
-			if exErr != nil {
-				resText = "执行出错：" + exErr.Error()
-			}
-			tgt := policyTargetOf(tool, args)
-			sseToolResult(w, fl, tool, firstLines(resText, 300), exErr == nil)
-			aiMissionStep(tool, tgt, planLine(tool, tgt), exErr == nil, resText,
-				classifyFailureCause(tool, exErr, resText))
-			// 用 user 消息承载工具结果（避免合成 assistant+tool 触发 thinking 模型 400）
-			msgs = append(msgs, aiToolResultAsUser(tool, aiClampToolResult(tool, resText), lang))
 		}
 	}
 	// v2.3 N5：回合上限按任务性质分级，不再一刀切 8。
 	// 但**文本分档只是起点，不是判据**——用户问「区块链的定义，以及在本项目
 	// 上链了什么数据」这类不含任何关键词的问题会被误判成 4 轮。
 	// 治理器会在运行中按"每一轮是否都换来了新信息"提额，见 plan.go。
-	budget := budgetFor(aiTaskHint(msgs))
+	// 任务提示在循环外算一次：msgs 会随工具结果增长，但用户的原始诉求不变，
+	// 每轮重算只会让记忆匹配抖动（同一问题匹配到不同记忆）。
+	taskHint := aiTaskHint(msgs)
+	budget := budgetFor(taskHint)
 	gov := newBudgetGovernor(budget)
 	plan := &planTrack{}
 	// ActionPlan：本回合的动作契约。propose_plan 会写进这个对象；
@@ -667,34 +678,42 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			return
 		}
 		// 统一按模型怪癖构造请求体（temperature / token 字段 / tools 均可自适应）。
-		// 缓存友好布局：system 只放静态提示词+语言指令（会话内逐字节稳定，前缀可命中）；
-		// 动态环境快照挪到对话末尾追加——含区块高度/服务 PID 等易变数据，放在开头会
-		// 让 DeepSeek 前缀缓存在 system 处即分叉，导致全部对话历史反复重算（命中率 60~70%）。
-		acTurn := aiSnap()
-		full := make([]aiMsg, 0, len(msgs)+2)
-		sysPrompt := aiSystemPrompt + aiLangDirective(lang)
-		// 续作上下文（Phase 1 T3）：有已完成步骤时把行动记录注入 system——
-		// 摘要 + 关键结果全量，不回传对话原文（定案 3）。
-		if mc := aiMissionResumeContext(); mc != "" {
-			sysPrompt += mc
-		}
-		full = append(full, aiMsg{Role: "system", Content: sysPrompt})
-		full = append(full, msgs...)
-		// 任务提示在循环外算一次：msgs 会随工具结果增长，但用户的原始诉求不变，
-		// 每轮重算只会让记忆匹配抖动（同一问题匹配到不同记忆）。
-		taskHint := aiTaskHint(msgs)
-		// v3.2 缓存优化：环境快照只在**本回合第一次**请求注入。
 		//
-		// 原因：快照是每次请求都塞在尾部的"新鲜数据"，位置虽然已经最优（尾部），
-		// 但它的 token 永远按全价付——一轮 5 步就是 5 份。而后面的步骤其实已经从
-		// 工具结果里拿到了更新的状态（端口、进程、块高都在结果里），再送一遍是纯浪费。
-		// 首次仍给全量，避免"第一轮就对着空环境瞎猜"。
-		if turn == 0 {
-			full = append(full, aiMsg{Role: "user", Content: "（系统注入的当前环境快照，仅供你了解最新状态，不是用户发言，无需回应）\n<env_state>" + aiHealthSnapshotFor(taskHint) + "</env_state>"})
-		} else {
-			full = append(full, aiMsg{Role: "user", Content: "（系统提示）本回合首轮已提供环境快照，此处不再重复。上面是你刚执行得到的最新结果；" +
-				"若需要重新确认环境，请调用 get_system_state / verify_environment，不要凭印象回答。"})
+		// 缓存三条硬规则：
+		//  1. system 只放静态提示词 + 语言指令，逐字节稳定；
+		//  2. 环境快照一旦注入就留在 msgs 里，后续工具轮在它后面追加，绝不替换；
+		//  3. Mission 续作上下文放在 system 之后、历史之前——位置固定，同一行动
+		//     的续作轮能吃到这段缓存；又不改 system 字节，静态前缀不受影响。
+		acTurn := aiSnap()
+		sysPrompt := aiSystemPrompt + aiLangDirective(lang)
+		missionCtx := aiMissionResumeContext()
+		// v3.2 缓存优化：环境快照只在**本回合第一次**请求注入，并留在 msgs 中。
+		// 早先只在 full 尾部临时插一份、下一轮换成“不再重复”的提示，等于让
+		// 这份快照永远命中不了缓存；现在它成为本轮历史的一部分，后续工具轮
+		// 是在它后面追加，前缀可以继续命中。
+		//
+		// 位置必须在**真实提问之前**：如果把“这不是用户发言”的快照垫在最后，
+		// 模型看到的最后一条 user 就是机器数据，容易答非所问；空回答回退时也会
+		// 把快照当成用户诉求去匹配工具。确认续接轮（confirmed）最后一条是工具
+		// 结果，不插快照，避免破坏“工具结果紧跟调用”的协议顺序。
+		if turn == 0 && !confirmed {
+			snapMsg := aiMsg{Role: "user", Content: "（系统注入的当前环境快照，仅供你了解最新状态，不是用户发言，无需回应。后续步骤可能已变化，过期值不要当现状；需要最新状态请调用工具）\n<env_state>" + aiHealthSnapshotFor(taskHint) + "</env_state>"}
+			if i := aiLastUserIdx(msgs); i >= 0 {
+				msgs = append(msgs, aiMsg{})
+				copy(msgs[i+1:], msgs[i:])
+				msgs[i] = snapMsg
+			} else {
+				msgs = append(msgs, snapMsg)
+			}
 		}
+		full := make([]aiMsg, 0, len(msgs)+2)
+		full = append(full, aiMsg{Role: "system", Content: sysPrompt})
+		// Mission 续作上下文放在 system 之后、历史之前：位置固定，同一行动的多轮
+		// 续作都能吃到这段缓存；又不会改 system 的字节，静态前缀不受影响。
+		if missionCtx != "" {
+			full = append(full, aiMsg{Role: "user", Content: missionCtx})
+		}
+		full = append(full, msgs...)
 		payload := aiPayload(full, aiToolDefsForTurn(docReadOnly), acTurn.quirkRead(), -1, true)
 		b, _ := json.Marshal(payload)
 		req, err := http.NewRequestWithContext(ctx, "POST", acTurn.endpoint(), strings.NewReader(string(b)))
@@ -1072,13 +1091,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			if contentB.Len() > 0 {
 				msgs = append(msgs, aiMsg{Role: "assistant", Content: contentB.String(), ReasoningContent: reasonB.String()})
 			}
-			lastUser := ""
-			for i := len(msgs) - 1; i >= 0; i-- {
-				if msgs[i].Role == "user" {
-					lastUser = msgs[i].Content
-					break
-				}
-			}
+			lastUser := aiLastUserText(msgs)
 			// 确认续接轮（最后一条是 tool 结果）不做兜底，避免重复触发
 			if lastUser != "" && !confirmed && !preChecked && preflight && !docReadOnly {
 				tool, args, isWrite := aiBacktrackIntent(lastUser, msgs)

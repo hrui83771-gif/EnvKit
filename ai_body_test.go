@@ -54,18 +54,22 @@ func TestChatBodyReachesLoopIntact(t *testing.T) {
 		t.Fatal("上游一次都没被调用")
 	}
 	ms := got[0]
-	// 循环会把 system 放在最前、把"环境快照"追加在最后，所以从第 2 条开始校验
-	if len(ms) < 4 {
+	// 循环把 system 放在最前，并把环境快照插在**真实提问之前**（不能垫最后，
+	// 否则模型最后看到的是一条“这不是用户发言”的机器数据）。
+	if len(ms) < 5 {
 		t.Fatalf("请求体被吞了：上游只收到 %d 条消息", len(ms))
 	}
 	if ms[0].Role != "system" {
 		t.Fatalf("第 1 条应当是 system，实际 %q", ms[0].Role)
 	}
-	want := []string{"第一句", "第二句", "第三句"}
-	for i, w := range want {
-		if ms[i+1].Content != w {
-			t.Fatalf("第 %d 条消息应原样到达，实际 %q", i+1, ms[i+1].Content)
-		}
+	if ms[1].Content != "第一句" || ms[2].Content != "第二句" {
+		t.Fatalf("历史对话被改动：%q / %q", ms[1].Content, ms[2].Content)
+	}
+	if !strings.HasPrefix(ms[3].Content, "（系统注入的当前环境快照") {
+		t.Fatalf("快照应在真实提问之前，实际第 4 条：%q", ms[3].Content)
+	}
+	if ms[len(ms)-1].Content != "第三句" {
+		t.Fatalf("最后一条必须是真实提问，实际 %q", ms[len(ms)-1].Content)
 	}
 }
 
@@ -112,10 +116,10 @@ func TestBodyRecoveredFromHeader(t *testing.T) {
 		t.Fatal("上游一次都没被调用（说明空 body 直接把回合掐了）")
 	}
 	ms := got[0]
-	if len(ms) < 4 {
-		t.Fatalf("应当恢复 3 条历史（+system），实际只有 %d 条", len(ms))
+	if len(ms) < 5 {
+		t.Fatalf("应当恢复 3 条历史（+system+快照），实际只有 %d 条", len(ms))
 	}
-	if ms[1].Content != "第一句" || ms[3].Content != "第三句" {
-		t.Fatalf("恢复出来的上下文不对：%q / %q", ms[1].Content, ms[3].Content)
+	if ms[1].Content != "第一句" || ms[len(ms)-1].Content != "第三句" {
+		t.Fatalf("恢复出来的上下文不对：%q / %q", ms[1].Content, ms[len(ms)-1].Content)
 	}
 }

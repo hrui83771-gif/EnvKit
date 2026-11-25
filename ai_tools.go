@@ -738,7 +738,8 @@ func aiHealthSnapshotFor(task string) string {
 	}
 	// 感知层补全：把最近的 FAIL/WARN 日志直接带给模型，让"为什么起不来"这类问题
 	// 第一轮就能对着具体错误作答，而不是再花一轮去调 get_logs。
-	// 快照整体拼在消息尾部（见 aiRunLoop），变化只会打断尾部前缀，不影响缓存命中。
+	// 快照注入在真实提问之前（见 aiRunLoop），变化只打断提问处往后的前缀，
+	// 不影响 system + 更早历史的缓存命中。
 	if errs := aiRecentErrors(3); len(errs) > 0 {
 		// 必须带定性说明。这些行**没有时间戳过滤**，可能来自几个小时前的
 		// 一次失败尝试；直接丢给模型，它会把历史 WARN 当成"现在报错了"。
@@ -751,7 +752,7 @@ func aiHealthSnapshotFor(task string) string {
 		}
 	}
 	// 项目画像：让模型不用调工具也知道"这是个什么项目、有哪些可用脚本"（带 2 分钟缓存）。
-	// 同样拼在末尾：变化只打断尾部前缀，不破坏 system + 历史的缓存命中。
+	// 同样放在提问之前：变化只打断快照往后的前缀，不破坏 system + 历史的缓存命中。
 	if brief := aiProjectBriefJSON(); brief != "" {
 		var pm map[string]any
 		if json.Unmarshal([]byte(brief), &pm) == nil {
