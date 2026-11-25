@@ -287,6 +287,17 @@ func TestRedactUnquotedYAMLSecrets(t *testing.T) {
 	}
 }
 
+func TestFactsBriefStaysCompact(t *testing.T) {
+	brief := agentFactsBrief()
+	if !strings.Contains(brief, "get_facts") || !strings.Contains(brief, "依赖") {
+		t.Fatalf("摘要缺少关键提示：%s", brief)
+	}
+	// 全量事实约 3KB；摘要必须远小于它，否则缓存优化又被打回原形。
+	if len(brief) > 300 {
+		t.Fatalf("事实摘要过长（%d bytes），会拖低首轮缓存命中：%s", len(brief), brief)
+	}
+}
+
 func TestDiagnoseStartupShape(t *testing.T) {
 	text := diagnoseStartup("backend")
 	for _, want := range []string{"启动诊断", "首要判断", "证据", "最小验证", "不要先做"} {

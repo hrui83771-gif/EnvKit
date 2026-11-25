@@ -41,8 +41,8 @@ key / value / source / observed_at / ttl / confidence / evidence
 
 入口：
 
-- 环境快照里的 `facts`；
-- 只读工具 `get_facts(query)`。
+- 环境快照里的 `facts_brief`（只放依赖 + 过期条数，避免 1k token 的尾部落到缓存外）；
+- 只读工具 `get_facts(query)`（需要出处/时间/TTL 时查全量）。
 
 刻意**不做持久化**：先把“出处 + 新鲜度”闭环，等真的需要跨重启记忆时再落盘，
 避免造出第二个会和 Runtime 分叉的事实源。

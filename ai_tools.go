@@ -758,11 +758,9 @@ func aiHealthSnapshotFor(task string) string {
 			snap["project"] = pm
 		}
 	}
-	// 事实账本（Harness 第一层）：不是再塞一份状态，而是给状态补上
-	// source / observed_at / ttl / confidence / depends_on。
-	// 它让模型能区分“配置写的”与“刚刚探测到的”，也让“这条过期了要重采”
-	// 成为可执行判断，而不是每轮重新探索。
-	snap["facts"] = agentFactLines(agentFacts())
+	// 事实账本（Harness 第一层）：快照只带压缩摘要（依赖 + 过期数），
+	// 全量逐条事实会占约 1k token，且位于尾部、命中不了缓存；需要出处时调 get_facts。
+	snap["facts_brief"] = agentFactsBrief()
 	// 启动方式推断（v2.1）：把"会跑什么命令、依据是什么"直接告诉模型，
 	// 而不是让它猜。launch_plan 是人类可读的一句话，launch 是结构化明细。
 	if lp := currentLaunchPlan(); lp.WebScript != "" || lp.BackendFile != "" {

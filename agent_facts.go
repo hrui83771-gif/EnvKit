@@ -225,6 +225,34 @@ func agentFactLines(facts []AgentFact) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
+// agentFactsBrief 快照里的**压缩版**事实摘要。
+//
+// 为什么不全量塞进快照：事实账本全量约 3KB（≈1000 token），但它放在环境快照尾部，
+// 命中不了前一轮的前缀缓存；每个新会话第一轮都要按全价付一次，直接把命中率
+// 从 ~50% 拉到 ~44%。而唯一快照里没有、又真正影响决策的是 depends_on——
+// 其余出处/时间/证据，需要时用 get_facts 查即可。
+func agentFactsBrief() string {
+	facts := agentFacts()
+	var deps []string
+	stale := 0
+	for _, f := range facts {
+		if strings.HasSuffix(f.Key, ".depends_on") {
+			if vs, ok := f.Value.([]string); ok && len(vs) > 0 {
+				deps = append(deps, strings.TrimSuffix(f.Key, ".depends_on")+"→"+strings.Join(vs, ","))
+			}
+		}
+		if f.Stale {
+			stale++
+		}
+	}
+	depText := "未声明任何服务依赖"
+	if len(deps) > 0 {
+		depText = strings.Join(deps, "；")
+	}
+	return fmt.Sprintf("共 %d 条事实；依赖：%s；过期 %d 条。需要出处/时间/TTL 时调用 get_facts。",
+		len(facts), depText, stale)
+}
+
 func factValueText(v any) string {
 	switch x := v.(type) {
 	case string:
