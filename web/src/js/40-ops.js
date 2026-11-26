@@ -58,7 +58,6 @@ async function upgradeComp(name, from, to){
 
 /* ---------- 配置导入 / 导出 ---------- */
 $('#btn-cfg-export').onclick = ()=>{ location.href='/api/config/export?t=' + encodeURIComponent(window.__EK_TOKEN__); };
-$('#btn-cfg-sanitize').onclick = ()=>{ location.href='/api/config/export?sanitize=1&t=' + encodeURIComponent(window.__EK_TOKEN__); };
 $('#btn-cfg-import').onclick = ()=>{ $('#cfg-file').click(); };
 /* 导出分发包：把当前 exe 打成 zip（exe+安装/卸载+说明）直接下载；泄漏扫描失败时后端返回 409 文本 */
 $('#btn-dist-export').onclick = async ()=>{
@@ -93,8 +92,7 @@ $('#btn-db-restore').onclick = async ()=>{
 function pickRestore(){ openBrowser('file', (cfg.projects&&cfg.projects.backend_dir)||'', '.sql', 'file', p=>{ $('#restore_path').value=p; }); }
 $('#btn-pick-restore').onclick = pickRestore;
 
-/* ---------- 环境诊断报告 ---------- */
-$('#btn-report').onclick = ()=>{ location.href = '/api/report?t=' + encodeURIComponent(window.__EK_TOKEN__); };
+/* ---------- 配置导入文件 ---------- */
 $('#cfg-file').onchange = async e=>{
   const f=e.target.files[0]; if(!f) return;
   try{
@@ -678,13 +676,15 @@ async function loadLaunchPlan(){
   if(!d || d.ok === false) return;
   const p = d.plan || {};
   const L = [];
-  L.push(t('前端：{0}', p.web_script ? ('npm run ' + p.web_script + t('（{0}）', launchSrc(p.web_source)))
-                                     : t('未识别，不可自动启动')));
+  const webTxt = p.web_script
+    ? ('npm run ' + p.web_script + (p.web_source ? t('（{0}）', launchSrc(p.web_source)) : ''))
+    : t('未识别');
   const isMvn = p.backend_kind === 'maven';
   const backendCmd = isMvn ? 'mvn spring-boot:run'
                            : (p.backend_file ? ('go run ' + p.backend_file) : '');
-  L.push(t('后端：{0}', backendCmd || t('未识别，不可自动启动')));
-  if(isMvn) L.push(t('后端入口：pom.xml（由 spring-boot-maven-plugin 决定，无需填写 main.go）'));
+  // 只留一行“将运行”：下面的输入框已经能看到具体值，再逐条重复
+  // 一遍前端/后端命令只会把真正需要改的地方埋掉。
+  L.push(t('将运行：前端 {0} · 后端 {1}', webTxt, backendCmd || t('未识别')));
   // 后端入口只对 Go 项目有意义：Maven 项目的入口在 pom.xml 里，填 main.go 反而误导。
   const goBox = document.getElementById('backend-entry-go');
   const mvnBox = document.getElementById('backend-entry-maven');
@@ -1282,7 +1282,7 @@ function guardedStart(key, fn){
     setTimeout(fn, 3000-gap);
   } else fn();
 }
-$('#btn-web-start').onclick = ()=>guardedStart('web', ()=>post('/api/program/web-start',{dir:$('#fe_dir').value.trim(), script:$('#web_script').value}));
+$('#btn-web-start').onclick = ()=>guardedStart('web', ()=>post('/api/program/web-start',{dir:$('#fe_dir').value.trim(), script:(cfg.projects&&cfg.projects.web_script)||''}));
 $('#btn-backend-start').onclick = ()=>guardedStart('backend', ()=>post('/api/program/backend-start',{dir:$('#be_dir').value.trim()}));
 $('#btn-web-stop').onclick = ()=>stopPost('web');
 $('#btn-backend-stop').onclick = ()=>stopPost('backend');
@@ -1381,29 +1381,6 @@ async function psKill(r){
 $('#btn-ps-add').onclick = psAddPort;
 $('#ps-new').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); psAddPort(); } });
 $('#btn-ps-scan').onclick = psScan;
-
-function wlList(){
-  if(!cfg.projects) cfg.projects={};
-  if(!Array.isArray(cfg.projects.web_scripts)) cfg.projects.web_scripts=[];
-  return cfg.projects.web_scripts;
-}
-function validScript(s){ return /^[\w:.\/-]{1,64}$/.test(s); }
-function wlRender(){
-  const dl=$('#wl-scripts'); dl.textContent='';
-  ['serve','dev'].concat(wlList()).forEach(s=>{ const o=document.createElement('option'); o.value=s; o.textContent='npm run '+s; dl.appendChild(o); });
-}
-function wlRemember(silent){
-  const v=$('#web_script').value.trim();
-  if(!v) return v;
-  if(!validScript(v)){ toast(t('脚本名含非法字符'),'err'); return v; }
-  if(!['serve','dev'].includes(v) && !wlList().includes(v)){
-    wlList().push(v); markDirty();
-    if(!silent) toast(t('已收藏脚本 {0}', v));
-  }
-  try{ localStorage.setItem('ek-web-script', v); }catch(_){}
-  return v;
-}
-$('#btn-script-save').onclick = ()=>wlRemember(false);
 
 /* ---------- 数据浏览（单格可写；删库/写 SQL 需确认） ---------- */
 const dbv = { open:false, tab:'rows', db:null, table:null, page:1, size:50,

@@ -42,7 +42,7 @@ func TestChatBodyReachesLoopIntact(t *testing.T) {
 	cfg.AI = &AIConfig{Enabled: true, Provider: "test", BaseURL: upstream.URL, APIKey: "k", Model: "test-model"}
 	defer func() { cfg.AI = oldAI }()
 
-	body := `{"messages":[{"role":"user","content":"第一句"},{"role":"assistant","content":"第二句"},{"role":"user","content":"第三句"}]}`
+	body := `{"messages":[{"role":"user","content":"第一句"},{"role":"assistant","content":"第二句"},{"role":"user","content":"现在服务正常吗"}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
@@ -69,10 +69,58 @@ func TestChatBodyReachesLoopIntact(t *testing.T) {
 		t.Fatalf("历史对话被改动：%q / %q", ms[2].Content, ms[3].Content)
 	}
 	if !strings.HasPrefix(ms[4].Content, "（系统注入的当前环境快照") {
-		t.Fatalf("快照应在真实提问之前，实际第 5 条：%q", ms[4].Content)
+		t.Fatalf("状态问句的快照应在真实提问之前，实际第 5 条：%q", ms[4].Content)
 	}
-	if ms[len(ms)-1].Content != "第三句" {
+	if ms[len(ms)-1].Content != "现在服务正常吗" {
 		t.Fatalf("最后一条必须是真实提问，实际 %q", ms[len(ms)-1].Content)
+	}
+}
+
+// TestGreetingSkipsVolatileSnapshot：普通问候不应该注入易变环境快照。
+// 快照每回合都变，又会插在提问前；带着它，新回合的缓存前缀只能到
+// system + 基线（线上表现为固定 hit=9216、命中率在 40% 和 95% 之间跳）。
+func TestGreetingSkipsVolatileSnapshot(t *testing.T) {
+	var mu sync.Mutex
+	var got [][]aiMsg
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []aiMsg `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		mu.Lock()
+		got = append(got, req.Messages)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: %s\n\n", `{"choices":[{"delta":{"content":"你好"},"finish_reason":"stop"}]}`)
+		if fl, ok := w.(http.Flusher); ok {
+			fl.Flush()
+		}
+	}))
+	defer upstream.Close()
+
+	oldAI := cfg.AI
+	cfg.AI = &AIConfig{Enabled: true, Provider: "test", BaseURL: upstream.URL, APIKey: "k", Model: "test-model"}
+	defer func() { cfg.AI = oldAI }()
+
+	body := `{"messages":[{"role":"user","content":"你好"}]}`
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/chat", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handleAIChat(rec, req)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) == 0 {
+		t.Fatal("上游一次都没被调用")
+	}
+	for _, m := range got[0] {
+		if m.Role != "user" {
+			continue
+		}
+		if strings.HasPrefix(m.Content, "（系统注入的当前环境快照") {
+			t.Fatalf("普通问候不应注入易变快照，实际内容：%q", m.Content)
+		}
 	}
 }
 
@@ -119,8 +167,8 @@ func TestBodyRecoveredFromHeader(t *testing.T) {
 		t.Fatal("上游一次都没被调用（说明空 body 直接把回合掐了）")
 	}
 	ms := got[0]
-	if len(ms) < 6 {
-		t.Fatalf("应当恢复 3 条历史（+system+基线+快照），实际只有 %d 条", len(ms))
+	if len(ms) < 5 {
+		t.Fatalf("应当恢复 3 条历史（+system+基线），实际只有 %d 条", len(ms))
 	}
 	if !strings.HasPrefix(ms[1].Content, "（系统注入的项目与组件基线") ||
 		ms[2].Content != "第一句" || ms[len(ms)-1].Content != "第三句" {

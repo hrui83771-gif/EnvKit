@@ -1113,7 +1113,7 @@ async function aiDecide(approved){
   // v3.3 起 aiConsume 有代际计数（aiGen）：新流一开跑，旧流的 finally 就无权复位，
   // 睡眠可以整个删掉。
   if(aiCtrl){ try{ aiCtrl.abort(); }catch(_){} }
-  await aiConsume('/api/ai/chat', {messages: aiMessages,
+  await aiConsume('/api/ai/chat', {messages: aiApiHistory(),
     confirm: {tool_call_id: p.id, tool: p.tool, args: p.args || {}, approved: !!approved, batch: wantBatch}});
 }
 

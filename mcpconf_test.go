@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // resetMCP 开关测试的公共夹具：备份/还原 cfg.MCP + 拦截落盘。
@@ -152,11 +153,24 @@ func TestMCPConfigPostMerge(t *testing.T) {
 	}
 }
 
-// TestMCPConfigViewFields GET 回显形状：url/token/tools/ttl 一个不少。
+// TestMCPConfigViewFields GET 回显形状：url/token/tools/ttl/scopes 一个不少。
 func TestMCPConfigViewFields(t *testing.T) {
 	resetMCP(t)
-	v := mcpConfigView()
-	for _, k := range []string{"ok", "enabled", "url", "token", "tools", "tool_count", "token_ttl_hours"} {
+	cfgMu.Lock()
+	cfg.MCP = nil
+	cfgMu.Unlock()
+	rec := httptest.NewRecorder()
+	handleMCPConfig(rec, httptest.NewRequest(http.MethodGet, "/api/mcp/config", nil))
+	if rec.Code != 200 {
+		t.Fatalf("GET config 失败：HTTP %d", rec.Code)
+	}
+	var v map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"ok", "enabled", "url", "token", "tools", "tool_count",
+		"scopes", "token_ttl_hours", "token_ttl_days", "token_expires_at",
+		"token_expires_in_days", "token_expired"} {
 		if _, has := v[k]; !has {
 			t.Fatalf("回显缺字段 %q", k)
 		}
@@ -168,18 +182,26 @@ func TestMCPConfigViewFields(t *testing.T) {
 	if v["token"] == "" {
 		t.Fatal("token 为空：复制出去的配置连不上")
 	}
-	tools := v["tools"].([]string)
-	if len(tools) == 0 || len(tools) != v["tool_count"].(int) {
+	tools := v["tools"].([]any)
+	if len(tools) == 0 || len(tools) != int(v["tool_count"].(float64)) {
 		t.Fatalf("tools/tool_count 不一致：%d vs %v", len(tools), v["tool_count"])
+	}
+	scopes := v["scopes"].([]any)
+	if len(scopes) == 0 || scopes[0] != mcpScopeBasic {
+		t.Fatalf("scopes 必须以 basic 开头：%v", scopes)
 	}
 	// 暴露名单与写闸一致：MCP 卡上显示的名单绝不能包含写工具
 	for _, n := range tools {
-		if tt, ok := aiToolRegistry[n]; ok && tt.Write {
-			t.Fatalf("回显名单含写工具 %q", n)
+		name := n.(string)
+		if tt, ok := aiToolRegistry[name]; ok && tt.Write {
+			t.Fatalf("回显名单含写工具 %q", name)
 		}
 	}
-	if v["token_ttl_hours"].(int) <= 0 {
-		t.Fatalf("token_ttl_hours 应为正数：%v", v["token_ttl_hours"])
+	if v["token_ttl_hours"].(float64) <= 0 || v["token_ttl_days"].(float64) <= 0 {
+		t.Fatalf("令牌 TTL 应为正数：%v / %v", v["token_ttl_hours"], v["token_ttl_days"])
+	}
+	if v["token_expired"] != false {
+		t.Fatalf("新生成令牌不应是过期状态：%v", v["token_expired"])
 	}
 }
 
@@ -203,5 +225,190 @@ func TestMCPSnippetShape(t *testing.T) {
 	h, ok := srv["headers"].(map[string]any)["X-EnvKit-Token"].(string)
 	if !ok || h != "abc123" {
 		t.Fatalf("snippet 缺 X-EnvKit-Token 头：%s", s)
+	}
+}
+
+func mcpNamesHas(names []string, want string) bool {
+	for _, n := range names {
+		if n == want {
+			return true
+		}
+	}
+	return false
+}
+
+// TestMCPDefaultScopesSafe 老配置 / 默认配置只暴露 basic：
+// 数据库与项目文件不能因为“只读”就跟着一起放出去。
+func TestMCPDefaultScopesSafe(t *testing.T) {
+	resetMCP(t)
+	cfgMu.Lock()
+	cfg.MCP = &MCPConfig{}
+	cfgMu.Unlock()
+
+	names := aiMCPTools()
+	for _, want := range []string{"get_system_state", "get_logs", "list_docs"} {
+		if !mcpNamesHas(names, want) {
+			t.Fatalf("默认范围缺基础工具 %q：%v", want, names)
+		}
+	}
+	for _, deny := range []string{"db_query", "db_list", "db_check", "read_file", "search_files", "list_project", "read_doc"} {
+		if mcpNamesHas(names, deny) {
+			t.Fatalf("默认范围不应暴露敏感只读工具 %q：%v", deny, names)
+		}
+	}
+}
+
+// TestMCPScopesExpand 显式勾选 database/files 后才增加对应工具，basic 永远保留。
+func TestMCPScopesExpand(t *testing.T) {
+	resetMCP(t)
+	cfgMu.Lock()
+	cfg.MCP = &MCPConfig{Scopes: []string{mcpScopeDatabase, mcpScopeFiles}}
+	cfgMu.Unlock()
+
+	names := aiMCPTools()
+	for _, want := range []string{"get_system_state", "db_query", "db_list", "db_check", "read_file", "search_files", "list_project", "read_doc"} {
+		if !mcpNamesHas(names, want) {
+			t.Fatalf("显式范围缺工具 %q：%v", want, names)
+		}
+	}
+	// 所有暴露项仍必须通过写闸与 auto 档
+	for _, n := range names {
+		if tt := aiToolRegistry[n]; tt.Write {
+			t.Fatalf("暴露名单含写工具 %q", n)
+		}
+		if policyRules[n].Level != PolicyAuto {
+			t.Fatalf("暴露名单含非 auto 工具 %q", n)
+		}
+	}
+}
+
+// TestMCPTokenDedicated MCP 令牌独立于页面令牌，且关闭/过期即失效。
+func TestMCPTokenDedicated(t *testing.T) {
+	resetMCP(t)
+	on := true
+	mcpTok := newToken()
+	pageTok := newToken()
+	tokenMu.Lock()
+	apiToken = pageTok
+	tokenMu.Unlock()
+	cfgMu.Lock()
+	cfg.MCP = &MCPConfig{Enabled: &on, Token: mcpTok, TokenIssuedAt: time.Now().Unix()}
+	cfgMu.Unlock()
+
+	if !mcpTokenMatches(mcpTok) {
+		t.Fatal("有效 MCP 令牌应通过")
+	}
+	if mcpTokenMatches(pageTok) {
+		t.Fatal("页面令牌不应被当成 MCP 令牌")
+	}
+	if mcpTokenMatches("") {
+		t.Fatal("空令牌必须拒绝")
+	}
+
+	off := false
+	cfgMu.Lock()
+	cfg.MCP.Enabled = &off
+	cfgMu.Unlock()
+	if mcpTokenMatches(mcpTok) {
+		t.Fatal("服务关闭后 MCP 令牌必须失效")
+	}
+
+	cfgMu.Lock()
+	cfg.MCP.Enabled = &on
+	cfg.MCP.TokenIssuedAt = time.Now().Add(-mcpTokenTTL - time.Hour).Unix()
+	cfgMu.Unlock()
+	if mcpTokenMatches(mcpTok) {
+		t.Fatal("过期 MCP 令牌必须失效")
+	}
+}
+
+// TestMCPAuthMWScope MCP 令牌只放行 /api/mcp，不能读配置；页面令牌仍可兼容访问。
+func TestMCPAuthMWScope(t *testing.T) {
+	resetMCP(t)
+	on := true
+	mcpTok := newToken()
+	cfgMu.Lock()
+	cfg.MCP = &MCPConfig{Enabled: &on, Token: mcpTok, TokenIssuedAt: time.Now().Unix()}
+	cfgMu.Unlock()
+
+	h := authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
+	call := func(path, header, token string) int {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{}`))
+		if header != "" {
+			req.Header.Set(header, token)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := call("/api/mcp", "X-EnvKit-Token", mcpTok); code != 200 {
+		t.Fatalf("MCP 令牌访问 /api/mcp 应 200，得到 %d", code)
+	}
+	if code := call("/api/mcp", "Authorization", "Bearer "+mcpTok); code != 200 {
+		t.Fatalf("Authorization Bearer 应兼容，得到 %d", code)
+	}
+	if code := call("/api/mcp/config", "X-EnvKit-Token", mcpTok); code != 403 {
+		t.Fatalf("MCP 令牌不能读 /api/mcp/config，得到 %d", code)
+	}
+	if code := call("/api/mcp", "X-EnvKit-Token", currentToken()); code != 200 {
+		t.Fatalf("页面令牌兼容 /api/mcp 应 200，得到 %d", code)
+	}
+}
+
+// TestMCPConfigPostScopesRotate POST 能改范围、开服务时补令牌、rotate 换新令牌。
+func TestMCPConfigPostScopesRotate(t *testing.T) {
+	resetMCP(t)
+	cfgMu.Lock()
+	cfg.MCP = nil
+	cfgMu.Unlock()
+
+	rec := httptest.NewRecorder()
+	handleMCPConfig(rec, httptest.NewRequest(http.MethodPost, "/api/mcp/config",
+		strings.NewReader(`{"scopes":["database"]}`)))
+	var v map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &v)
+	scopes := v["scopes"].([]any)
+	if len(scopes) != 2 || scopes[0] != mcpScopeBasic || scopes[1] != mcpScopeDatabase {
+		t.Fatalf("POST scopes 未规范化为 basic+database：%v", scopes)
+	}
+
+	rec = httptest.NewRecorder()
+	handleMCPConfig(rec, httptest.NewRequest(http.MethodPost, "/api/mcp/config",
+		strings.NewReader(`{"enabled":true}`)))
+	_ = json.Unmarshal(rec.Body.Bytes(), &v)
+	if v["enabled"] != true {
+		t.Fatalf("开启后回显 enabled=true，得到 %v", v["enabled"])
+	}
+	tok1 := v["token"].(string)
+	if tok1 == "" {
+		t.Fatal("开启后必须生成 MCP 专用令牌")
+	}
+
+	rec = httptest.NewRecorder()
+	handleMCPConfig(rec, httptest.NewRequest(http.MethodPost, "/api/mcp/config",
+		strings.NewReader(`{"rotate_token":true}`)))
+	_ = json.Unmarshal(rec.Body.Bytes(), &v)
+	tok2 := v["token"].(string)
+	if tok2 == "" || tok2 == tok1 {
+		t.Fatalf("rotate_token 应换新令牌：old=%s new=%s", tok1, tok2)
+	}
+
+	rec = httptest.NewRecorder()
+	handleMCPConfig(rec, httptest.NewRequest(http.MethodPost, "/api/mcp/config",
+		strings.NewReader(`{"scopes":["files"]}`)))
+	_ = json.Unmarshal(rec.Body.Bytes(), &v)
+	scopes = v["scopes"].([]any)
+	if len(scopes) != 2 || scopes[0] != mcpScopeBasic || scopes[1] != mcpScopeFiles {
+		t.Fatalf("POST scopes 未规范化为 basic+files：%v", scopes)
+	}
+	if !mcpNamesHas(aiMCPTools(), "read_file") || mcpNamesHas(aiMCPTools(), "db_query") {
+		t.Fatalf("files 范围工具集不正确：%v", aiMCPTools())
+	}
+
+	rec = httptest.NewRecorder()
+	handleMCPConfig(rec, httptest.NewRequest(http.MethodPost, "/api/mcp/config",
+		strings.NewReader(`{"scopes":["unknown"]}`)))
+	if rec.Code != 400 {
+		t.Fatalf("未知工具组应 400，得到 %d", rec.Code)
 	}
 }

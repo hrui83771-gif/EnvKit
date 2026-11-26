@@ -712,6 +712,11 @@ func aiHealthPartsFor(task string) (baseline, volatile string) {
 	base := map[string]any{}
 	vol := map[string]any{}
 	for k, v := range snap {
+		// 记忆不在环境快照里走：对话循环会用 aiMemoryBriefFor 单独注入，
+		// 让它的变化只影响历史之后，而不是把整段历史前缀打散。
+		if k == "user_memories" || k == "lessons_learned" {
+			continue
+		}
 		if aiHealthBaselineKeys[k] {
 			base[k] = v
 		} else {
@@ -816,16 +821,89 @@ func aiHealthSnapshotMap(task string) map[string]any {
 	// 自动经验是"从历史失败里提取的建议"，放在后面且标明可信度。
 	// 顺序有讲究：用户手写的记忆优先级高于系统自动推断的经验。
 	// 总开关关闭时一律不注入——新能力不该在升级后静默改变既有 Agent 行为。
-	if aiMemoryOn() {
-		if ms := memoriesBrief(memoriesFor(task, 12)); ms != "" {
-			snap["user_memories"] = ms
+	// 注意：这里只给 get_system_state 的完整快照用；对话主循环走
+	// aiMemoryBriefFor，把记忆独立放在历史之后，避免每次任务变化都打断
+	// system + 基线 + 整段历史的缓存前缀。
+	if m, l := aiMemoryPartsFor(task); m != "" || l != "" {
+		if m != "" {
+			snap["user_memories"] = m
 		}
-		if ls := lessonBrief(lessonsForTask(task, 5)); ls != "" {
-			snap["lessons_learned"] = ls + "\n（以上是从历史操作记录中统计出的经验，仅供参考；" +
-				"若与用户当前的要求冲突，一律以用户的要求为准。可以用 recall_lessons 查看依据。）"
+		if l != "" {
+			snap["lessons_learned"] = l
 		}
 	}
 	return snap
+}
+
+// aiMemoryPartsFor 产出“用户记忆”和“经验”两段注入文本。
+// 对话循环与 get_system_state 共用这一份，避免界面预览和模型实收不一致。
+func aiMemoryPartsFor(task string) (string, string) {
+	if !aiMemoryOn() {
+		return "", ""
+	}
+	ms := memoriesBrief(memoriesFor(task, 12))
+	ls := lessonBrief(lessonsForTask(task, 5))
+	if ls != "" {
+		ls += "\n（以上是从历史操作记录中统计出的经验，仅供参考；" +
+			"若与用户当前的要求冲突，一律以用户的要求为准。可以用 recall_lessons 查看依据。）"
+	}
+	return ms, ls
+}
+
+// aiMemoryBriefFor 把“按任务召回”的记忆做成一条独立消息，放在历史之后、提问之前。
+//
+// 为什么不塞进环境快照：记忆按任务召回，会随用户每句话变化；快照又插在
+// 提问前，二者一起等于每个新回合都把“历史 -> 提问”这段前缀打断。
+// 单独成块后，变化只发生在历史之后，system + 基线 + 已发生对话仍可命中缓存。
+//
+// Always 记忆不在这里：它们在 aiMemoryAlwaysBriefFor 里进固定前缀，
+// 否则每条“你好”都会因为一块不变的规矩插在提问前而把缓存打掉一半。
+func aiMemoryBriefFor(task string) string {
+	if !aiMemoryOn() {
+		return ""
+	}
+	all := memoriesFor(task, 12)
+	taskOnly := make([]Memory, 0, len(all))
+	for _, m := range all {
+		if !m.Always {
+			taskOnly = append(taskOnly, m)
+		}
+	}
+	ls := lessonBrief(lessonsForTask(task, 5))
+	if ls != "" {
+		ls += "\n（以上是从历史操作记录中统计出的经验，仅供参考；" +
+			"若与用户当前的要求冲突，一律以用户的要求为准。可以用 recall_lessons 查看依据。）"
+	}
+	return aiMemoryBlock(memoriesBrief(taskOnly), ls)
+}
+
+// aiMemoryAlwaysBriefFor 只取 Always 记忆，放在固定前缀。
+// 这些是用户手写的长期规矩，同一项目/全局下逐字节稳定，适合跟基线一起缓存；
+// 按任务召回的非 Always 记忆仍走 aiMemoryBriefFor，放在历史之后的尾部。
+func aiMemoryAlwaysBriefFor() string {
+	if !aiMemoryOn() {
+		return ""
+	}
+	return aiMemoryBlock(memoriesBrief(memoriesFor("", 12)), "")
+}
+
+func aiMemoryBlock(memories, lessons string) string {
+	if memories == "" && lessons == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("（系统注入的长期记忆，不是用户发言，无需回应；与用户当场的明确要求冲突时以用户为准）")
+	if memories != "" {
+		b.WriteString("\n<user_memories>\n")
+		b.WriteString(memories)
+		b.WriteString("\n</user_memories>")
+	}
+	if lessons != "" {
+		b.WriteString("\n<lessons_learned>\n")
+		b.WriteString(lessons)
+		b.WriteString("\n</lessons_learned>")
+	}
+	return b.String()
 }
 
 // aiTaskHint 从消息列表里提取用户当前的真实诉求（倒序找最后一条"人话"）。
@@ -929,7 +1007,7 @@ const aiSystemPrompt = `你是 EnvKit 的内置运维助手。EnvKit 是一个 W
    - 工具返回「已复验通过」= 已用客观证据（端口/HTTP/sha256/共识视图）确认环境恢复；返回「未复验」= 只证明动作执行了，两者不可混为一谈。
    - 想确认某个动作的结果（服务到底起没起、备份到底能不能用、链到底有没有在出块）→ 用 verify_environment 复验，不要凭"调用没报错"下结论。
    - **失败后必须换方法，不要用完全相同的参数重试**（v2.3 N8：系统会在你第三次重复前插入提醒并给出替代动作）。连续两次同样失败说明这条路不通，此时正确做法是换一个信息量更高的动作，或直接问用户要你缺的东西——**反复试探同一处是最浪费用户时间的行为**。
-10. 记忆（快照里的 user_memories / lessons_learned 字段）：
+10. 记忆（系统注入的 <user_memories> / <lessons_learned> 块）：
    - **user_memories 是用户写给你的规矩，必须遵守**；它与你的判断冲突时以它为准，但**用户当场的明确要求优先级最高**。
    - **lessons_learned 是系统从历史操作里统计出的经验**，不是用户在下的命令。它只提示"这类操作以前失败过"，你可以采纳、也可以不采纳并说明理由。
    - 做任何动作前先调 recall_lessons 查一次；命中"反复失败"时**不要原样重试**，先换思路或先问用户。

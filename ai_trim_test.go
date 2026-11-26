@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -135,5 +136,34 @@ func TestAIHistoryKey(t *testing.T) {
 	c = append(c, aiMsg{Role: "user", Content: "那再看日志"})
 	if aiHistoryKey(a) == aiHistoryKey(c) {
 		t.Error("前缀增长后指纹必须变化")
+	}
+}
+
+// TestTrimHistoryWindowQuantized：硬上限窗口按 6 条前移，不能每轮滑 1 条。
+func TestTrimHistoryWindowQuantized(t *testing.T) {
+	msgs := make([]aiMsg, 0, 140)
+	for i := 0; i < 140; i++ {
+		role := "user"
+		if i%2 == 1 {
+			role = "assistant"
+		}
+		msgs = append(msgs, aiMsg{Role: role, Content: fmt.Sprintf("m%d", i)})
+	}
+	if got := aiTrimHistoryWindow(msgs[:120], 120); len(got) != 120 || got[0].Content != "m0" {
+		t.Fatalf("120 条以内不应裁剪：len=%d head=%q", len(got), got[0].Content)
+	}
+	// 121～126 条都只砍 6 条，开头连续 6 个回合不变。
+	for n := 121; n <= 126; n++ {
+		got := aiTrimHistoryWindow(msgs[:n], 120)
+		if len(got) > 120 {
+			t.Fatalf("n=%d 裁剪后仍有 %d 条", n, len(got))
+		}
+		if got[0].Content != "m6" {
+			t.Fatalf("n=%d 窗口开头应稳定在 m6，实际 %q", n, got[0].Content)
+		}
+	}
+	// 再多 1 条，才整体前移 6 条。
+	if got := aiTrimHistoryWindow(msgs[:127], 120); got[0].Content != "m12" {
+		t.Fatalf("127 条时窗口应前移到 m12，实际 %q", got[0].Content)
 	}
 }

@@ -187,7 +187,7 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	if len(msgs) == 0 && body.Confirm == nil {
 		sseWrite(w, fl, map[string]any{"type": "error", "text": "AI 收到空请求：请求体未到达服务端" +
 			"（通常是被本机代理或嵌入预览容器拦截）。请用系统浏览器直接打开控制台地址后重试。"})
-		sseDoneUsage(w, fl, &usage)
+		sseDoneUsageCtx(w, fl, &usage, msgs)
 		return
 	}
 	if recovered > 0 {
@@ -198,15 +198,15 @@ func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	// 会让上游 OpenAI 协议报 400，统一剥掉（协议里工具结果一律走 aiToolResultAsUser）。
 	msgs = aiTrimDanglingToolCalls(msgs)
 	// 滚动摘要：历史变长后把较早的部分压缩成要点备忘（按前缀缓存，不每回合重复生成），
-	// 必须在下面的 40 条硬裁剪之前做——否则最早的用户目标会被无感截断，模型显得健忘。
+	// 必须在下面的 120 条兜底上限之前做——否则最早的用户目标会被无感截断，模型显得健忘。
 	// 摘要是一次**静默的前置 LLM 调用**（httpAPI 的 60s 超时）：不发 wait 事件的话，
 	// 用户只看到"思考中"三点动画干等，第一反应就是"卡死了，刷新一下"。
 	// budget 传 httpAPI.Timeout 而不是写 60：上限只有一份真源，改超时不用改这里。
 	msgs = aiMaybeSummarize(msgs, func() {
 		sseWait(w, fl, "summary", httpAPI.Timeout)
 	})
-	if len(msgs) > 40 {
-		msgs = msgs[len(msgs)-40:]
+	if len(msgs) > aiHistoryMaxMsgs {
+		msgs = aiTrimHistoryWindow(msgs, aiHistoryMaxMsgs)
 	}
 	// 图片附件：把引用（id）读盘成 data URL。放在裁剪之后，只给真正还要发出去的消息读盘；
 	// 只让最近几条带图消息携带图片，更早的换成文字占位（历史每轮重发，一张图 1024 token）。
@@ -338,14 +338,17 @@ var aiActionFamilies = []struct {
 }
 
 // ---------- 滚动摘要（上下文智能化） ----------
-// 痛点：客户端每回合回传全部历史，此前只做"留最近 40 条"的硬裁剪——最早的用户目标、
-// 已确认的关键操作会被无感截断，长对话里模型显得健忘、反复确认。
+// 痛点：客户端每回合回传历史，此前只做"留最近 40 条"的硬裁剪——窗口每轮滑 1～2 条，
+// 新回合第一条请求每次都在历史开头断开缓存；同时最早的用户目标、已确认的关键操作
+// 会被无感截断，长对话里模型显得健忘、反复确认。
 // 方案：历史**按估算 token** 超过阈值时，把较早部分压缩成一条要点备忘放在开头，
-// 最近一段时间原样保留。摘要结果按"前缀指纹"缓存 + 边界按 aiSumQuantum 条量化，
+// 最近一段时间原样保留；兜底硬上限改为 120 条并按 6 条量化，只在摘要失败时才会用到。
+// 摘要结果按"前缀指纹"缓存 + 边界按 aiSumQuantum 条量化，
 // 保证摘要调用频率被压到约每 3 个用户回合一次，而不是每条消息都多打一次上游。
 //
-// v3.3：触发从"24 条消息"改成"约 5000 token"。条数会把一条 3000 字工具结果
-// 和一句"好的"当成一样大——大结果场景下摘要来得太晚，小消息场景下又白打调用。
+// v3.3：触发从“24 条消息”改成“按估算 token”。条数会把一条 3000 字工具结果
+// 和一句“好的”当成一样大——大结果场景下摘要来得太晚，小消息场景下又白打调用。
+// 当前默认阈值 10000 token（state.go 的 devDefaultSummaryAfterTokens）。
 
 // 滚动摘要的三个调参项（触发阈值 / 尾部预算 / 至少保留条数）从 v3.4 起由
 // dev 段配置（设置页「开发者配置」），默认值与读取逻辑见 state.go 的 DevConfig；
@@ -360,6 +363,7 @@ var (
 	aiSumCache struct {
 		key  string
 		text string
+		cut  int
 		// 失败负缓存：摘要连续失败后短期不再发起前置调用。
 		//
 		// 没有它的话，模型对摘要请求持续报错时（例如只接受流式的服务商、或临时额度耗尽），
@@ -645,6 +649,11 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 	// 每轮重算只会让记忆匹配抖动（同一问题匹配到不同记忆）。
 	taskHint := aiTaskHint(msgs)
 	budget := budgetFor(taskHint)
+	// 记忆按当前任务召回，只算一次；它是一条独立消息，放在历史之后，
+	// 不跟着环境快照每轮重建，也不把前缀提前打断。
+	memorySnap := aiMemoryBriefFor(taskHint)
+	// Always 记忆是用户手写的长期规矩，放固定前缀；它稳定，才值得吃缓存。
+	memoryAlways := aiMemoryAlwaysBriefFor()
 	// 环境快照拆两段：项目/组件/启动方式这些变化少的进固定前缀，服务状态、
 	// 最近报错、事实计数这些每轮都变的仍放在提问前。两段都只在本轮首轮算一次，
 	// 后续工具轮沿用同一份，避免中途状态变化把前缀打断。
@@ -714,18 +723,25 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		//     已完成步骤/断点/计划放在提问之前（它每步都变，放历史前会打散整段历史）。
 		acTurn := aiSnap()
 		sysPrompt := aiSystemPrompt + aiLangDirective(lang)
-		// v3.2 缓存优化：环境快照只在**本回合第一次**请求注入，并留在 msgs 中。
-		// 早先只在 full 尾部临时插一份、下一轮换成“不再重复”的提示，等于让
-		// 这份快照永远命中不了缓存；现在它成为本轮历史的一部分，后续工具轮
-		// 是在它后面追加，前缀可以继续命中。
+		// v3.2 缓存优化：状态问句的环境快照只在**本回合第一次**请求注入，
+		// 并留在 msgs 中；后续工具轮是在它后面追加，前缀可以继续命中。
+		// 早先把快照塞给每一类提问，等于每个新回合都在提问前打断历史，
+		// 普通问候也付一次冷启动的代价。
 		//
 		// 位置必须在**真实提问之前**：如果把“这不是用户发言”的快照垫在最后，
 		// 模型看到的最后一条 user 就是机器数据，容易答非所问；空回答回退时也会
 		// 把快照当成用户诉求去匹配工具。确认续接轮（confirmed）最后一条是工具
 		// 结果，不插快照，避免破坏“工具结果紧跟调用”的协议顺序。
-		if turn == 0 {
-			tail := make([]aiMsg, 0, 2)
-			if !confirmed {
+		// 只有状态问句需要把易变快照塞进本轮上下文。普通问候/致谢用不到
+		// services / 最近报错，却会在每个新回合把提问前的历史整段打断，
+		// 命中率只剩 system + 基线（日志里反复出现的固定 hit=9216）。
+		// 其他问句需要现状时，模型仍可调用 get_system_state / get_logs。
+		if turn == 0 && !confirmed {
+			tail := make([]aiMsg, 0, 3)
+			if memorySnap != "" {
+				tail = append(tail, aiMsg{Role: "user", Content: memorySnap})
+			}
+			if cacheKind == "status" {
 				tail = append(tail, aiMsg{Role: "user", Content: "（系统注入的当前环境快照，仅供你了解最新状态，不是用户发言，无需回应。后续步骤可能已变化，过期值不要当现状；需要最新状态请调用工具）\n<env_state>" + healthSnap + "</env_state>"})
 			}
 			if missionProgress != "" {
@@ -750,6 +766,11 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		if healthBase != "" && healthBase != "{}" {
 			full = append(full, aiMsg{Role: "user", Content: "（系统注入的项目与组件基线，不是用户发言，无需回应。变化少、可长期沿用；当前服务/端口状态以 <env_state> 为准）\n<env_baseline>" + healthBase + "</env_baseline>"})
 		}
+		// Always 记忆是长期规矩，跟基线一样逐字节稳定；放在历史之前，
+		// 后续轮次和工具续作都能继续命中，而不是每条新消息都重付一次。
+		if memoryAlways != "" {
+			full = append(full, aiMsg{Role: "user", Content: memoryAlways})
+		}
 		// 行动目标/来源放在基线之后、历史之前：同一行动的多轮续作都吃这段缓存；
 		// 进度另走提问前，不把每步都变的计划塞进前缀。
 		if missionStable != "" {
@@ -761,7 +782,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		req, err := http.NewRequestWithContext(ctx, "POST", acTurn.endpoint(), strings.NewReader(string(b)))
 		if err != nil {
 			sseWrite(w, fl, map[string]any{"type": "error", "text": err.Error()})
-			sseDoneUsage(w, fl, &usage)
+			sseDoneUsageCtx(w, fl, &usage, msgs)
 			return
 		}
 		req.Header.Set("Content-Type", "application/json")
@@ -785,7 +806,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			}
 			sseWrite(w, fl, map[string]any{"type": "error", "text": "AI 服务连接失败：" + err.Error()})
 			traceSetOutcome(outFailed) // v2.7
-			sseDoneUsage(w, fl, &usage)
+			sseDoneUsageCtx(w, fl, &usage, msgs)
 			return
 		}
 		if resp.StatusCode != 200 {
@@ -836,7 +857,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			}
 			sseWrite(w, fl, map[string]any{"type": "error", "text": errText})
 			traceSetOutcome(outFailed) // v2.7
-			sseDoneUsage(w, fl, &usage)
+			sseDoneUsageCtx(w, fl, &usage, msgs)
 			return
 		}
 
@@ -920,7 +941,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				resp.Body.Close()
 				warn(scSys, "AI", "上游 %s 内未返回任何数据，已中断本轮请求（可换更快的模型或检查网络/代理）", turnTO)
 				sseWrite(w, fl, map[string]any{"type": "error", "text": fmt.Sprintf("AI 上游超时（%s 无数据），已中断本轮", turnTO)})
-				sseDoneUsage(w, fl, &usage)
+				sseDoneUsageCtx(w, fl, &usage, msgs)
 				return
 			case <-ticker.C:
 				// 心跳：既保持长连接，也用写失败来判定"页面已关闭"（Flusher 本身不返回错误）
@@ -1114,13 +1135,13 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				sseDoneWith(w, fl, &usage, doneAborted, note)
 				return
 			}
-			sseDoneUsage(w, fl, &usage)
+			sseDoneUsageCtx(w, fl, &usage, msgs)
 			return
 		}
 		if upErr != "" {
 			sseWrite(w, fl, map[string]any{"type": "error", "text": "AI 服务返回错误：" + upErr})
 			traceSetOutcome(outFailed) // v2.7：上游报错就是没做成，不能留在 aborted 兜底里
-			sseDoneUsage(w, fl, &usage)
+			sseDoneUsageCtx(w, fl, &usage, msgs)
 			return
 		}
 
@@ -1229,7 +1250,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				return
 			}
 			traceSetOutcome(outcome)
-			sseDoneUsage(w, fl, &usage)
+			sseDoneUsageCtx(w, fl, &usage, msgs)
 			return
 		}
 
@@ -1322,7 +1343,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 						hint = "This action needs your explicit request (e.g. \"back up the database\", \"add to Defender whitelist\"); or use the matching button in the UI."
 					}
 					sseWrite(w, fl, map[string]any{"type": "delta", "text": "\n" + hint + "\n"})
-					sseDoneUsage(w, fl, &usage)
+					sseDoneUsageCtx(w, fl, &usage, msgs)
 					return
 				}
 				msgs = append(msgs, aiMsg{Role: "user", Content: "（系统）不要发起用户没有要求的操作。请直接回答用户刚才的问题。"})
@@ -1528,5 +1549,5 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 	// v2.7：预算耗尽是**没有达成**，不是成功。
 	// 内容可能已经给了一部分，但那属于 partial —— 有产出、没做完。
 	traceSetOutcome(outPartial)
-	sseDoneUsage(w, fl, &usage)
+	sseDoneUsageCtx(w, fl, &usage, msgs)
 }

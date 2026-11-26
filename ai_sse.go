@@ -115,6 +115,54 @@ func sseDoneUsage(w http.ResponseWriter, fl http.Flusher, u *aiUsage) {
 	sseDoneWith(w, fl, u, doneCompleted, "")
 }
 
+// sseDoneUsageCtx 在收尾前把服务端本轮实际使用的消息历史发回客户端。
+//
+// 为什么需要：客户端只把 user 和最终 assistant 文本存档，工具调用、tool 结果、
+// 摘要备忘、注入块都不在它的历史里。下一轮它发回来的历史和服务端上一轮实际
+// 发出去的 prompt 只共享开头，第一次工具调用处就断，前缀缓存掉到 system+基线。
+//
+// 把 msgs 原样回传后，客户端下一轮用它作为 API 历史；服务端再拼 system/基线，
+// 上一轮 prompt 就成为下一轮 prompt 的完整前缀。UI 气泡仍用 aiMessages，
+// 工具消息只进 API 历史，不渲染。
+func sseDoneUsageCtx(w http.ResponseWriter, fl http.Flusher, u *aiUsage, msgs []aiMsg) {
+	if len(msgs) > 0 {
+		sseWrite(w, fl, map[string]any{"type": "context", "messages": aiContextMessages(msgs)})
+	}
+	sseDoneUsage(w, fl, u)
+}
+
+// aiContextMessages 把内部 aiMsg 转成回传客户端的 JSON。
+//
+// 不能直接 json.Marshal(msgs)：aiMsg.MarshalJSON 会把 images/docs 清掉（上游
+// 不认识这两个键）。但客户端下一轮要靠它们重新挂载附件；context 里必须保留引用，
+// 否则带图/带文档的那一轮前缀仍然对不上。
+func aiContextMessages(msgs []aiMsg) []map[string]any {
+	out := make([]map[string]any, 0, len(msgs))
+	for _, m := range msgs {
+		o := map[string]any{"role": m.Role, "content": m.Content}
+		if m.ReasoningContent != "" {
+			o["reasoning_content"] = m.ReasoningContent
+		}
+		if len(m.ToolCalls) > 0 {
+			o["tool_calls"] = m.ToolCalls
+		}
+		if m.ToolCallID != "" {
+			o["tool_call_id"] = m.ToolCallID
+		}
+		if m.Name != "" {
+			o["name"] = m.Name
+		}
+		if len(m.Images) > 0 {
+			o["images"] = m.Images
+		}
+		if len(m.Docs) > 0 {
+			o["docs"] = m.Docs
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
 // done 事件的 reason：为什么这一轮结束。
 const (
 	doneCompleted    = "completed"        // 模型正常答完

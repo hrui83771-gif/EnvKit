@@ -232,11 +232,9 @@
       <div class="phead"><h2>程序配置 <span class="stepno">目录 · 数据库 · 依赖</span></h2></div>
       <div class="row" style="margin:0 0 10px">
         <button class="ghost" id="btn-cfg-export">导出配置</button>
-        <button class="ghost" id="btn-cfg-sanitize">导出（脱敏）</button>
         <button class="ghost" id="btn-cfg-import">导入配置</button>
         <button class="ghost" id="btn-dist-export">导出分发包</button>
-        <button class="ghost" id="btn-report">诊断报告</button>
-        <button class="ghost" id="btn-ai-explain">AI 解读</button>
+        <button class="ghost" data-open="exe">打开程序目录</button>
         <input type="file" id="cfg-file" accept=".json" style="display:none" />
         <span class="hint" id="h-cfg-io"></span>
       </div>
@@ -513,11 +511,6 @@
           <button class="ghost" id="btn-quick-both">全部启动</button>
           <span class="hint" id="h-quick"></span>
         </div>
-        <details style="margin-top:8px"><summary>高级选项（目录 · 自定义启动命令）</summary>
-          <div class="dirrow" style="margin-top:8px"><input id="fe_dir2" readonly placeholder="前端目录" /><button class="ghost" data-pick="fe_dir2" data-proj="frontend_dir">更改</button></div>
-          <div class="dirrow" style="margin-top:8px"><input id="web_script" list="wl-scripts" placeholder="npm run 脚本名（可输入自定义）" /><button class="ghost" id="btn-script-save">收藏</button></div>
-          <datalist id="wl-scripts"></datalist>
-        </details>
       </div>
 
       <div class="action">
@@ -628,7 +621,6 @@
         <div class="row">
           <button class="ghost" id="btn-ai-open-chat">打开对话面板</button>
           <button class="ghost" id="btn-ai-memory">记忆与经验</button>
-          <span class="hint">诊断报告解读与对话能力见「关于」</span>
         </div>
       </div>
 
@@ -1076,8 +1068,23 @@
                 <!-- 生效状态与令牌有效期都写在这行：开关勾上却连不上，
                      是这类"对外服务"最常被报成 bug 的事，状态必须就地可见 -->
                 <div class="hint" id="h-mcp" style="margin-top:4px">—</div>
-                <div class="dirrow" style="margin-top:6px">
+                <!-- 工具范围是显式增量：basic 永远开，database/files 各自决定。
+                      只读不等于不敏感，所以不能继续用一个总开关全放出去。 -->
+                <div class="ckrow" style="margin-top:8px;align-items:flex-start">
+                  <label class="switch"><input type="checkbox" checked disabled><span class="sl"></span></label>
+                  <div class="cktext"><b>基础工具</b><span class="hint">状态、日志、文档、启动诊断、验收</span></div>
+                </div>
+                <div class="ckrow" style="margin-top:4px;align-items:flex-start">
+                  <label class="switch"><input type="checkbox" id="s_mcp_scope_db"><span class="sl"></span></label>
+                  <div class="cktext"><b>数据库只读</b><span class="hint">连接检查、库表列表、只读查询</span></div>
+                </div>
+                <div class="ckrow" style="margin-top:4px;align-items:flex-start">
+                  <label class="switch"><input type="checkbox" id="s_mcp_scope_files"><span class="sl"></span></label>
+                  <div class="cktext"><b>项目文件</b><span class="hint">列目录、搜索、读取项目内文本文件</span></div>
+                </div>
+                <div class="dirrow" style="margin-top:8px">
                   <button class="ghost" id="btn-mcp-copy">复制连接配置</button>
+                  <button class="ghost" id="btn-mcp-rotate">重新生成令牌</button>
                 </div>
                 <div class="hint" id="h-mcp-snippet" style="margin-top:4px">—</div>
               </div>

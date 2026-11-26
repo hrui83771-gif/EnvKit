@@ -542,8 +542,8 @@ button,input{font:inherit;color:inherit}
         'There is no built-in rollback, but a single file makes it easy: before upgrading, save a copy of the current exe (e.g. EnvKit-v3.7.2.exe), then overwrite with it to roll back. Back up config.json too — if a new version changed its schema, the old exe may not read the newer config.'),
       CODE(':: back up the current exe before upgrading\n:: (replace v3.7.2 with your actual version)\ncopy /Y EnvKit.exe EnvKit-v3.7.2.exe\n:: to roll back, overwrite with the backup\ncopy /Y EnvKit-v3.7.2.exe EnvKit.exe',
            'bat'),
-      NOTE('上面代码块里的文件名只是占位示例，按你当前的实际版本改名；配置备份用「程序配置」页的导出功能，导出的文件可脱敏。',
-           'The filename in the sample is a placeholder — rename it to your actual version. Back up config via the export action on the Configuration page; the export can be redacted.', 'warn'),
+      NOTE('上面代码块里的文件名只是占位示例，按你当前的实际版本改名；配置备份用「程序配置」页的导出功能。导出的是明文，含本机密码和路径，分享前先清理。',
+           'The filename in the sample is a placeholder — rename it to your actual version. Back up config via Export on the Configuration page. The file is plain text and contains local passwords and paths, so scrub it before sharing.', 'warn'),
       H3('upgrade-uninstall','彻底卸载','Full uninstall'),
       P('发布包里带一个 卸载.bat：它结束 EnvKit 进程，删除 %LOCALAPPDATA%\\EnvKit 里的 exe、使用说明和 config.json，并移除桌面快捷方式。想保留配置就先把 config.json 复制出去再运行。',
         'The release archive ships a 卸载.bat: it stops EnvKit, deletes the exe, readme and config.json in %LOCALAPPDATA%\\EnvKit, and removes the desktop shortcut. Copy config.json out first if you want to keep it.'),
@@ -553,8 +553,8 @@ button,input{font:inherit;color:inherit}
     ]},
 
     {id:'config', group:z('日常操作','Daily operations'), title:z('程序配置','Configuration'), body:[
-      P('config.json 放在 exe 同目录，覆盖内置默认值；config.dist.json 是干净模板。项目接入向导保存的结果也会写到这里。数据库连接检测、建库建表、一键备份 / 还原（失败自动重试）、前端 npm install / 后端 go mod tidy、配置导入导出（可脱敏分享）、环境诊断报告都在这一页。',
-        'config.json lives next to the exe and overrides built-in defaults; config.dist.json is a clean template. Results saved by the project setup wizard also land here. Database checks, schema creation, backup / restore with retries, npm install / go mod tidy, redacted config export / import and diagnostic reports all live here.'),
+      P('config.json 放在 exe 同目录，覆盖内置默认值；config.dist.json 是干净模板。项目接入向导保存的结果也会写到这里。数据库连接检测、建库建表、一键备份 / 还原（失败自动重试）、前端 npm install / 后端 go mod tidy、配置导入导出、导出分发包和打开程序目录都在这一页。',
+        'config.json lives next to the exe and overrides built-in defaults; config.dist.json is a clean template. Results saved by the project setup wizard also land here. Database checks, schema creation, backup / restore with retries, npm install / go mod tidy, config import/export, release packaging and opening the program folder all live here.'),
       H3('config-dbview','数据浏览的写权限','Write permissions in the data browser'),
       UL([
         z('默认仍是只读查询。单格修改只在「表数据」页、且表有主键时开放；主键列不可编辑，失去焦点即自动保存。无主键表保持只读。',
@@ -708,8 +708,8 @@ button,input{font:inherit;color:inherit}
         z('停止后看端口是否真的释放：显示“未完全停止”时先处理残留进程，再重新启动。','After stopping, check that the port is actually free; if “partly stopped” appears, clear the leftover process before restarting.')
       ]),
       H3('start-script','前端启动脚本怎么选','How the front-end script is chosen'),
-      P('启动页的脚本框留空时，EnvKit 会读 package.json，按 dev → serve → start → watch 的顺序挑一个能用的。你也可以在「程序配置」的 web_script 里固定一个。',
-        'Leave the script box empty and EnvKit reads package.json, preferring dev → serve → start → watch. You can also pin one with web_script in Configuration.'),
+      P('「程序配置 → 启动方式」的前端启动脚本留空时，EnvKit 会读 package.json，按 dev → serve → start → watch 的顺序挑一个能用的；需要固定就填 web_script。',
+        'Leave the front-end start script blank under Configuration → Launch and EnvKit reads package.json, preferring dev → serve → start → watch. Fill in web_script to pin one.'),
       UL([
         z('配置了脚本名，但 package.json 里没有：EnvKit 会自动换回能用的脚本，不会硬跑一条 Missing script。','If the configured script is missing from package.json, EnvKit falls back to a usable one instead of running a doomed “Missing script”.'),
         z('程序启动页和 AI 启动用的是同一套判断，不会出现页面跑 serve、AI 跑 dev 的分叉。','The Start page and AI start use the same rule, so one cannot run serve while the other runs dev.'),
@@ -1026,7 +1026,7 @@ button,input{font:inherit;color:inherit}
         z('链上区块高度不动是卡死了吗？—— 不一定。空闲链只共识不落盘，判活要看共识视图推进。','Is a static block height a stuck chain? Not necessarily. Idle chains reach consensus without storing blocks; check consensus view progression.'),
         z('自愈态势页是空的？—— 空列表表示尚无守护 / 影子流记录，不等于守护没配置。','Self-healing page empty? An empty list means no guard or shadow-flow records yet, not that guarding is disabled.'),
         z('项目接入向导会自动启动服务吗？—— 不会。它只读目录、只保存配置；不会安装依赖、不会启动前后端、不会杀进程。','Does the setup wizard start services? No. It only reads folders and saves settings; it does not install dependencies, start services or kill processes.'),
-        z('启动页为什么直接跑 dev？—— 脚本框留空时，EnvKit 会按 package.json 自己挑；dev 最常用，所以优先。想固定就填 web_script。','Why does the Start page run dev? With an empty script box, EnvKit picks from package.json and prefers dev. Pin another one with web_script if needed.'),
+        z('启动页为什么直接跑 dev？—— 「启动方式」的脚本留空时，EnvKit 会按 package.json 自己挑；dev 最常用，所以优先。想固定就填 web_script。','Why does the Start page run dev? With a blank script under Launch, EnvKit picks from package.json and prefers dev. Pin another one with web_script if needed.'),
         z('为什么后端 8080 会被算成前端冲突？—— 正常情况下不会。scan_ports 只用于观察；前端应该看自己的 5173。如果还被拦，先确认项目画像里的前端端口。','Why is backend 8080 treated as a front-end conflict? Normally it is not. scan_ports is observation only; the front end should use its own 5173. If it still blocks, check the front-end port in the project profile.'),
         z('停止后端口还在？—— 可能是外部启动的 Vite，或 npm 已经退出但子进程还在。EnvKit 不会替你杀第三方进程；到「端口诊断」核对 PID 后手工结束。','Port still open after stop? It may be an externally started Vite, or npm exited while its child remained. EnvKit does not kill third-party processes; check the PID in Port Diagnostics and end it manually.'),
         z('改了前端界面没变化？—— 前端资源嵌在 exe 里。要 web_build.py 重拼 + go build 重新嵌入，两步都做。','Changed the front end but nothing changed? Assets are embedded in the exe: run web_build.py AND go build.'),

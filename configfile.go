@@ -373,6 +373,7 @@ func cloneConfigDeep(c Config) Config {
 	if c.MCP != nil {
 		m := *c.MCP
 		m.Enabled = cloneBoolPtr(m.Enabled)
+		m.Scopes = cloneStringSlice(m.Scopes)
 		c.MCP = &m
 	}
 	if c.Contract != nil {

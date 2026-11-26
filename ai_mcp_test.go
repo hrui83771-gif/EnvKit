@@ -85,6 +85,24 @@ func TestMCPWriteGateIndependent(t *testing.T) {
 	aiToolRegistry["get_logs"] = tt
 }
 
+// TestMCPUnmappedToolNotExposed 新增只读工具即使 policy=auto，也不会自动出现在
+// MCP 侧；必须先在 mcpToolScopes 里显式归组。缺省不放行，避免将来加敏感工具时漏配。
+func TestMCPUnmappedToolNotExposed(t *testing.T) {
+	const name = "zz_mcp_auto_readonly"
+	aiToolRegistry[name] = aiTool{
+		Desc:    "测试用只读工具",
+		Schema:  map[string]any{"type": "object", "properties": map[string]any{}, "required": []string{}},
+		Execute: func(map[string]any) (string, error) { return "ok", nil },
+	}
+	policyRules[name] = policyRule{PolicyAuto, false, "测试：未归组的只读工具"}
+	defer delete(aiToolRegistry, name)
+	defer delete(policyRules, name)
+
+	if mcpNamesHas(aiMCPTools(), name) {
+		t.Fatal("未在 mcpToolScopes 登记的 auto 只读工具不应暴露")
+	}
+}
+
 // TestMCPHandlerEndToEnd 真 MCP 客户端连自己的 handler：
 // 握手 → tools/list（名单与暴露规则一致）→ tools/call（真执行 list_docs）。
 func TestMCPHandlerEndToEnd(t *testing.T) {
@@ -114,6 +132,12 @@ func TestMCPHandlerEndToEnd(t *testing.T) {
 		got = append(got, tl.Name)
 		if tl.InputSchema == nil {
 			t.Fatalf("工具 %q 的 InputSchema 为空：客户端无法知道怎么传参", tl.Name)
+		}
+		if tl.Title == "" {
+			t.Fatalf("工具 %q 没有 Title：客户端列表只能显示机器名", tl.Name)
+		}
+		if tl.Annotations == nil || !tl.Annotations.ReadOnlyHint {
+			t.Fatalf("工具 %q 没标 readOnlyHint：客户端无法判断它是只读工具", tl.Name)
 		}
 	}
 	sort.Strings(got)

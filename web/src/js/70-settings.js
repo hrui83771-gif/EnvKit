@@ -812,6 +812,7 @@ function ekEvPoll(on){
     else if(id === 'btn-set-reload') ekSetLoadBase();
     else if(id === 'btn-s-weather') ekSetWeather();
     else if(id === 'btn-mcp-copy') ekSetMCPCopy();
+    else if(id === 'btn-mcp-rotate') ekSetMCPRotate();
     else if(id === 'btn-sd-save') ekSetSaveDev();
     else if(id === 'btn-sd-reset') ekSetResetDev();
     else if(id === 'btn-ev-refresh') ekEvLoad();
@@ -824,6 +825,7 @@ function ekEvPoll(on){
     const id = ev.target && ev.target.id;
     if(id === 's_weather_on' || id === 's_weather_city') ekSetWeather();
     if(id === 's_mcp_on') ekSetMCPToggle();
+    if(id === 's_mcp_scope_db' || id === 's_mcp_scope_files') ekSetMCPScopes();
   });
   document.addEventListener('keydown', ev=>{
     if(ev.target && ev.target.id === 's_weather_city' && ev.key === 'Enter'){
@@ -865,30 +867,45 @@ async function ekSetLoadExtras(){
 }
 
 /* ==================== MCP 工具服务（v3.8） ====================
-   开关与 /api/mcp/config 单一出入口；令牌与页面共用（12 小时惰性轮换），
-   所以「复制连接配置」必须每次点按钮时**重新 GET** —— 把上次读到的
-   令牌缓存下来复制，过期了用户只会看到客户端报 401，查不到原因。 */
+   开关、工具分组与 /api/mcp/config 单一出入口；令牌是 MCP 专用，不再与页面
+   令牌共用。令牌过期后**不自动续**：自动续会把正在用的客户端悄悄踢下线，
+   用户只会看到 401 却不知道去哪处理。界面显式显示剩余天数，让用户自己点
+   「重新生成令牌」。 */
+function ekMCPScopeLabel(id){
+  const m = {basic:t('基础工具'), database:t('数据库只读'), files:t('项目文件')};
+  return m[id] || id;
+}
 async function ekSetLoadMCP(){
   const sw = document.getElementById('s_mcp_on');
   const h = document.getElementById('h-mcp');
   const hs = document.getElementById('h-mcp-snippet');
   const view = document.getElementById('s_mcp_view');
+  const db = document.getElementById('s_mcp_scope_db');
+  const files = document.getElementById('s_mcp_scope_files');
   try{
     const j = await fetch('/api/mcp/config').then(r=>r.json());
     EK_EXT.mcp = j;
     if(sw) sw.checked = !!j.enabled;
+    const scopes = Array.isArray(j.scopes) ? j.scopes : ['basic'];
+    if(db) db.checked = scopes.indexOf('database') >= 0;
+    if(files) files.checked = scopes.indexOf('files') >= 0;
     if(h){
       if(!j.enabled){
         h.textContent = t('未开启：外部 MCP 客户端连 /api/mcp 会被拒绝');
         h.className = 'hint';
+      }else if(j.token_expired){
+        h.textContent = t('已开启 · {0} 个只读工具 · 令牌已过期，请重新生成', j.tool_count);
+        h.className = 'hint warn';
       }else{
-        h.textContent = t('已开启 · {0} 个只读工具 · 令牌最长 {1} 小时轮换，过期需重新复制', j.tool_count, j.token_ttl_hours);
+        h.textContent = t('已开启 · {0} 个只读工具 · 令牌 {1} 天后过期', j.tool_count, j.token_expires_in_days);
         h.className = 'hint';
       }
     }
     if(view){
       const rows = [{k:t('端点'), v:j.enabled ? j.url : t('（未开启）'), cls:j.enabled?'ok':'warn'}];
-      if(j.enabled) rows.push({k:t('鉴权'), v:t('X-EnvKit-Token（与本页面共用）'), cls:''});
+      if(j.enabled) rows.push({k:t('鉴权'), v:t('X-EnvKit-Token 或 Authorization: Bearer（MCP 专用）'), cls:''});
+      rows.push({k:t('工具范围'), v:scopes.map(ekMCPScopeLabel).join(' / '), cls:''});
+      rows.push({k:t('MCP 令牌'), v:j.token_expired ? t('已过期，需要重新生成') : t('剩余 {0} 天', j.token_expires_in_days), cls:j.token_expired?'warn':'ok'});
       ekRo(view, rows);
     }
   }catch(e){
@@ -915,15 +932,49 @@ async function ekSetMCPToggle(){
   ekSetLoadMCP();
 }
 
+async function ekSetMCPScopes(){
+  const scopes = ['basic'];
+  if(document.getElementById('s_mcp_scope_db')?.checked) scopes.push('database');
+  if(document.getElementById('s_mcp_scope_files')?.checked) scopes.push('files');
+  try{
+    const r = await fetch('/api/mcp/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scopes})});
+    const j = await r.json();
+    if(!r.ok || !j.ok) throw new Error((j && j.msg) || ('HTTP '+r.status));
+    toast(t('MCP 工具范围已更新'), 'ok');
+  }catch(e){
+    toast(t('保存失败：') + e, 'err');
+    // 失败就回到服务端的真实值，避免界面勾着但实际没放行。
+    ekSetLoadMCP();
+    return;
+  }
+  ekSetLoadMCP();
+}
+
+async function ekSetMCPRotate(){
+  if(!await askConfirm(t('重新生成 MCP 令牌'),
+    t('旧令牌会立即失效，已经连着的 MCP 客户端会断开，需要重新复制连接配置。'),
+    t('重新生成'))) return;
+  try{
+    const r = await fetch('/api/mcp/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rotate_token:true})});
+    const j = await r.json();
+    if(!r.ok || !j.ok) throw new Error((j && j.msg) || ('HTTP '+r.status));
+    toast(t('MCP 令牌已重新生成，请重新复制连接配置'), 'ok');
+  }catch(e){
+    toast(t('生成失败：') + e, 'err');
+  }
+  ekSetLoadMCP();
+}
+
 async function ekSetMCPCopy(){
   const hs = document.getElementById('h-mcp-snippet');
   try{
-    /* 每次都重新 GET：令牌可能已在后台轮换，缓存里的就是过期令牌 */
+    /* 每次都重新 GET：令牌可能已经过期或被重新生成，缓存里的就是旧令牌 */
     const j = await fetch('/api/mcp/config').then(r=>r.json());
     if(!j.snippet) throw new Error(t('服务端没有返回配置块'));
+    if(j.token_expired){ toast(t('令牌已过期，请先点「重新生成令牌」'), 'err'); return; }
     await navigator.clipboard.writeText(j.snippet);
     toast(t('连接配置已复制，粘贴到 MCP 客户端即可'), 'ok');
-    if(hs) hs.textContent = t('令牌最长 {0} 小时轮换：客户端 401 时回到这里重新复制', j.token_ttl_hours);
+    if(hs) hs.textContent = t('令牌剩余 {0} 天：客户端 401 时回到这里重新复制或重新生成', j.token_expires_in_days);
   }catch(e){
     toast(t('复制失败：') + e, 'err');
     /* 剪贴板 API 在非安全上下文会被浏览器拒：给一个可手动复制的兜底 */

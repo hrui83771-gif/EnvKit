@@ -499,7 +499,12 @@ func authMW(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			tok := currentToken()
-			if r.Header.Get("X-EnvKit-Token") != tok && r.URL.Query().Get("t") != tok {
+			ok := r.Header.Get("X-EnvKit-Token") == tok || r.URL.Query().Get("t") == tok
+			// MCP 专用令牌只放行 /api/mcp 本身：不能读配置、不能读页面。
+			if !ok && r.URL.Path == "/api/mcp" {
+				ok = mcpTokenMatches(mcpRequestToken(r))
+			}
+			if !ok {
 				http.Error(w, "未授权的访问", http.StatusForbidden)
 				return
 			}

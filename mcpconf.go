@@ -14,20 +14,35 @@ package main
 // ## 为什么 GET 里带令牌
 //
 // 「复制连接配置」按钮需要一份**此刻**能用的配置（URL + 令牌），粘贴到
-// Claude Desktop / Cursor 就能连。令牌与控制台页面共用（12 小时惰性轮换），
-// 页面刷新拿新令牌，MCP 客户端不会——所以配置块必须每次实时生成，
-// 且如实标注有效期。这个接口本身就在令牌闸后面（authMW），
-// 拿到令牌的人才能读到令牌，没有扩大暴露面。
+// Claude Desktop / Cursor 就能连。令牌是 MCP 专用（90 天，独立于页面令牌），
+// 所以配置块必须每次实时生成，且如实标注有效期。这个接口本身就在页面令牌
+// 闸后面（authMW），拿到页面令牌的人才能读到 MCP 令牌，没有扩大暴露面。
+//
+// 过期不自动续：自动轮换会让正在用的客户端悄悄 401，用户只看到"连不上"。
+// 设置页显示"剩余 N 天/已过期"，由用户点「重新生成令牌」显式完成。
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"strings"
+	"time"
 )
+
+// MCP 专用令牌的有效期。与页面令牌（12 小时）解耦：MCP 客户端通常长期挂着，
+// 每天重新复制一次配置不是可接受的交互；90 天足够长，又比"永不过期"可控。
+const mcpTokenTTL = 90 * 24 * time.Hour
 
 func handleMCPConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
+		// 老配置升级：enabled 已是 true 但没有 token 时，第一次打开设置页就补一个。
+		// 只补空 token；已过期的不自动换，避免用户不知情地把正在用的客户端踢下线。
+		if mcpEnsureToken() {
+			mcpPersist(cfgSnapshot())
+		}
 		writeJSON(w, mcpConfigView())
 		return
 	}
@@ -37,39 +52,191 @@ func handleMCPConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Enabled *bool `json:"enabled"`
+		Enabled     *bool     `json:"enabled"`
+		Scopes      *[]string `json:"scopes"`
+		RotateToken bool      `json:"rotate_token"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
 		http.Error(w, "参数错误", 400)
 		return
 	}
-	if body.Enabled == nil {
+	if body.Scopes != nil && !mcpScopeInputValid(*body.Scopes) {
+		http.Error(w, "未知的 MCP 工具组", 400)
+		return
+	}
+	if body.Enabled == nil && body.Scopes == nil && !body.RotateToken {
 		writeJSON(w, mcpConfigView())
 		return
 	}
 
-	cfgMu.Lock()
-	if cfg.MCP == nil {
-		cfg.MCP = &MCPConfig{}
-	}
-	before := mcpOnLocked()
-	v := *body.Enabled
-	cfg.MCP.Enabled = &v
-	after := v
-	saved := cfg
-	cfgMu.Unlock()
-
-	if before != after {
-		mcpPersist(saved)
-		state := "关闭"
-		if after {
-			state = "开启"
+	var changed bool
+	var notes []string
+	saved := cfgUpdate(func(c *Config) {
+		if c.MCP == nil {
+			c.MCP = &MCPConfig{}
 		}
-		auditNow(actUser, "mcp_config", "config.json", "mcp", resOK, "MCP 服务"+state)
-		info(scSys, "MCP", "对外工具服务已%s（端点 /api/mcp）", state)
+		beforeOn := c.MCP.Enabled != nil && *c.MCP.Enabled
+		beforeScopes := mcpNormalizeScopes(c.MCP.Scopes)
+
+		if body.Enabled != nil {
+			v := *body.Enabled
+			c.MCP.Enabled = &v
+			if beforeOn != v {
+				changed = true
+				if v {
+					notes = append(notes, "MCP 服务开启")
+				} else {
+					notes = append(notes, "MCP 服务关闭")
+				}
+			}
+			if v {
+				if mcpEnsureTokenLocked(c) {
+					changed = true
+					notes = append(notes, "已生成 MCP 专用令牌")
+				} else if mcpTokenExpiredLocked(c.MCP) {
+					mcpRotateTokenLocked(c)
+					changed = true
+					notes = append(notes, "MCP 令牌已过期，已重新生成")
+				}
+			}
+		}
+		if body.Scopes != nil {
+			ns := mcpNormalizeScopes(*body.Scopes)
+			if !mcpScopesEqual(beforeScopes, ns) {
+				c.MCP.Scopes = ns
+				changed = true
+				notes = append(notes, "MCP 工具范围="+strings.Join(ns, ","))
+			}
+		}
+		if body.RotateToken {
+			mcpRotateTokenLocked(c)
+			changed = true
+			notes = append(notes, "MCP 令牌已重新生成")
+		}
+	})
+	if changed {
+		mcpPersist(saved)
+		msg := strings.Join(notes, "；")
+		auditNow(actUser, "mcp_config", "config.json", "mcp", resOK, msg)
+		info(scSys, "MCP", "%s", msg)
 	}
 	// 回显与 GET 同一份，页面不用自己拼
 	writeJSON(w, mcpConfigView())
+}
+
+func mcpScopeInputValid(in []string) bool {
+	for _, s := range in {
+		switch s {
+		case mcpScopeBasic, mcpScopeDatabase, mcpScopeFiles:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func mcpScopesEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// mcpEnsureToken 只补空 token，不碰已过期 token。
+// 返回 true 表示配置被改过，调用方负责落盘（GET 也走一次，老配置才能平滑升级）。
+func mcpEnsureToken() bool {
+	changed := false
+	cfgUpdate(func(c *Config) {
+		changed = mcpEnsureTokenLocked(c)
+	})
+	return changed
+}
+
+func mcpEnsureTokenLocked(c *Config) bool {
+	if c.MCP == nil {
+		c.MCP = &MCPConfig{}
+	}
+	if c.MCP.Token != "" && c.MCP.TokenIssuedAt > 0 {
+		return false
+	}
+	c.MCP.Token = newToken()
+	c.MCP.TokenIssuedAt = time.Now().Unix()
+	return true
+}
+
+func mcpRotateTokenLocked(c *Config) {
+	if c.MCP == nil {
+		c.MCP = &MCPConfig{}
+	}
+	c.MCP.Token = newToken()
+	c.MCP.TokenIssuedAt = time.Now().Unix()
+}
+
+func mcpTokenExpiredLocked(m *MCPConfig) bool {
+	if m == nil || m.Token == "" || m.TokenIssuedAt <= 0 {
+		return true
+	}
+	return !time.Now().Before(time.Unix(m.TokenIssuedAt, 0).Add(mcpTokenTTL))
+}
+
+// mcpTokenInfo 返回专用令牌的展示信息（不生成、不轮换）。
+func mcpTokenInfo() (token, expiresAt string, daysLeft int, expired bool) {
+	cfgMu.Lock()
+	defer cfgMu.Unlock()
+	m := cfg.MCP
+	if m == nil || m.Token == "" {
+		return "", "", 0, true
+	}
+	token = m.Token
+	if m.TokenIssuedAt <= 0 {
+		return token, "", 0, true
+	}
+	exp := time.Unix(m.TokenIssuedAt, 0).Add(mcpTokenTTL)
+	now := time.Now()
+	expired = !now.Before(exp)
+	if expired {
+		return token, exp.Format(time.RFC3339), 0, true
+	}
+	daysLeft = int(math.Ceil(exp.Sub(now).Hours() / 24))
+	return token, exp.Format(time.RFC3339), daysLeft, false
+}
+
+// mcpTokenMatches 只给 /api/mcp 用，且服务必须处于开启状态。
+// 与页面令牌分开校验：MCP 令牌不能拿去读 /api/mcp/config、配置或页面。
+func mcpTokenMatches(tok string) bool {
+	if tok == "" {
+		return false
+	}
+	cfgMu.Lock()
+	m := cfg.MCP
+	if m == nil || m.Enabled == nil || !*m.Enabled || m.Token == "" || m.TokenIssuedAt <= 0 {
+		cfgMu.Unlock()
+		return false
+	}
+	expected := m.Token
+	exp := time.Unix(m.TokenIssuedAt, 0).Add(mcpTokenTTL)
+	cfgMu.Unlock()
+	if !time.Now().Before(exp) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(tok), []byte(expected)) == 1
+}
+
+// mcpRequestToken 同时接受 X-EnvKit-Token 与标准 Authorization: Bearer。
+// 有些 MCP 客户端只提供后者；两个入口都只对 /api/mcp 生效。
+func mcpRequestToken(r *http.Request) string {
+	if t := r.Header.Get("X-EnvKit-Token"); t != "" {
+		return t
+	}
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+		return strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
+	}
+	return ""
 }
 
 // mcpPersist 落盘钩子。默认存 config.json；单测替换成空操作，
@@ -90,8 +257,9 @@ func mcpConfigView() map[string]any {
 		port = devSnap().serverPort()
 	}
 	tools := aiMCPTools()
+	scopes := mcpEffectiveScopes()
+	token, expiresAt, daysLeft, expired := mcpTokenInfo()
 	url := fmt.Sprintf("http://127.0.0.1:%d/api/mcp", port)
-	token := currentToken()
 	return map[string]any{
 		"ok":         true,
 		"enabled":    enabled,
@@ -99,12 +267,16 @@ func mcpConfigView() map[string]any {
 		"token":      token,
 		"tools":      tools,
 		"tool_count": len(tools),
+		"scopes":     scopes,
 		// 连接配置块：后端拼好（mcpSnippet 是唯一实现），前端只负责复制。
 		// 两边各拼一份 JSON 的话，形状对不上时谁也发现不了。
 		"snippet": mcpSnippet(url, token),
-		// 令牌与页面共用、超时会惰性轮换（见 state.go currentToken）：
-		// 这里把小时数如实给出去，界面照实标注，不假装"长期有效"。
-		"token_ttl_hours": int(apiTokenTTL.Hours()),
+		// 令牌与页面令牌解耦：这里把有效期如实给出去，界面照实标注。
+		"token_ttl_hours":       int(mcpTokenTTL.Hours()),
+		"token_ttl_days":        int(mcpTokenTTL.Hours() / 24),
+		"token_expires_at":      expiresAt,
+		"token_expires_in_days": daysLeft,
+		"token_expired":         expired,
 	}
 }
 

@@ -14,6 +14,33 @@ const AI_PROV_ICONS = {
 };
 /*BRAND-ICONS:END*/
 let aiMessages = [];   // OpenAI 格式消息历史（内存 + localStorage 持久化，刷新页面不丢）
+/* API 历史：服务端每轮通过 context 事件回传的**实际消息**，包含 tool_calls/tool
+   结果/摘要备忘。它只用于下一轮请求，不渲染气泡；AI 历史仍由 aiMessages 负责。
+   两者分开的原因是：工具消息要进协议，但不该在 UI 里多出气泡。 */
+let aiApiMessages = [];
+const AI_API_MAX = 120;
+function aiApiHistory(){
+  return aiApiMessages.length ? aiApiMessages : aiMessages;
+}
+function aiApiSave(){
+  try{
+    if(aiApiMessages.length){
+      localStorage.setItem('ek-ai-api', JSON.stringify(aiApiMessages.slice(-AI_API_MAX)));
+    }else{
+      localStorage.removeItem('ek-ai-api');
+    }
+  }catch(_){
+    // 工具结果很大时可能超配额；失败就只留内存，不让“存档失败”反过来影响对话
+    try{ localStorage.removeItem('ek-ai-api'); }catch(_){}
+  }
+}
+function aiApiRestore(){
+  let h = null;
+  try{ h = JSON.parse(localStorage.getItem('ek-ai-api') || 'null'); }catch(_){}
+  // UI 历史都没恢复出来时，不单独恢复 API 历史：否则页面空着，下一轮却带着
+  // 一整套看不见的旧上下文，用户无法理解也清不掉。
+  aiApiMessages = (aiMessages.length && Array.isArray(h)) ? h.slice(-AI_API_MAX) : [];
+}
 let aiBusy = false;
 const $ai = id => document.getElementById(id);
 
@@ -84,8 +111,8 @@ function aiClearSnapshot(){
   while(box.firstChild) frag.appendChild(box.firstChild);
   let hist = null;
   try{ hist = localStorage.getItem('ek-ai-hist'); }catch(_){}
-  return {frag:frag, hist:hist, msgs:aiMessages.slice(), mission:aiCurMission,
-          imgs:aiImgs.slice(), docs:aiDocs.slice(), files:aiFiles.slice()};
+  return {frag:frag, hist:hist, msgs:aiMessages.slice(), apiMsgs:aiApiMessages.slice(),
+          mission:aiCurMission, imgs:aiImgs.slice(), docs:aiDocs.slice(), files:aiFiles.slice()};
 }
 function aiClearUndo(snap){
   if(!snap) return;
@@ -95,6 +122,8 @@ function aiClearUndo(snap){
   box.innerHTML = ''; box.appendChild(snap.frag);
   box.scrollTop = box.scrollHeight;
   aiMessages = snap.msgs.slice();
+  aiApiMessages = (snap.apiMsgs || []).slice();
+  aiApiSave();
   try{
     if(snap.hist === null) localStorage.removeItem('ek-ai-hist');
     else localStorage.setItem('ek-ai-hist', snap.hist);
@@ -116,7 +145,7 @@ $ai('ai-clear').onclick = ()=>{
   if(aiCtrl){ try{ aiCtrl.abort(); }catch(_){} aiCtrl = null; }
   if(aiPending){ try{ aiPending.card.remove(); }catch(_){} aiPending = null; }
   petConfirmDone('idle');   // 抽屉卡清了，桌宠迷你卡与 confirm 态必须一起清
-  aiMessages = []; try{ localStorage.removeItem('ek-ai-hist'); }catch(_){} $ai('ai-msgs').innerHTML = '<div class="ai-msg sys">' + t('对话已清空。') + '</div>';
+  aiMessages = []; aiApiMessages = []; try{ localStorage.removeItem('ek-ai-hist'); localStorage.removeItem('ek-ai-api'); }catch(_){} $ai('ai-msgs').innerHTML = '<div class="ai-msg sys">' + t('对话已清空。') + '</div>';
   aiCurMission = null;   // 清空对话 = 解除行动绑定（行动本身仍在列表里，可从「行动」tab 继续）
   // 待发附件一并清掉：对话都清了，还挂着一张图/一份文件在输入区上方，下次发送会莫名其妙带上它
   aiImgs = []; aiDocs = []; aiAttachRender();
@@ -366,7 +395,10 @@ async function aiSendText(tx, missionId, imgs, docs){
     aiMsgDocsRender(el, dlist);
   }
   aiMessages.push(um);
-  await aiConsume('/api/ai/chat', {messages: aiMessages});
+  // API 历史已由上一轮 context 事件建立：新用户消息也要追加进去，
+  // 否则下一轮会把上一轮服务端历史丢掉，工具轨迹/摘要头全部失效。
+  if(aiApiMessages.length) aiApiMessages.push(Object.assign({}, um));
+  await aiConsume('/api/ai/chat', {messages: aiApiHistory()});
 }
 /* ---------- Markdown 渲染 ----------
    以前这里是 4 行正则（围栏码 / 行内码 / 粗体 / 列点），模型输出的标题、有序列表、
@@ -492,7 +524,7 @@ function aiHistSave(){
     const h = aiMessages.slice();
     // 尾部悬挂的 assistant(tool_calls)（确认卡还没批）不入档：恢复后缺 tool 结果会打坏下一轮请求
     while(h.length && h[h.length-1].tool_calls) h.pop();
-    const slim = h.slice(-60).map(m => {
+    const slim = h.slice(-120).map(m => {
       const o = {role: m.role, content: String(m.content == null ? '' : m.content)};
       if(aiTsOk(m.ts)) o.ts = m.ts;
       // 图片只存引用（id/name/mime），几十字节：base64 存进来会写爆 5MB 配额，
@@ -540,6 +572,7 @@ function aiHistRestore(){
   aiSys('已恢复上次的对话（{0} 条）', aiMessages.length);
 }
 aiHistRestore();
+aiApiRestore();
 
 /* ================= 放大态 / 检查器（轨迹·审计·用量） / 文件引用 =================
    四条设计约束（沿用项目既有口径，不是新发明）：

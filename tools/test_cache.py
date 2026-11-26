@@ -46,13 +46,13 @@ def wait_up(proc, timeout=30):
 
 
 def chat(token, messages, timeout=120):
-    """POST /api/ai/chat，流式读取 SSE，返回 (assistant 全文, usage 或 None, events 摘要)。"""
+    """POST /api/ai/chat，流式读取 SSE，返回 (assistant 全文, usage, events, context)。"""
     body = json.dumps({"messages": messages, "lang": "zh"}).encode("utf-8")
     req = urllib.request.Request(
         BASE + "/api/ai/chat", data=body, method="POST",
         headers={"Content-Type": "application/json", "X-EnvKit-Token": token,
                  "Accept": "text/event-stream"})
-    text_parts, usage, events = [], None, []
+    text_parts, usage, events, ctx = [], None, [], None
     with open_url(req, timeout) as r:
         buf = b""
         while True:
@@ -74,13 +74,16 @@ def chat(token, messages, timeout=120):
                     text_parts.append(ev.get("text", ""))
                 elif t == "tool_call":
                     events.append("tool:" + ev.get("tool", "?"))
+                elif t == "context":
+                    # 服务端回传的实际消息历史（含 tool_calls/tool/摘要头）
+                    ctx = ev.get("messages")
                 elif t == "usage":
                     usage = ev.get("usage")
                 elif t == "error":
                     events.append("error:" + str(ev.get("text"))[:120])
                 elif t == "done":
                     events.append("done:" + str(ev.get("reason", "")))
-    return "".join(text_parts), usage, events
+    return "".join(text_parts), usage, events, ctx
 
 
 def pct(u):
@@ -103,6 +106,8 @@ def main():
             "帮我查一下现在系统里各组件的安装状态。",
             "把刚才的结果用一句话总结。",
             "我的数据库现在健康吗？",
+            "把数据库版本和端口再说一遍。",
+            "现在还有什么需要我处理的？",
         ]
         gap = float(sys.argv[1]) if len(sys.argv) > 1 else 0  # 轮间隔秒数（默认 0）
         for i, q in enumerate(rounds, 1):
@@ -111,14 +116,18 @@ def main():
                 time.sleep(gap)
             msgs = msgs + [{"role": "user", "content": q}]
             t0 = time.time()
-            ans, usage, events = chat(token, msgs)
+            ans, usage, events, ctx = chat(token, msgs)
             dt = time.time() - t0
             log("R%d 耗时 %.1fs events=%s" % (i, dt, events))
             log("R%d usage: prompt=%s completion=%s 命中率=%s" % (
                 i, usage.get("prompt_tokens") if usage else "?",
                 usage.get("completion_tokens") if usage else "?", pct(usage)))
             log("R%d 回答(截断): %s" % (i, ans[:80].replace("\n", " ")))
-            msgs = msgs + [{"role": "assistant", "content": ans or "（无文本回复）"}]
+            if ctx:
+                # 新前端行为：下一轮用服务端回传的完整上下文（含工具轨迹）
+                msgs = ctx
+            else:
+                msgs = msgs + [{"role": "assistant", "content": ans or "（无文本回复）"}]
         log("DONE")
     finally:
         proc.terminate()

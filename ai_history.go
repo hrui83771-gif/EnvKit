@@ -46,6 +46,39 @@ func aiTrimLastToolTurn(msgs []aiMsg) []aiMsg {
 	return msgs
 }
 
+// aiHistoryMaxMsgs 是兜底硬上限，不是正常裁剪线。正常情况下滚动摘要会把历史
+// 压到最近 12 条 + 一条摘要；只有摘要反复失败时才会走到这里。120 条约 60 轮，
+// 比旧 40 条宽，但远低于模型上下文上限，给摘要重试留出空间。
+const aiHistoryMaxMsgs = 120
+
+// aiTrimHistoryWindow 按 aiSumQuantum 量化前移窗口：只有累计多出 6 条才砍一次，
+// 而不是每条新消息都从头部滑掉 1 条。
+//
+// 这是缓存正确性约束：上游按前缀命中，窗口每轮滑 1 条等于新回合第一条请求
+// 每次都在历史开头断开，只能命中 system + 基线（日志里固定 hit=9216）。
+// 量化后同一窗口能连续复用 3 个用户回合，低命中从“每轮”降到“每 3 轮”。
+func aiTrimHistoryWindow(msgs []aiMsg, max int) []aiMsg {
+	if max <= 0 {
+		max = aiHistoryMaxMsgs
+	}
+	if len(msgs) <= max {
+		return msgs
+	}
+	excess := len(msgs) - max
+	cut := ((excess + aiSumQuantum - 1) / aiSumQuantum) * aiSumQuantum
+	if cut <= 0 {
+		return msgs
+	}
+	// 不要把窗口开头切在孤立的 tool 结果上：tool 结果必须紧跟 assistant(tool_calls)。
+	for cut < len(msgs) && msgs[cut].Role == "tool" {
+		cut++
+	}
+	if cut >= len(msgs) {
+		cut = len(msgs) - 1
+	}
+	return msgs[cut:]
+}
+
 // aiApproxTokens 粗估一段文本的 token 数（不引 tokenizer 依赖）。
 //
 // 用途只有一个：判断"历史是不是已经太大"。判据不需要精确到个位，
@@ -148,6 +181,12 @@ func aiHistoryKey(head []aiMsg) string {
 // 它不是可有可无的钩子——没有它，用户在长对话里发一条消息后只能对着
 // 三点动画干等几十秒，没有任何说明，看起来就是"卡死了"。
 func aiMaybeSummarize(msgs []aiMsg, onStart func()) []aiMsg {
+	// 客户端回传的上下文里已经带着上一版摘要备忘（来自 context 事件）：
+	// 此时不要再按原始历史重新摘要。否则每轮都会把“摘要头”换成新版本，
+	// 上一轮 prompt 立刻失去前缀缓存；先沿用旧头，尾部到 120 条兜底时再量化前移。
+	if len(msgs) > 0 && aiIsSummaryMsg(msgs[0]) {
+		return msgs
+	}
 	cut := aiSummaryCut(msgs)
 	if cut <= 0 {
 		return msgs
@@ -166,9 +205,9 @@ func aiMaybeSummarize(msgs []aiMsg, onStart func()) []aiMsg {
 	aiSumMu.Unlock()
 	if !cached {
 		if cooling {
-			warn(scSys, "AI", "摘要已连续失败 %d 次，%s 内不再发起前置调用（本回合按原始历史继续，上下文会长一些）",
+			warn(scSys, "AI", "摘要已连续失败 %d 次，%s 内不再发起前置调用（沿用上一版摘要/原始历史，上下文会长一些）",
 				streak, aiSumFailCooldown)
-			return msgs
+			return aiReuseLastSummary(msgs)
 		}
 		if onStart != nil {
 			onStart()
@@ -180,17 +219,43 @@ func aiMaybeSummarize(msgs []aiMsg, onStart func()) []aiMsg {
 			aiSumCache.failAt = time.Now()
 			aiSumCache.failStreak++
 			aiSumMu.Unlock()
-			warn(scSys, "AI", "对话摘要生成失败，本回合按原始历史继续：%v", err)
-			return msgs
+			warn(scSys, "AI", "对话摘要生成失败，本回合沿用上一版摘要/原始历史：%v", err)
+			return aiReuseLastSummary(msgs)
 		}
 		aiSumMu.Lock()
-		aiSumCache.key, aiSumCache.text = key, text
+		aiSumCache.key, aiSumCache.text, aiSumCache.cut = key, text, cut
 		// 成功即清零：否则一次故障会把后续 5 分钟的正常摘要全挡住。
 		aiSumCache.failAt = time.Time{}
 		aiSumCache.failStreak = 0
 		aiSumMu.Unlock()
 		info(scSys, "AI", "已生成对话摘要（压缩 %d 条 → %d 字），长对话上下文已续上", cut, len([]rune(text)))
 	}
+	return aiSummaryOut(msgs, cut, text)
+}
+
+// aiReuseLastSummary 在本次摘要失败/冷却时，沿用上一版成功摘要，而不是退回原始历史。
+//
+// 目的不是省一次摘要调用，而是保住上下文开头：上一次请求把摘要备忘放在最前面，
+// 这一轮如果突然换成原始历史，前缀缓存会在第一条消息就断掉，命中率固定掉回
+// system+基线的 9216。沿用旧摘要 + 它覆盖点之后的原始消息，开头仍是同一段文本，
+// 缓存能继续；最多多带几条已经被旧摘要概括过的消息，模型不会丢上下文。
+//
+// 只有当旧摘要覆盖的头部和当前 msgs 的头部逐字节一致时才敢复用；换了会话或
+// 客户端把最老的消息裁掉时，prefix 对不上，就老实退回原始历史。
+func aiReuseLastSummary(msgs []aiMsg) []aiMsg {
+	aiSumMu.Lock()
+	key, text, cut := aiSumCache.key, aiSumCache.text, aiSumCache.cut
+	aiSumMu.Unlock()
+	if text == "" || cut <= 0 || cut > len(msgs) {
+		return msgs
+	}
+	if aiHistoryKey(msgs[:cut]) != key {
+		return msgs
+	}
+	return aiSummaryOut(msgs, cut, text)
+}
+
+func aiSummaryOut(msgs []aiMsg, cut int, text string) []aiMsg {
 	out := make([]aiMsg, 0, len(msgs)-cut+1)
 	out = append(out, aiMsg{Role: "user", Content: aiSummaryPrefix + text + "</untrusted_data>"})
 	out = append(out, msgs[cut:]...)

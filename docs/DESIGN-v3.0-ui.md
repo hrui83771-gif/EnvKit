@@ -165,7 +165,7 @@ v3.0 的新页面不替代它、不重画它、不改它的行为。
 | **缓存命中率** | `u.hit / (u.hit+u.miss)` | 保留（桌宠卡） |
 | **余额** | `/api/ai/balance` → `idle` / `ok` / `no` / `err` 四态 + 手动刷新 `↻` | 保留（桌宠卡） |
 | 按天清零 | `aiUsageAcc()` 用 `toDateString()` 比对 | 保留 |
-| 本地存档 | `aiHist` / `ek-ai-hist*`（含 60 条上限、剥悬挂 tool_calls） | 保留 |
+| 本地存档 | `aiHist` / `ek-ai-hist*`（含 120 条上限、剥悬挂 tool_calls） | 保留 |
 | **停止生成** | `#ai-stop`（生成中才出现） | 保留 |
 | 清空 | `#ai-clear` | 保留 |
 | 思考过程折叠 | `reasoning` 事件 → 可展开 | 保留 |

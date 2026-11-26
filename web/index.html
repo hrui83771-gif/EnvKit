@@ -3270,11 +3270,9 @@ body.pws-open{overflow:hidden}
       <div class="phead"><h2>程序配置 <span class="stepno">目录 · 数据库 · 依赖</span></h2></div>
       <div class="row" style="margin:0 0 10px">
         <button class="ghost" id="btn-cfg-export">导出配置</button>
-        <button class="ghost" id="btn-cfg-sanitize">导出（脱敏）</button>
         <button class="ghost" id="btn-cfg-import">导入配置</button>
         <button class="ghost" id="btn-dist-export">导出分发包</button>
-        <button class="ghost" id="btn-report">诊断报告</button>
-        <button class="ghost" id="btn-ai-explain">AI 解读</button>
+        <button class="ghost" data-open="exe">打开程序目录</button>
         <input type="file" id="cfg-file" accept=".json" style="display:none" />
         <span class="hint" id="h-cfg-io"></span>
       </div>
@@ -3551,11 +3549,6 @@ body.pws-open{overflow:hidden}
           <button class="ghost" id="btn-quick-both">全部启动</button>
           <span class="hint" id="h-quick"></span>
         </div>
-        <details style="margin-top:8px"><summary>高级选项（目录 · 自定义启动命令）</summary>
-          <div class="dirrow" style="margin-top:8px"><input id="fe_dir2" readonly placeholder="前端目录" /><button class="ghost" data-pick="fe_dir2" data-proj="frontend_dir">更改</button></div>
-          <div class="dirrow" style="margin-top:8px"><input id="web_script" list="wl-scripts" placeholder="npm run 脚本名（可输入自定义）" /><button class="ghost" id="btn-script-save">收藏</button></div>
-          <datalist id="wl-scripts"></datalist>
-        </details>
       </div>
 
       <div class="action">
@@ -3666,7 +3659,6 @@ body.pws-open{overflow:hidden}
         <div class="row">
           <button class="ghost" id="btn-ai-open-chat">打开对话面板</button>
           <button class="ghost" id="btn-ai-memory">记忆与经验</button>
-          <span class="hint">诊断报告解读与对话能力见「关于」</span>
         </div>
       </div>
 
@@ -4114,8 +4106,23 @@ body.pws-open{overflow:hidden}
                 <!-- 生效状态与令牌有效期都写在这行：开关勾上却连不上，
                      是这类"对外服务"最常被报成 bug 的事，状态必须就地可见 -->
                 <div class="hint" id="h-mcp" style="margin-top:4px">—</div>
-                <div class="dirrow" style="margin-top:6px">
+                <!-- 工具范围是显式增量：basic 永远开，database/files 各自决定。
+                      只读不等于不敏感，所以不能继续用一个总开关全放出去。 -->
+                <div class="ckrow" style="margin-top:8px;align-items:flex-start">
+                  <label class="switch"><input type="checkbox" checked disabled><span class="sl"></span></label>
+                  <div class="cktext"><b>基础工具</b><span class="hint">状态、日志、文档、启动诊断、验收</span></div>
+                </div>
+                <div class="ckrow" style="margin-top:4px;align-items:flex-start">
+                  <label class="switch"><input type="checkbox" id="s_mcp_scope_db"><span class="sl"></span></label>
+                  <div class="cktext"><b>数据库只读</b><span class="hint">连接检查、库表列表、只读查询</span></div>
+                </div>
+                <div class="ckrow" style="margin-top:4px;align-items:flex-start">
+                  <label class="switch"><input type="checkbox" id="s_mcp_scope_files"><span class="sl"></span></label>
+                  <div class="cktext"><b>项目文件</b><span class="hint">列目录、搜索、读取项目内文本文件</span></div>
+                </div>
+                <div class="dirrow" style="margin-top:8px">
                   <button class="ghost" id="btn-mcp-copy">复制连接配置</button>
+                  <button class="ghost" id="btn-mcp-rotate">重新生成令牌</button>
                 </div>
                 <div class="hint" id="h-mcp-snippet" style="margin-top:4px">—</div>
               </div>
@@ -5609,9 +5616,12 @@ const I18N_EN = {
   "Key 被拒（HTTP {0}）：检查 API Key 是否正确": "Key rejected (HTTP {0}): check that your API key is correct",
   "MB": "MB",
   "MB；前后端 stdout 更碎，默认给得更宽": "MB; frontend/backend stdout is choppier, so the default is wider",
+  "MCP 令牌": "MCP token",
+  "MCP 令牌已重新生成，请重新复制连接配置": "MCP token regenerated. Copy the connection config again.",
   "MCP 工具服务": "MCP tool service",
   "MCP 工具服务已关闭": "MCP tool service disabled",
   "MCP 工具服务已开启": "MCP tool service enabled",
+  "MCP 工具范围已更新": "MCP tool scope updated",
   "Maven 项目：入口为 pom.xml，由 spring-boot-maven-plugin 决定；启动方式 mvn spring-boot:run，无需填写 main.go。": "Maven project: the entry is pom.xml, decided by spring-boot-maven-plugin; started with mvn spring-boot:run, no need to fill in main.go.",
   "MySQL root 密码": "MySQL root password",
   "MySQL 服务名": "MySQL service name",
@@ -5637,6 +5647,7 @@ const I18N_EN = {
   "Webhook 地址": "Webhook URL",
   "Windows 10 / 11 · 有管理员权限": "Windows 10 / 11 · admin rights",
   "Windows 防火墙没放行这个端口，手机的请求到不了 EnvKit": "Windows Firewall is not allowing this port, so the phone's requests never reach EnvKit",
+  "X-EnvKit-Token 或 Authorization: Bearer（MCP 专用）": "X-EnvKit-Token or Authorization: Bearer (MCP only)",
   "X-EnvKit-Token（与本页面共用）": "X-EnvKit-Token (shared with this page)",
   "[ERROR] 演示异常：端口 8888 被占用（这条是演示数据）": "[ERROR] Demo issue: port 8888 is in use (demo data only)",
   "[INFO] GOPROXY 已指向国内镜像": "[INFO] GOPROXY points at a domestic mirror",
@@ -5876,6 +5887,8 @@ const I18N_EN = {
   "从操作记录统计，不是你在下的命令": "computed from activity, not an order from you",
   "从这里开始照着做一遍；以后想再看，「关于」里随时能打开。": "Start here and follow along. You can replay this anytime from About.",
   "仓库根": "Repo root",
+  "令牌剩余 {0} 天：客户端 401 时回到这里重新复制或重新生成": "Token expires in {0} days: if the client gets 401, come back to copy or regenerate",
+  "令牌已过期，请先点「重新生成令牌」": "Token expired. Click “Regenerate token” first.",
   "令牌最长 {0} 小时轮换：客户端 401 时回到这里重新复制": "Token rotates up to every {0}h: when the client returns 401, copy the config here again",
   "以上条目全部来自追加式审计与影子记录，不修改、不补写、不回放。空列表表示「尚无记录」，不代表守护未配置。": "All entries come from append-only audit and shadow logs; nothing is rewritten or replayed. An empty list means no records yet, not that guarding is disabled.",
   "以前开五个窗口来回切，出事了还不知道该看哪一个。": "You used to juggle five windows, with no idea which one to check when something broke.",
@@ -6040,6 +6053,7 @@ const I18N_EN = {
   "切换后仍需逐项勾选；导入 schema 仍会二次确认。": "Actions still need to be selected one by one; schema import still requires a second confirmation.",
   "切换契约模式失败": "Failed to switch contract mode",
   "切换暗色": "Switch to dark",
+  "列目录、搜索、读取项目内文本文件": "List directories, search, read text files in the project",
   "刚停止，等 {0} 秒让端口释放后自动启动…": "Just stopped — waiting {0}s for ports to free up, will auto-start…",
   "刚刚": "just now",
   "创建失败": "Creation failed",
@@ -6080,6 +6094,7 @@ const I18N_EN = {
   "前端目录": "Frontend directory",
   "前端：{0}": "Frontend: {0}",
   "前置": "Requires",
+  "剩余 {0} 天": "{0} days left",
   "剪贴板": "Clipboard",
   "副标题": "Subtitle",
   "功能说明、常见问题与免责声明见「使用文档」。": "Feature details, FAQ and the disclaimer are in Docs.",
@@ -6282,6 +6297,7 @@ const I18N_EN = {
   "域名无法解析：检查 Base URL 拼写与网络": "Domain cannot be resolved: check the Base URL spelling and your network",
   "基础": "Basics",
   "基础 · 开发者 · 评测": "Basics · Developer · Evaluation",
+  "基础工具": "Basic tools",
   "基础设置已保存": "Basics saved",
   "基线": "Baseline",
   "基线放行": "Grandfathered",
@@ -6434,6 +6450,7 @@ const I18N_EN = {
   "将永久删除数据库 {0}{1}。\n\n删除前会自动备份一份 SQL 到备份目录；删除后表和数据都不再可查。\n\n这一步不可撤销。": "This permanently drops database {0}{1}.\n\nA SQL backup is written to the backup directory first; after the drop, its tables and data are gone.\n\nThis cannot be undone.",
   "将生成新备份并恢复到临时库（如 {0}__drill_xxx）验证可恢复性，全程不改动业务库数据，结束后临时库自动删除。": "A new backup will be created and restored into a temporary database (e.g. {0}__drill_xxx) to verify recoverability. Business data is never touched, and the temp database is dropped afterwards.",
   "将用备份文件覆盖数据库 {0}：\n{1}\n\n当前库中的同表数据将被替换，且无法撤销！": "This will overwrite database {0} with the backup file:\n{1}\n\nExisting tables will be replaced and this cannot be undone!",
+  "将运行：前端 {0} · 后端 {1}": "Will run: frontend {0} · backend {1}",
   "将通过 SSH 在 WeBASE 目录执行启动脚本：\n{0} && {1}": "Start script to run over SSH in the WeBASE directory:\n{0} && {1}",
   "将通过 SSH 在链端目录执行启动脚本：\n{0} && {1}\n\n可能耗时较久。": "Start script to run over SSH in the chain directory:\n{0} && {1}\n\nThis may take a while.",
   "将通过 UAC 申请管理员权限，把 EnvKit 所在目录和 EnvKit.exe\n加入 Windows Defender 排除项，防止 go / npm / mysqldump 子进程被误拦。\n\n弹出 UAC 窗口时请点「是」。": "This requests administrator rights via UAC and adds the EnvKit folder and EnvKit.exe\nto the Windows Defender exclusions, so go / npm / mysqldump child processes are not blocked by mistake.\n\nClick “Yes” when the UAC prompt appears.",
@@ -6456,6 +6473,7 @@ const I18N_EN = {
   "展开明细（{0} 行）": "Show details ({0} lines)",
   "巡检": "Patrol",
   "巡检间隔（分钟）": "Patrol interval (minutes)",
+  "工具范围": "Tool scope",
   "工具调用": "Tool calls",
   "已交给后端执行，完成前我来盯着": "Handed to the backend — I'll watch until it's done",
   "已保存": "Saved",
@@ -6500,6 +6518,8 @@ const I18N_EN = {
   "已就绪 · 可以继续问": "ready · ask anything",
   "已开启": "Enabled",
   "已开启 · {0}": "On · {0}",
+  "已开启 · {0} 个只读工具 · 令牌 {1} 天后过期": "Enabled · {0} read-only tools · token expires in {1} days",
+  "已开启 · {0} 个只读工具 · 令牌已过期，请重新生成": "Enabled · {0} read-only tools · token expired; regenerate it",
   "已开启 · {0} 个只读工具 · 令牌最长 {1} 小时轮换，过期需重新复制": "On · {0} read-only tools · token rotates up to every {1}h, copy again when it expires",
   "已开启 · 手机访问 {0}": "Enabled · phone access at {0}",
   "已开启但端口未在监听（看日志：可能被占用）": "Enabled but the port is not listening (check the log — it may be taken)",
@@ -6522,7 +6542,6 @@ const I18N_EN = {
   "已按安全规则拒绝：{0}": "Rejected by safety rules: {0}",
   "已按本轮时间窗过滤": "Filtered to this turn's time window",
   "已授权：本任务内{0}最多再执行 {1} 次，不再逐次询问": "Authorized: up to {1} more {0} action(s) in this task without asking again",
-  "已收藏脚本 {0}": "Saved script {0}",
   "已改为 {0}，重启 EnvKit 后生效（当前仍用 {1}）": "Changed to {0}; takes effect after EnvKit restarts (still using {1})",
   "已放行 TCP/{0}": "TCP/{0} allowed",
   "已整理": "Tidied",
@@ -6560,6 +6579,7 @@ const I18N_EN = {
   "已读取最新配置（{0}）": "Latest config loaded ({0})",
   "已读取（{0}）": "Loaded ({0})",
   "已载入 {0} 张图片，回车发送": "{0} images attached — press Enter to send",
+  "已过期，需要重新生成": "Expired; regenerate",
   "已进行 {0} 分 {1} 秒": "{0}m {1}s elapsed",
   "已连续失败": "Failed",
   "已退出": "Exited",
@@ -6720,6 +6740,7 @@ const I18N_EN = {
   "打开对话面板": "Open chat panel",
   "打开数据浏览": "Open data browser",
   "打开目录": "Open folder",
+  "打开程序目录": "Open program folder",
   "打开配对弹窗": "Open the pairing dialog",
   "执行": "Run",
   "执行 SQL": "Apply SQL",
@@ -6839,6 +6860,7 @@ const I18N_EN = {
   "数据库不存在：": "Database does not exist: ",
   "数据库候选已变化，请返回重新检查": "Database candidate changed; go back and re-check",
   "数据库列表读取失败：{0}": "Failed to list databases: {0}",
+  "数据库只读": "Database (read-only)",
   "数据库名": "Database name",
   "数据库地址与账号": "DB address and credentials",
   "数据库备份": "DB backup",
@@ -6881,6 +6903,7 @@ const I18N_EN = {
   "日志窗口": "Log window",
   "日志配额": "Log quota",
   "日志里暂时没有错误行": "No error lines in the log yet",
+  "旧令牌会立即失效，已经连着的 MCP 客户端会断开，需要重新复制连接配置。": "The old token is invalidated immediately; connected MCP clients will disconnect and need the new connection config.",
   "早上好": "Good morning",
   "时间": "Time",
   "是你写给助手的规矩，它必须遵守；": "are the rules you give the assistant and it must follow them;",
@@ -7248,6 +7271,7 @@ const I18N_EN = {
   "版本不满足项目要求：": "does not meet the project requirement: ",
   "版本：": "Version: ",
   "状态": "Status",
+  "状态、日志、文档、启动诊断、验收": "Status, logs, docs, startup diagnostics, verification",
   "状态看得见": "Status you can see",
   "状态：": "Status: ",
   "狐狸": "Fox",
@@ -7281,6 +7305,7 @@ const I18N_EN = {
   "生成修复计划": "Generate repair plan",
   "生成修复计划失败": "Failed to generate repair plan",
   "生成失败": "Generation failed",
+  "生成失败：": "Generate failed: ",
   "生成诊断报告": "build diagnostic report",
   "生效 SQL 到数据库": "Apply SQL to database",
   "用口令器扫码": "Scan with your authenticator",
@@ -7471,7 +7496,6 @@ const I18N_EN = {
   "能看状态、日志、检测报告、轨迹与审计；不需要确认，永远不会改动任何东西。": "Read status, logs, reports, traces and audits; no confirmation needed and nothing is ever changed.",
   "能见度 {0} km": "Visibility {0} km",
   "能让 EnvKit 主动巡检——这是它唯一从外部被叫醒的入口": "lets EnvKit start a patrol by itself — the only way it can be woken from outside",
-  "脚本名含非法字符": "Script name has invalid characters",
   "自动保存": "Auto-save",
   "自动保存完成，但拉取模型失败：": "Auto-saved, but fetching models failed: ",
   "自动恢复": "Auto-recover",
@@ -7709,6 +7733,7 @@ const I18N_EN = {
   "连接成功，库不存在，可以创建": "Connected; database is missing and can be created",
   "连接成功，库已存在": "Connected; database already exists",
   "连接断了一次，正在补结论": "Connection dropped once; rebuilding the answer",
+  "连接检查、库表列表、只读查询": "Connection check, table list, read-only queries",
   "连接正常": "Connection OK",
   "连接正常 · ": "Connected · ",
   "连接终端": "Connect terminal",
@@ -7772,6 +7797,7 @@ const I18N_EN = {
   "重新提问": "Ask again",
   "重新检测": "Re-check",
   "重新检测组件": "re-check components",
+  "重新生成令牌": "Regenerate token",
   "重新生成密钥": "Regenerate key",
   "重新生成密钥后，已经扫过旧密钥的口令器立即失效，需要重新扫。继续？": "After regenerating, any authenticator holding the old key stops working and must be re-scanned. Continue?",
   "重新生成计划": "Regenerate plan",
@@ -7844,6 +7870,7 @@ const I18N_EN = {
   "项目已接入，{0}": "Project connected; {0}",
   "项目已接入，配置已保存": "Project connected and config saved",
   "项目接入向导": "Project setup wizard",
+  "项目文件": "Project files",
   "项目根": "Project root",
   "项目目录": "Project folders",
   "项目目录与数据库": "Project directories & database",
@@ -8309,7 +8336,6 @@ $('#next-chain').onclick = ()=>goto('start');
 
 /* ---------- 配置 + 自动保存 ---------- */
 function syncStartDirs(){
-  $('#fe_dir2').value = (cfg.projects&&cfg.projects.frontend_dir)||'';
   $('#be_dir2').value = (cfg.projects&&cfg.projects.backend_dir)||'';
 }
 function projectsBody(){
@@ -8442,13 +8468,8 @@ async function loadConfig(){
   $('#cp-20200').textContent = C.chain_port||20200;
   $('#cp-5002').textContent = C.webase_port||5002;
   syncStartDirs();
-  psRenderChips(); wlRender();
+  psRenderChips();
   loadGuardStatus();
-  // 启动页的脚本选择器：留空 = 由服务端按 package.json 推断（v2.1）。
-  // 只认配置里的 web_script，不再读旧 localStorage：那里可能残留早就
-  // 不存在的 'serve'，会让没有 serve 的项目在启动页必然失败。
-  // AI 的启动路径本来就是空的，两边口径必须一致。
-  $('#web_script').value = (cfg.projects && cfg.projects.web_script) || '';
   const box = $('#comp-urls'); box.innerHTML='';
   (cfg.components||[]).forEach((c,i)=>{
     const h=document.createElement('div'); h.style.margin='6px 0';
@@ -8916,7 +8937,6 @@ async function upgradeComp(name, from, to){
 
 /* ---------- 配置导入 / 导出 ---------- */
 $('#btn-cfg-export').onclick = ()=>{ location.href='/api/config/export?t=' + encodeURIComponent(window.__EK_TOKEN__); };
-$('#btn-cfg-sanitize').onclick = ()=>{ location.href='/api/config/export?sanitize=1&t=' + encodeURIComponent(window.__EK_TOKEN__); };
 $('#btn-cfg-import').onclick = ()=>{ $('#cfg-file').click(); };
 /* 导出分发包：把当前 exe 打成 zip（exe+安装/卸载+说明）直接下载；泄漏扫描失败时后端返回 409 文本 */
 $('#btn-dist-export').onclick = async ()=>{
@@ -8951,8 +8971,7 @@ $('#btn-db-restore').onclick = async ()=>{
 function pickRestore(){ openBrowser('file', (cfg.projects&&cfg.projects.backend_dir)||'', '.sql', 'file', p=>{ $('#restore_path').value=p; }); }
 $('#btn-pick-restore').onclick = pickRestore;
 
-/* ---------- 环境诊断报告 ---------- */
-$('#btn-report').onclick = ()=>{ location.href = '/api/report?t=' + encodeURIComponent(window.__EK_TOKEN__); };
+/* ---------- 配置导入文件 ---------- */
 $('#cfg-file').onchange = async e=>{
   const f=e.target.files[0]; if(!f) return;
   try{
@@ -9536,13 +9555,15 @@ async function loadLaunchPlan(){
   if(!d || d.ok === false) return;
   const p = d.plan || {};
   const L = [];
-  L.push(t('前端：{0}', p.web_script ? ('npm run ' + p.web_script + t('（{0}）', launchSrc(p.web_source)))
-                                     : t('未识别，不可自动启动')));
+  const webTxt = p.web_script
+    ? ('npm run ' + p.web_script + (p.web_source ? t('（{0}）', launchSrc(p.web_source)) : ''))
+    : t('未识别');
   const isMvn = p.backend_kind === 'maven';
   const backendCmd = isMvn ? 'mvn spring-boot:run'
                            : (p.backend_file ? ('go run ' + p.backend_file) : '');
-  L.push(t('后端：{0}', backendCmd || t('未识别，不可自动启动')));
-  if(isMvn) L.push(t('后端入口：pom.xml（由 spring-boot-maven-plugin 决定，无需填写 main.go）'));
+  // 只留一行“将运行”：下面的输入框已经能看到具体值，再逐条重复
+  // 一遍前端/后端命令只会把真正需要改的地方埋掉。
+  L.push(t('将运行：前端 {0} · 后端 {1}', webTxt, backendCmd || t('未识别')));
   // 后端入口只对 Go 项目有意义：Maven 项目的入口在 pom.xml 里，填 main.go 反而误导。
   const goBox = document.getElementById('backend-entry-go');
   const mvnBox = document.getElementById('backend-entry-maven');
@@ -10140,7 +10161,7 @@ function guardedStart(key, fn){
     setTimeout(fn, 3000-gap);
   } else fn();
 }
-$('#btn-web-start').onclick = ()=>guardedStart('web', ()=>post('/api/program/web-start',{dir:$('#fe_dir').value.trim(), script:$('#web_script').value}));
+$('#btn-web-start').onclick = ()=>guardedStart('web', ()=>post('/api/program/web-start',{dir:$('#fe_dir').value.trim(), script:(cfg.projects&&cfg.projects.web_script)||''}));
 $('#btn-backend-start').onclick = ()=>guardedStart('backend', ()=>post('/api/program/backend-start',{dir:$('#be_dir').value.trim()}));
 $('#btn-web-stop').onclick = ()=>stopPost('web');
 $('#btn-backend-stop').onclick = ()=>stopPost('backend');
@@ -10239,29 +10260,6 @@ async function psKill(r){
 $('#btn-ps-add').onclick = psAddPort;
 $('#ps-new').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); psAddPort(); } });
 $('#btn-ps-scan').onclick = psScan;
-
-function wlList(){
-  if(!cfg.projects) cfg.projects={};
-  if(!Array.isArray(cfg.projects.web_scripts)) cfg.projects.web_scripts=[];
-  return cfg.projects.web_scripts;
-}
-function validScript(s){ return /^[\w:.\/-]{1,64}$/.test(s); }
-function wlRender(){
-  const dl=$('#wl-scripts'); dl.textContent='';
-  ['serve','dev'].concat(wlList()).forEach(s=>{ const o=document.createElement('option'); o.value=s; o.textContent='npm run '+s; dl.appendChild(o); });
-}
-function wlRemember(silent){
-  const v=$('#web_script').value.trim();
-  if(!v) return v;
-  if(!validScript(v)){ toast(t('脚本名含非法字符'),'err'); return v; }
-  if(!['serve','dev'].includes(v) && !wlList().includes(v)){
-    wlList().push(v); markDirty();
-    if(!silent) toast(t('已收藏脚本 {0}', v));
-  }
-  try{ localStorage.setItem('ek-web-script', v); }catch(_){}
-  return v;
-}
-$('#btn-script-save').onclick = ()=>wlRemember(false);
 
 /* ---------- 数据浏览（单格可写；删库/写 SQL 需确认） ---------- */
 const dbv = { open:false, tab:'rows', db:null, table:null, page:1, size:50,
@@ -11706,6 +11704,33 @@ const AI_PROV_ICONS = {
 };
 /*BRAND-ICONS:END*/
 let aiMessages = [];   // OpenAI 格式消息历史（内存 + localStorage 持久化，刷新页面不丢）
+/* API 历史：服务端每轮通过 context 事件回传的**实际消息**，包含 tool_calls/tool
+   结果/摘要备忘。它只用于下一轮请求，不渲染气泡；AI 历史仍由 aiMessages 负责。
+   两者分开的原因是：工具消息要进协议，但不该在 UI 里多出气泡。 */
+let aiApiMessages = [];
+const AI_API_MAX = 120;
+function aiApiHistory(){
+  return aiApiMessages.length ? aiApiMessages : aiMessages;
+}
+function aiApiSave(){
+  try{
+    if(aiApiMessages.length){
+      localStorage.setItem('ek-ai-api', JSON.stringify(aiApiMessages.slice(-AI_API_MAX)));
+    }else{
+      localStorage.removeItem('ek-ai-api');
+    }
+  }catch(_){
+    // 工具结果很大时可能超配额；失败就只留内存，不让“存档失败”反过来影响对话
+    try{ localStorage.removeItem('ek-ai-api'); }catch(_){}
+  }
+}
+function aiApiRestore(){
+  let h = null;
+  try{ h = JSON.parse(localStorage.getItem('ek-ai-api') || 'null'); }catch(_){}
+  // UI 历史都没恢复出来时，不单独恢复 API 历史：否则页面空着，下一轮却带着
+  // 一整套看不见的旧上下文，用户无法理解也清不掉。
+  aiApiMessages = (aiMessages.length && Array.isArray(h)) ? h.slice(-AI_API_MAX) : [];
+}
 let aiBusy = false;
 const $ai = id => document.getElementById(id);
 
@@ -11776,8 +11801,8 @@ function aiClearSnapshot(){
   while(box.firstChild) frag.appendChild(box.firstChild);
   let hist = null;
   try{ hist = localStorage.getItem('ek-ai-hist'); }catch(_){}
-  return {frag:frag, hist:hist, msgs:aiMessages.slice(), mission:aiCurMission,
-          imgs:aiImgs.slice(), docs:aiDocs.slice(), files:aiFiles.slice()};
+  return {frag:frag, hist:hist, msgs:aiMessages.slice(), apiMsgs:aiApiMessages.slice(),
+          mission:aiCurMission, imgs:aiImgs.slice(), docs:aiDocs.slice(), files:aiFiles.slice()};
 }
 function aiClearUndo(snap){
   if(!snap) return;
@@ -11787,6 +11812,8 @@ function aiClearUndo(snap){
   box.innerHTML = ''; box.appendChild(snap.frag);
   box.scrollTop = box.scrollHeight;
   aiMessages = snap.msgs.slice();
+  aiApiMessages = (snap.apiMsgs || []).slice();
+  aiApiSave();
   try{
     if(snap.hist === null) localStorage.removeItem('ek-ai-hist');
     else localStorage.setItem('ek-ai-hist', snap.hist);
@@ -11808,7 +11835,7 @@ $ai('ai-clear').onclick = ()=>{
   if(aiCtrl){ try{ aiCtrl.abort(); }catch(_){} aiCtrl = null; }
   if(aiPending){ try{ aiPending.card.remove(); }catch(_){} aiPending = null; }
   petConfirmDone('idle');   // 抽屉卡清了，桌宠迷你卡与 confirm 态必须一起清
-  aiMessages = []; try{ localStorage.removeItem('ek-ai-hist'); }catch(_){} $ai('ai-msgs').innerHTML = '<div class="ai-msg sys">' + t('对话已清空。') + '</div>';
+  aiMessages = []; aiApiMessages = []; try{ localStorage.removeItem('ek-ai-hist'); localStorage.removeItem('ek-ai-api'); }catch(_){} $ai('ai-msgs').innerHTML = '<div class="ai-msg sys">' + t('对话已清空。') + '</div>';
   aiCurMission = null;   // 清空对话 = 解除行动绑定（行动本身仍在列表里，可从「行动」tab 继续）
   // 待发附件一并清掉：对话都清了，还挂着一张图/一份文件在输入区上方，下次发送会莫名其妙带上它
   aiImgs = []; aiDocs = []; aiAttachRender();
@@ -12058,7 +12085,10 @@ async function aiSendText(tx, missionId, imgs, docs){
     aiMsgDocsRender(el, dlist);
   }
   aiMessages.push(um);
-  await aiConsume('/api/ai/chat', {messages: aiMessages});
+  // API 历史已由上一轮 context 事件建立：新用户消息也要追加进去，
+  // 否则下一轮会把上一轮服务端历史丢掉，工具轨迹/摘要头全部失效。
+  if(aiApiMessages.length) aiApiMessages.push(Object.assign({}, um));
+  await aiConsume('/api/ai/chat', {messages: aiApiHistory()});
 }
 /* ---------- Markdown 渲染 ----------
    以前这里是 4 行正则（围栏码 / 行内码 / 粗体 / 列点），模型输出的标题、有序列表、
@@ -12184,7 +12214,7 @@ function aiHistSave(){
     const h = aiMessages.slice();
     // 尾部悬挂的 assistant(tool_calls)（确认卡还没批）不入档：恢复后缺 tool 结果会打坏下一轮请求
     while(h.length && h[h.length-1].tool_calls) h.pop();
-    const slim = h.slice(-60).map(m => {
+    const slim = h.slice(-120).map(m => {
       const o = {role: m.role, content: String(m.content == null ? '' : m.content)};
       if(aiTsOk(m.ts)) o.ts = m.ts;
       // 图片只存引用（id/name/mime），几十字节：base64 存进来会写爆 5MB 配额，
@@ -12232,6 +12262,7 @@ function aiHistRestore(){
   aiSys('已恢复上次的对话（{0} 条）', aiMessages.length);
 }
 aiHistRestore();
+aiApiRestore();
 
 /* ================= 放大态 / 检查器（轨迹·审计·用量） / 文件引用 =================
    四条设计约束（沿用项目既有口径，不是新发明）：
@@ -14139,7 +14170,7 @@ async function aiDecide(approved){
   // v3.3 起 aiConsume 有代际计数（aiGen）：新流一开跑，旧流的 finally 就无权复位，
   // 睡眠可以整个删掉。
   if(aiCtrl){ try{ aiCtrl.abort(); }catch(_){} }
-  await aiConsume('/api/ai/chat', {messages: aiMessages,
+  await aiConsume('/api/ai/chat', {messages: aiApiHistory(),
     confirm: {tool_call_id: p.id, tool: p.tool, args: p.args || {}, approved: !!approved, batch: wantBatch}});
 }
 
@@ -14649,8 +14680,8 @@ function aiKeepAnswerLast(){
 }
 
 /* 发往 /api/ai/chat 的消息白名单重建（v3.7.3）。
-   aiMessages 只在**落盘**时截 60 条，内存里长会话无限增长；这里先裁到 60 条再发，
-   并剥掉 ts 等前端专用字段。tool_calls / reasoning_content 必须原样保留。
+   aiMessages 只在**落盘**时截 120 条，内存里长会话无限增长；这里发最近 120 条，
+   并按 6 条量化前移，避免窗口每轮滑 1 条把前缀缓存打散。
 
    **images 与 docs 一个都不能漏**：这是白名单式重建，漏一个字段就是静默丢附件 ——
    10/31 实测「气泡里图好好的，模型答『我没收到图片』」；11/4 文档附件加进来时
@@ -14661,7 +14692,15 @@ function aiKeepAnswerLast(){
    aiConsume 去验传进来的参数，那段重建根本不执行，断言空转、一直假绿。
    现在 CDP 直接断言真正 fetch 发出去的 _bodyStr，并可用 aiOutboundMsgs 单测。 */
 function aiOutboundMsgs(msgs){
-  return (Array.isArray(msgs) ? msgs : []).slice(-60).map(m => {
+  // 发送窗口按 6 条量化前移：120 条是上限，超过时一次丢 6 条，而不是每轮
+  // 从最老的消息滑掉 1 条。前缀缓存从第一个 token 匹配，窗口每轮滑 1 条会让
+  // 每个新回合的第一条请求都从历史开头断开，只能命中 system+基线。
+  let arr = Array.isArray(msgs) ? msgs.slice() : [];
+  if(arr.length > 120){
+    const drop = Math.ceil((arr.length - 120) / 6) * 6;
+    arr = arr.slice(drop);
+  }
+  return arr.map(m => {
     const o = {role: m.role, content: String(m.content == null ? '' : m.content)};
     if(m.reasoning_content) o.reasoning_content = m.reasoning_content;
     if(m.tool_calls) o.tool_calls = m.tool_calls;
@@ -14825,12 +14864,13 @@ async function aiConsume(path, body){
     // 声明"我发了多少字节"：服务端据此判断请求体是**没到**还是**被截断**。
     // 长度按 UTF-8 字节算（不是 JS 的字符数，中文一个字 3 字节，用字符数会假报不符）。
     //
-    // 发送前裁剪 + 剥冗余字段（v3.3）：aiMessages 只在**落盘**时截 60 条，内存里
+    // 发送前裁剪 + 剥冗余字段（v3.3）：aiMessages 只在**落盘**时截 120 条，内存里
     // 一个长会话是无限增长的——每轮都整体 JSON.stringify 两次（长度头 + body），
-    // 请求体随会话线性膨胀。后端反正会裁到 40 条，客户端先裁到 60 条再发，
-    // 省的是传输与两侧序列化的钱。ts 是前端本地渲染时间戳用的，后端 aiMsg
-    // 没有该字段，纯浪费字节。tool_calls / reasoning_content 必须保留——
-    // 思考型模型要求原样回传，确认续接路径靠 tool_calls 对齐。
+    // 请求体随会话线性膨胀。这里只发最近 120 条，并按 6 条量化前移；
+    // 后端也按同样的粒度兜底，避免两端窗口每轮各滑 1 条把前缀打散。
+    // ts 是前端本地渲染时间戳用的，后端 aiMsg 没有该字段，纯浪费字节。
+    // tool_calls / reasoning_content 必须保留——思考型模型要求原样回传，
+    // 确认续接路径靠 tool_calls 对齐。
     const _msgs = aiOutboundMsgs(body.messages);
     const _bodyStr = JSON.stringify(Object.assign({}, body, {messages: _msgs}));
     const _bodyLen = new TextEncoder().encode(_bodyStr).length;
@@ -14875,7 +14915,14 @@ async function aiConsume(path, body){
         if(!line.startsWith('data: ')) continue;
         let ev; try{ ev = JSON.parse(line.slice(6)); }catch(_){ continue; }
         aiTraceEvent(ev);   // 旁路采集：一个事件 → 轨迹里一个节点（不改动下面任何渲染逻辑）
-        if(ev.type === 'delta'){
+        if(ev.type === 'context'){
+          // 服务端回传本轮实际用过的消息（含 tool_calls / tool 结果 / 摘要头）。
+          // 只进 API 历史，不渲染；下一轮用它才能和上一轮前缀逐字节对齐。
+          if(Array.isArray(ev.messages) && ev.messages.length){
+            aiApiMessages = ev.messages.slice(-AI_API_MAX);
+            aiApiSave();
+          }
+        } else if(ev.type === 'delta'){
           dropThink();
           if(!cur){ cur = aiAdd('ai', '', aiNow(), reaskText); curTs = cur.dataset.ts || ''; curText = ''; aiStreamCur = cur; }
           curText += ev.text;
@@ -15146,12 +15193,6 @@ async function aiAnalyzeError(){
   await aiSendText(tx);
 }
 
-/* 诊断报告 AI 解读 */
-$ai('btn-ai-explain').onclick = ()=>{
-  if(aiBusy) return;   // 连点两次会并发两条流（aiConsume 入口原本不设防）
-  aiMessages = [];
-  aiConsume('/api/ai/explain', {});
-};
 $ai('btn-ai-open-chat').onclick = aiOpen;
 
 
@@ -16326,6 +16367,7 @@ function ekEvPoll(on){
     else if(id === 'btn-set-reload') ekSetLoadBase();
     else if(id === 'btn-s-weather') ekSetWeather();
     else if(id === 'btn-mcp-copy') ekSetMCPCopy();
+    else if(id === 'btn-mcp-rotate') ekSetMCPRotate();
     else if(id === 'btn-sd-save') ekSetSaveDev();
     else if(id === 'btn-sd-reset') ekSetResetDev();
     else if(id === 'btn-ev-refresh') ekEvLoad();
@@ -16338,6 +16380,7 @@ function ekEvPoll(on){
     const id = ev.target && ev.target.id;
     if(id === 's_weather_on' || id === 's_weather_city') ekSetWeather();
     if(id === 's_mcp_on') ekSetMCPToggle();
+    if(id === 's_mcp_scope_db' || id === 's_mcp_scope_files') ekSetMCPScopes();
   });
   document.addEventListener('keydown', ev=>{
     if(ev.target && ev.target.id === 's_weather_city' && ev.key === 'Enter'){
@@ -16379,30 +16422,45 @@ async function ekSetLoadExtras(){
 }
 
 /* ==================== MCP 工具服务（v3.8） ====================
-   开关与 /api/mcp/config 单一出入口；令牌与页面共用（12 小时惰性轮换），
-   所以「复制连接配置」必须每次点按钮时**重新 GET** —— 把上次读到的
-   令牌缓存下来复制，过期了用户只会看到客户端报 401，查不到原因。 */
+   开关、工具分组与 /api/mcp/config 单一出入口；令牌是 MCP 专用，不再与页面
+   令牌共用。令牌过期后**不自动续**：自动续会把正在用的客户端悄悄踢下线，
+   用户只会看到 401 却不知道去哪处理。界面显式显示剩余天数，让用户自己点
+   「重新生成令牌」。 */
+function ekMCPScopeLabel(id){
+  const m = {basic:t('基础工具'), database:t('数据库只读'), files:t('项目文件')};
+  return m[id] || id;
+}
 async function ekSetLoadMCP(){
   const sw = document.getElementById('s_mcp_on');
   const h = document.getElementById('h-mcp');
   const hs = document.getElementById('h-mcp-snippet');
   const view = document.getElementById('s_mcp_view');
+  const db = document.getElementById('s_mcp_scope_db');
+  const files = document.getElementById('s_mcp_scope_files');
   try{
     const j = await fetch('/api/mcp/config').then(r=>r.json());
     EK_EXT.mcp = j;
     if(sw) sw.checked = !!j.enabled;
+    const scopes = Array.isArray(j.scopes) ? j.scopes : ['basic'];
+    if(db) db.checked = scopes.indexOf('database') >= 0;
+    if(files) files.checked = scopes.indexOf('files') >= 0;
     if(h){
       if(!j.enabled){
         h.textContent = t('未开启：外部 MCP 客户端连 /api/mcp 会被拒绝');
         h.className = 'hint';
+      }else if(j.token_expired){
+        h.textContent = t('已开启 · {0} 个只读工具 · 令牌已过期，请重新生成', j.tool_count);
+        h.className = 'hint warn';
       }else{
-        h.textContent = t('已开启 · {0} 个只读工具 · 令牌最长 {1} 小时轮换，过期需重新复制', j.tool_count, j.token_ttl_hours);
+        h.textContent = t('已开启 · {0} 个只读工具 · 令牌 {1} 天后过期', j.tool_count, j.token_expires_in_days);
         h.className = 'hint';
       }
     }
     if(view){
       const rows = [{k:t('端点'), v:j.enabled ? j.url : t('（未开启）'), cls:j.enabled?'ok':'warn'}];
-      if(j.enabled) rows.push({k:t('鉴权'), v:t('X-EnvKit-Token（与本页面共用）'), cls:''});
+      if(j.enabled) rows.push({k:t('鉴权'), v:t('X-EnvKit-Token 或 Authorization: Bearer（MCP 专用）'), cls:''});
+      rows.push({k:t('工具范围'), v:scopes.map(ekMCPScopeLabel).join(' / '), cls:''});
+      rows.push({k:t('MCP 令牌'), v:j.token_expired ? t('已过期，需要重新生成') : t('剩余 {0} 天', j.token_expires_in_days), cls:j.token_expired?'warn':'ok'});
       ekRo(view, rows);
     }
   }catch(e){
@@ -16429,15 +16487,49 @@ async function ekSetMCPToggle(){
   ekSetLoadMCP();
 }
 
+async function ekSetMCPScopes(){
+  const scopes = ['basic'];
+  if(document.getElementById('s_mcp_scope_db')?.checked) scopes.push('database');
+  if(document.getElementById('s_mcp_scope_files')?.checked) scopes.push('files');
+  try{
+    const r = await fetch('/api/mcp/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scopes})});
+    const j = await r.json();
+    if(!r.ok || !j.ok) throw new Error((j && j.msg) || ('HTTP '+r.status));
+    toast(t('MCP 工具范围已更新'), 'ok');
+  }catch(e){
+    toast(t('保存失败：') + e, 'err');
+    // 失败就回到服务端的真实值，避免界面勾着但实际没放行。
+    ekSetLoadMCP();
+    return;
+  }
+  ekSetLoadMCP();
+}
+
+async function ekSetMCPRotate(){
+  if(!await askConfirm(t('重新生成 MCP 令牌'),
+    t('旧令牌会立即失效，已经连着的 MCP 客户端会断开，需要重新复制连接配置。'),
+    t('重新生成'))) return;
+  try{
+    const r = await fetch('/api/mcp/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rotate_token:true})});
+    const j = await r.json();
+    if(!r.ok || !j.ok) throw new Error((j && j.msg) || ('HTTP '+r.status));
+    toast(t('MCP 令牌已重新生成，请重新复制连接配置'), 'ok');
+  }catch(e){
+    toast(t('生成失败：') + e, 'err');
+  }
+  ekSetLoadMCP();
+}
+
 async function ekSetMCPCopy(){
   const hs = document.getElementById('h-mcp-snippet');
   try{
-    /* 每次都重新 GET：令牌可能已在后台轮换，缓存里的就是过期令牌 */
+    /* 每次都重新 GET：令牌可能已经过期或被重新生成，缓存里的就是旧令牌 */
     const j = await fetch('/api/mcp/config').then(r=>r.json());
     if(!j.snippet) throw new Error(t('服务端没有返回配置块'));
+    if(j.token_expired){ toast(t('令牌已过期，请先点「重新生成令牌」'), 'err'); return; }
     await navigator.clipboard.writeText(j.snippet);
     toast(t('连接配置已复制，粘贴到 MCP 客户端即可'), 'ok');
-    if(hs) hs.textContent = t('令牌最长 {0} 小时轮换：客户端 401 时回到这里重新复制', j.token_ttl_hours);
+    if(hs) hs.textContent = t('令牌剩余 {0} 天：客户端 401 时回到这里重新复制或重新生成', j.token_expires_in_days);
   }catch(e){
     toast(t('复制失败：') + e, 'err');
     /* 剪贴板 API 在非安全上下文会被浏览器拒：给一个可手动复制的兜底 */

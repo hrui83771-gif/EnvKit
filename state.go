@@ -145,10 +145,17 @@ type Config struct {
 }
 
 // MCPConfig MCP 对外工具服务开关（config.json 的 "mcp" 段）。
-// 只有一个布尔：要不要在 /api/mcp 上提供 MCP 服务。结构上留指针段而不是顶层
-// *bool，是给将来加"白名单客户端"之类的字段留位——顶层散布尔越加越乱。
+// Enabled 控制 /api/mcp 是否可用；Scopes 控制暴露哪组只读工具（basic 永远在，
+//
+//	database/files 是显式增量）；Token 是 MCP 专用令牌，不与控制台页面令牌共用。
+//
+// 结构上留指针段而不是顶层 *bool，是给将来加"白名单客户端"之类的字段留位——
+// 顶层散布尔越加越乱。
 type MCPConfig struct {
-	Enabled *bool `json:"enabled,omitempty"`
+	Enabled       *bool    `json:"enabled,omitempty"`
+	Scopes        []string `json:"scopes,omitempty"`
+	Token         string   `json:"token,omitempty"`
+	TokenIssuedAt int64    `json:"token_issued_at,omitempty"`
 }
 
 // mcpOn MCP 服务当前是否开启。nil（从没设过）= 关：对外能力缺省关闭，

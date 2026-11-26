@@ -174,7 +174,6 @@ $('#next-chain').onclick = ()=>goto('start');
 
 /* ---------- 配置 + 自动保存 ---------- */
 function syncStartDirs(){
-  $('#fe_dir2').value = (cfg.projects&&cfg.projects.frontend_dir)||'';
   $('#be_dir2').value = (cfg.projects&&cfg.projects.backend_dir)||'';
 }
 function projectsBody(){
@@ -307,13 +306,8 @@ async function loadConfig(){
   $('#cp-20200').textContent = C.chain_port||20200;
   $('#cp-5002').textContent = C.webase_port||5002;
   syncStartDirs();
-  psRenderChips(); wlRender();
+  psRenderChips();
   loadGuardStatus();
-  // 启动页的脚本选择器：留空 = 由服务端按 package.json 推断（v2.1）。
-  // 只认配置里的 web_script，不再读旧 localStorage：那里可能残留早就
-  // 不存在的 'serve'，会让没有 serve 的项目在启动页必然失败。
-  // AI 的启动路径本来就是空的，两边口径必须一致。
-  $('#web_script').value = (cfg.projects && cfg.projects.web_script) || '';
   const box = $('#comp-urls'); box.innerHTML='';
   (cfg.components||[]).forEach((c,i)=>{
     const h=document.createElement('div'); h.style.margin='6px 0';

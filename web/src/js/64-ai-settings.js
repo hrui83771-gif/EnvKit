@@ -231,8 +231,8 @@ function aiKeepAnswerLast(){
 }
 
 /* 发往 /api/ai/chat 的消息白名单重建（v3.7.3）。
-   aiMessages 只在**落盘**时截 60 条，内存里长会话无限增长；这里先裁到 60 条再发，
-   并剥掉 ts 等前端专用字段。tool_calls / reasoning_content 必须原样保留。
+   aiMessages 只在**落盘**时截 120 条，内存里长会话无限增长；这里发最近 120 条，
+   并按 6 条量化前移，避免窗口每轮滑 1 条把前缀缓存打散。
 
    **images 与 docs 一个都不能漏**：这是白名单式重建，漏一个字段就是静默丢附件 ——
    10/31 实测「气泡里图好好的，模型答『我没收到图片』」；11/4 文档附件加进来时
@@ -243,7 +243,15 @@ function aiKeepAnswerLast(){
    aiConsume 去验传进来的参数，那段重建根本不执行，断言空转、一直假绿。
    现在 CDP 直接断言真正 fetch 发出去的 _bodyStr，并可用 aiOutboundMsgs 单测。 */
 function aiOutboundMsgs(msgs){
-  return (Array.isArray(msgs) ? msgs : []).slice(-60).map(m => {
+  // 发送窗口按 6 条量化前移：120 条是上限，超过时一次丢 6 条，而不是每轮
+  // 从最老的消息滑掉 1 条。前缀缓存从第一个 token 匹配，窗口每轮滑 1 条会让
+  // 每个新回合的第一条请求都从历史开头断开，只能命中 system+基线。
+  let arr = Array.isArray(msgs) ? msgs.slice() : [];
+  if(arr.length > 120){
+    const drop = Math.ceil((arr.length - 120) / 6) * 6;
+    arr = arr.slice(drop);
+  }
+  return arr.map(m => {
     const o = {role: m.role, content: String(m.content == null ? '' : m.content)};
     if(m.reasoning_content) o.reasoning_content = m.reasoning_content;
     if(m.tool_calls) o.tool_calls = m.tool_calls;
@@ -407,12 +415,13 @@ async function aiConsume(path, body){
     // 声明"我发了多少字节"：服务端据此判断请求体是**没到**还是**被截断**。
     // 长度按 UTF-8 字节算（不是 JS 的字符数，中文一个字 3 字节，用字符数会假报不符）。
     //
-    // 发送前裁剪 + 剥冗余字段（v3.3）：aiMessages 只在**落盘**时截 60 条，内存里
+    // 发送前裁剪 + 剥冗余字段（v3.3）：aiMessages 只在**落盘**时截 120 条，内存里
     // 一个长会话是无限增长的——每轮都整体 JSON.stringify 两次（长度头 + body），
-    // 请求体随会话线性膨胀。后端反正会裁到 40 条，客户端先裁到 60 条再发，
-    // 省的是传输与两侧序列化的钱。ts 是前端本地渲染时间戳用的，后端 aiMsg
-    // 没有该字段，纯浪费字节。tool_calls / reasoning_content 必须保留——
-    // 思考型模型要求原样回传，确认续接路径靠 tool_calls 对齐。
+    // 请求体随会话线性膨胀。这里只发最近 120 条，并按 6 条量化前移；
+    // 后端也按同样的粒度兜底，避免两端窗口每轮各滑 1 条把前缀打散。
+    // ts 是前端本地渲染时间戳用的，后端 aiMsg 没有该字段，纯浪费字节。
+    // tool_calls / reasoning_content 必须保留——思考型模型要求原样回传，
+    // 确认续接路径靠 tool_calls 对齐。
     const _msgs = aiOutboundMsgs(body.messages);
     const _bodyStr = JSON.stringify(Object.assign({}, body, {messages: _msgs}));
     const _bodyLen = new TextEncoder().encode(_bodyStr).length;
@@ -457,7 +466,14 @@ async function aiConsume(path, body){
         if(!line.startsWith('data: ')) continue;
         let ev; try{ ev = JSON.parse(line.slice(6)); }catch(_){ continue; }
         aiTraceEvent(ev);   // 旁路采集：一个事件 → 轨迹里一个节点（不改动下面任何渲染逻辑）
-        if(ev.type === 'delta'){
+        if(ev.type === 'context'){
+          // 服务端回传本轮实际用过的消息（含 tool_calls / tool 结果 / 摘要头）。
+          // 只进 API 历史，不渲染；下一轮用它才能和上一轮前缀逐字节对齐。
+          if(Array.isArray(ev.messages) && ev.messages.length){
+            aiApiMessages = ev.messages.slice(-AI_API_MAX);
+            aiApiSave();
+          }
+        } else if(ev.type === 'delta'){
           dropThink();
           if(!cur){ cur = aiAdd('ai', '', aiNow(), reaskText); curTs = cur.dataset.ts || ''; curText = ''; aiStreamCur = cur; }
           curText += ev.text;
@@ -728,12 +744,6 @@ async function aiAnalyzeError(){
   await aiSendText(tx);
 }
 
-/* 诊断报告 AI 解读 */
-$ai('btn-ai-explain').onclick = ()=>{
-  if(aiBusy) return;   // 连点两次会并发两条流（aiConsume 入口原本不设防）
-  aiMessages = [];
-  aiConsume('/api/ai/explain', {});
-};
 $ai('btn-ai-open-chat').onclick = aiOpen;
 
 

@@ -107,8 +107,8 @@ function seed() {
     // 真鼠标点击：先 scrollIntoView（视口外坐标 dispatchMouseEvent 无效 ——
     // MCP 卡在页面 ~1800px 处，窗口只有 1000 高，不滚就点），再取视口内坐标
     const realClick = async (sel) => {
-      await evalJS(`(function(){var el=document.querySelector('${sel}');if(el)el.scrollIntoView({block:'center',behavior:'instant'});})()`);
-      await sleep(150);
+      await evalJS(`(function(){var el=document.querySelector('${sel}');if(el){var d=el.closest('details');if(d)d.open=true;el.scrollIntoView({block:'center',behavior:'auto'});}})()`);
+      await sleep(300);
       const box = JSON.parse(await evalJS(`(function(){var el=document.querySelector('${sel}');if(!el)return 'null';var b=el.getBoundingClientRect();return JSON.stringify({x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2),vis:b.width>0&&b.height>0,inVp:b.y>=0&&b.y+b.height<=innerHeight});})()`));
       if (box === 'null' || !box.vis || !box.inVp) throw new Error('点不到元素（不在视口内）：' + sel + ' ' + JSON.stringify(box));
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 });
@@ -169,6 +169,46 @@ function seed() {
     await sleep(700);
     const snipHint = await evalJS(`(document.getElementById('h-mcp-snippet')||{}).textContent`);
     ok(snipHint && snipHint.indexOf('重新复制') >= 0, '复制后状态行提示令牌有效期 → ' + (snipHint || '').slice(0, 40));
+
+    // ---- 3b. 工具分组：database/files 必须由用户显式勾选后才增加 ----
+    const basicCount = cfgj.tool_count;
+    await realClick('#s_mcp_scope_db');
+    let scoped = null;
+    for (let i = 0; i < 12; i++) {
+      await sleep(350);
+      const j = JSON.parse((await httpReq(URL_ + 'api/mcp/config', { headers: H })).body);
+      if (Array.isArray(j.scopes) && j.scopes.indexOf('database') >= 0) { scoped = j; break; }
+    }
+    ok(!!scoped && scoped.tool_count > basicCount, '勾选数据库后工具数增加 → ' + (scoped ? scoped.tool_count : 'null'));
+    await realClick('#s_mcp_scope_files');
+    let scoped2 = null;
+    for (let i = 0; i < 12; i++) {
+      await sleep(350);
+      const j = JSON.parse((await httpReq(URL_ + 'api/mcp/config', { headers: H })).body);
+      if (Array.isArray(j.scopes) && j.scopes.indexOf('files') >= 0) { scoped2 = j; break; }
+    }
+    ok(!!scoped2 && scoped2.tools.indexOf('read_file') >= 0, '勾选项目文件后 read_file 进入工具表');
+    ok(!!scoped2 && scoped2.tools.indexOf('db_query') >= 0 && scoped2.tools.indexOf('read_file') >= 0,
+      'database + files 两组同时生效');
+    if (!scoped2) throw new Error('工具分组未落定，无法继续令牌回归');
+
+    // ---- 3c. 重新生成令牌：确认后换新，旧令牌立即失效 ----
+    const tokOld = scoped2.token;
+    await realClick('#btn-mcp-rotate');
+    await sleep(350);
+    await realClick('#cf-ok');
+    let tokNew = null;
+    for (let i = 0; i < 12; i++) {
+      await sleep(350);
+      const j = JSON.parse((await httpReq(URL_ + 'api/mcp/config', { headers: H })).body);
+      if (j.token && j.token !== tokOld) { tokNew = j.token; break; }
+    }
+    ok(!!tokNew, '确认后 MCP 令牌已更换');
+    if (tokNew) {
+      const oldCall = await httpReq(URL_ + 'api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-EnvKit-Token': tokOld } },
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }));
+      ok(oldCall.code === 403, '旧 MCP 令牌立即失效 → ' + oldCall.code);
+    }
 
     // ---- 4. 再点开关：关 ----
     await realClick('#s_mcp_on');
