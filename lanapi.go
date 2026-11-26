@@ -47,6 +47,9 @@ func lanStateGet(w http.ResponseWriter, r *http.Request) {
 		// v3.6.2：这台手机现在能用哪些本地能力。
 		// 页面据此显示/隐藏整块卡片 —— 不给"点了才告诉你没开"的体验。
 		Caps map[string]bool `json:"caps"`
+		// AIReady 只读状态：电脑上 AI 是否已启用并填好 Base URL/Key/Model。
+		// 手机只展示，不携带任何密钥；让便签页在发送前就能提示"回电脑配置"。
+		AIReady bool `json:"ai_ready"`
 	}{OK: true, Version: appVersion, Logs: []string{}}
 
 	// 每次查状态都重算而不缓存：开关可能刚在电脑上被改掉，
@@ -75,6 +78,7 @@ func lanStateGet(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Stats = procStatsSnapshotForLan()
 	out.Port = listenPortCur
+	out.AIReady = aiSnap().ready()
 	lanWriteJSON(w, http.StatusOK, out)
 }
 
