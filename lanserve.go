@@ -99,7 +99,10 @@ func lanServeApply(c LanConfig) {
 	if len(ips) == 0 {
 		info(scSys, "手机访问", "已开启，监听 0.0.0.0:%d（没找到手机能连上的地址：电脑可能没连 WiFi/网线？）", port)
 	} else {
-		info(scSys, "手机访问", "已开启：手机访问 %s ，配对码 %s", lanPairURLForLog(port), lanPairCodeCur())
+		// 配对码不进日志（与 lanPairURLForLog 同一条规矩）：码在进程运行期间不轮换，
+		// 而日志会被「读日志」工具送进模型、也会被贴出去求排查 —— 落盘即泄露。
+		// 要看码去托盘菜单或设置页，那两处只在本机界面上显示。
+		info(scSys, "手机访问", "已开启：手机访问 %s ，配对码见托盘菜单或设置页「手机访问」", lanPairURLForLog(port))
 	}
 }
 

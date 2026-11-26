@@ -624,9 +624,10 @@ async function ekSetSaveUpdate(recheck){
     el.addEventListener('change', async ()=>{
       const patch = {};
       patch[key] = el.checked;
-      /* 终端是"什么都能干"的入口，单独给一次确认 —— 它不是普通开关。 */
+      /* 终端是"什么都能干"的入口，单独给一次确认 —— 它不是普通开关。
+         确认文案里点明"连接不加密"：这是用户唯一会停下来读一句的风险提示。 */
       if(key === 'allow_term' && el.checked &&
-         !confirm(t('打开后，手机上可以在电脑上执行任意命令（等同你本人操作）。继续？'))){
+         !confirm(t('打开后，手机上可以在电脑上执行任意命令（等同你本人操作）。连接不加密，只在可信的家庭或办公网络开；公共 WiFi 下不要开。继续？'))){
         el.checked = false;
         return;
       }

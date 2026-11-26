@@ -26,7 +26,7 @@ var embeddedConfig []byte
 
 // 版本信息（build.bat 用 -ldflags 注入）
 var (
-	appVersion = "3.9.0"
+	appVersion = "3.10.0"
 	buildDate  = "2026-11-25"
 )
 
@@ -350,7 +350,12 @@ func main() {
 	listenPortCur = port
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	openURL := "http://" + addr + "/"
-	go openBrowser(openURL)
+	// ENVKIT_NO_BROWSER=1：启动时不自动打开控制台页。只给评测沙箱用——
+	// 同机还有正式实例在跑时，沙箱实例每起一次就往用户浏览器里塞一个标签页。
+	// 不设这个变量时行为与以前完全一致。
+	if os.Getenv("ENVKIT_NO_BROWSER") == "" {
+		go openBrowser(openURL)
+	}
 	startGuardLoop()
 	startMissionScheduler() // 行动定时产出（巡检/晨报，只读；配置 missions.enabled）
 	cleanupOldLogs()
