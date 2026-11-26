@@ -188,10 +188,11 @@ Go 代码在模块根（`package main`），Windows 平台相关代码在 `inter
 
 ## 版本
 
-当前 **3.9.0**（2026-11-25）。发行包以 tag [`v3.9.0`](https://github.com/hrui83771-gif/EnvKit/releases/tag/v3.9.0) 的 CI 构建为准；v3.8.0 的两批同名包已作废。
+已发布 **3.9.0**（2026-11-25）。发行包以 tag [`v3.9.0`](https://github.com/hrui83771-gif/EnvKit/releases/tag/v3.9.0) 的 CI 构建为准；v3.8.0 的两批同名包已作废。**3.10.0 开发中**：`v3.9.0` 之后的改动都归这一版，尚未打 tag。
 
 | 版本 | 要点 |
 |---|---|
+| 3.10.0（开发中） | Agent 侧：事实账本、执行计划与目标级验收、写前影响面预演、启动失败鉴别诊断；MCP 只读权限；手机端独立 AI 便签页；首启向导按交互稿重做；提示词缓存前缀稳定化。 |
 | [3.9.0](docs/RELEASE-v3.9.0.md) | **数据浏览受限写权限**：有主键的表可单格失焦保存；写 SQL 需勾选并二次确认；删库需口令 `123456` 且先自动备份；本项目库置顶。同步发布已验收的 **4.0 环境契约（A1–A10）**，并重做 SQL / 删库控件样式。 |
 | [3.8.1](docs/RELEASE-v3.8.1.md) | 发布治理补丁：版本号、tag、CI 构建、发行包重新对齐；`-race` 纳入 CI；用户可见功能不变。 |
 | [3.8.0](docs/RELEASE-v3.8.0.md) | 8 屏引导与造型重做；AI 直接读拖入的 docx / xlsx / pptx / pdf；修托盘图标随机消失。 |
@@ -202,7 +203,7 @@ Go 代码在模块根（`package main`），Windows 平台相关代码在 `inter
 | [3.6.0](docs/RELEASE-v3.6.0.md) | 修记忆列表、只读行动、预案删除三个「结论报错」缺陷。 |
 | [3.5.0](docs/RELEASE-v3.5.0.md) | Agent 闭环：预案库、告警闭环、晨报、行动→经验沉淀、成长报表。 |
 
-4.0 契约能力已完成 A1–A10 验收，并随 3.9.0 发行；4.0 尚未单独打 tag。设计与验收记录见 [`docs/DESIGN-agent-loop.md`](docs/DESIGN-agent-loop.md)、[`docs/ACCEPTANCE-4.0.md`](docs/ACCEPTANCE-4.0.md)。
+「4.0 环境契约」是能力的名字，不是待发布的版本号：契约能力随 3.9.0 发行，之后按 3.x 小版本递进，不单独发 4.0。设计与验收记录见 [`docs/DESIGN-agent-loop.md`](docs/DESIGN-agent-loop.md)、[`docs/ACCEPTANCE-4.0.md`](docs/ACCEPTANCE-4.0.md)。
 
 闭环的**接缝**由 `agent_loop_e2e_test.go` 一条测试覆盖（告警 → 预案 → 起草 → 执行 → 复验 → 收口 → 沉淀 → 复用 → 降级 → 经验召回，不调模型）。单模块单测测不出接缝问题：历史上两次真实断链都发生在接缝上，而当时所有单测都是绿的。
 
