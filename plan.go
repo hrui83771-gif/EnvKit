@@ -71,6 +71,11 @@ func budgetFor(task string) turnBudget {
 		"依赖", "配置在哪", "读一下", "看一下项目", "熟悉", "梳理")
 	// 状态查询：问的是"现在怎样"而不是"为什么"
 	status := containsAny(t, "现在", "状态", "健康", "多少", "有没有", "开着", "是否")
+	// 恢复：服务类对象 + 故障词 + 恢复动作。给 6 轮而不是 4 轮——
+	// 先诊断再启动/复验至少需要 3 步，4 轮容易被探索挤掉复验。
+	repair := containsAny(t, "后端", "前端", "服务", "进程", "接口", "server", "api") &&
+		containsAny(t, "挂了", "崩了", "没了", "死了", "起不来", "启动失败", "超时", "卡死", "不响应") &&
+		containsAny(t, "恢复", "救", "拉起", "启动", "重启", "修复", "处理", "跑起来", "看看", "排查")
 
 	switch {
 	case deep && explore:
@@ -79,6 +84,8 @@ func budgetFor(task string) turnBudget {
 		return turnBudget{Max: aiTurnDeep, Reason: "数据分析类问题"}
 	case explore && !status:
 		return turnBudget{Max: aiTurnExplore, Reason: "需要探索项目才能回答"}
+	case repair:
+		return turnBudget{Max: aiTurnRepair, Reason: "服务故障恢复"}
 	case status && !explore:
 		return turnBudget{Max: aiTurnNormal, Reason: "状态查询类问题"}
 	case explore && status:
@@ -202,6 +209,7 @@ const (
 // 各档预算。名称带数字是为了让 grep 一步看到全部。
 const (
 	aiTurnNormal  = 4  // 状态查询、单点排查
+	aiTurnRepair  = 6  // 服务恢复：诊断 + 启动/重启 + 复验
 	aiTurnExplore = 10 // 需要读项目
 	aiTurnDeep    = 16 // 跨子系统分析
 	aiTurnMin     = 2  // 下限：再简单也够两轮（问 + 答）

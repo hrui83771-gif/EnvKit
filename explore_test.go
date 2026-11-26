@@ -56,6 +56,33 @@ func TestExploreSandboxRejectsOutsidePath(t *testing.T) {
 	}
 }
 
+// 真实机器上的用户目录含单引号（如 HEN'R'Y'...），且 Windows 还会给出
+// HEN'R~1 这种 8.3 短路径。根目录和候选路径必须在同一形态上比较，
+// 否则合法项目内的 read_file 会被误判成越界。
+func TestExploreProjectRootWithApostrophe(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "HEN'R'Y project")
+	if err := os.MkdirAll(root, 0755); err != nil {
+		t.Fatalf("建目录失败：%v", err)
+	}
+	oldFE, oldBE := cfg.Projects.FrontendDir, cfg.Projects.BackendDir
+	cfgMu.Lock()
+	cfg.Projects.FrontendDir, cfg.Projects.BackendDir = "", root
+	cfgMu.Unlock()
+	t.Cleanup(func() {
+		cfgMu.Lock()
+		cfg.Projects.FrontendDir, cfg.Projects.BackendDir = oldFE, oldBE
+		cfgMu.Unlock()
+	})
+
+	writeF(t, filepath.Join(root, "server", "main.go"), "package main")
+	if _, ok := aiSafePath(filepath.Join(root, "server", "main.go")); !ok {
+		t.Fatal("含单引号的项目路径应被放行")
+	}
+	if _, ok := aiSafePath("server/main.go"); !ok {
+		t.Fatal("含单引号项目内的相对路径应被放行")
+	}
+}
+
 func TestExploreRejectsSensitiveFile(t *testing.T) {
 	root := withProjectRoot(t)
 	writeF(t, filepath.Join(root, "config.json"), `{"mysql_password":"123456"}`)

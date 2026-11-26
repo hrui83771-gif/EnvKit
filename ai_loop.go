@@ -648,6 +648,9 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 	// 任务提示在循环外算一次：msgs 会随工具结果增长，但用户的原始诉求不变，
 	// 每轮重算只会让记忆匹配抖动（同一问题匹配到不同记忆）。
 	taskHint := aiTaskHint(msgs)
+	// 恢复回合的定向提示只在进入循环前算一次：工具结果也是 user 角色，
+	// 每轮重算会让 system 后缀忽有忽无，等于每轮换开头，缓存直接断。
+	repairTurn := aiRepairTurn(msgs)
 	budget := budgetFor(taskHint)
 	// 记忆按当前任务召回，只算一次；它是一条独立消息，放在历史之后，
 	// 不跟着环境快照每轮重建，也不把前缀提前打断。
@@ -709,6 +712,13 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				"用已经查到的信息回答用户的问题，查不到的部分明确说\"这部分没查到\"，不要再调用工具。" +
 				"不要为了凑完整性而继续探索。）"})
 		}
+		// 恢复回合的保底：诊断已经用了大半预算，却还没发起任何恢复动作时，
+		// 在尾部补一句“下一步直接调用”，不替换前缀，也不等模型自己想起来。
+		// 只加一次；已经发起过 start/restart 的回合不再打扰。
+		if repairTurn && !confirmed && turn == gov.max-2 && !planHasRecovery(plan) {
+			msgs = append(msgs, aiMsg{Role: "user", Content: "（系统提示）现在诊断已经足够，下一步直接发起 start_service 或 restart_service；" +
+				"不要再用正文询问“要不要我执行 / 回开始即可”。确认卡会负责征求用户同意，动作执行后再按复验结果回答。"})
+		}
 		// 客户端（页面）已关闭/刷新：立即停止，不再向上游要 token
 		if clientGone(ctx, w) {
 			warn(scSys, "AI", "客户端已断开，停止本轮对话")
@@ -722,7 +732,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		//  3. 行动上下文拆两段：目标/来源放在基线之后、历史之前（同一行动不变）；
 		//     已完成步骤/断点/计划放在提问之前（它每步都变，放历史前会打散整段历史）。
 		acTurn := aiSnap()
-		sysPrompt := aiSystemPrompt + aiLangDirective(lang)
+		sysPrompt := aiSystemPromptForTurn(repairTurn, lang)
 		// v3.2 缓存优化：状态问句的环境快照只在**本回合第一次**请求注入，
 		// 并留在 msgs 中；后续工具轮是在它后面追加，前缀可以继续命中。
 		// 早先把快照塞给每一类提问，等于每个新回合都在提问前打断历史，

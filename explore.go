@@ -95,6 +95,12 @@ func projectRoots() []string {
 		if err != nil {
 			return
 		}
+		// Windows 8.3 短路径（如 HEN'R~1）和白名单里的长路径是同一个目录，
+		// 但字符串比较认不出来。根目录先解析成真实长路径，后续 aiSafePath
+		// 也解析候选路径，两边才在同一形态上比较。
+		if resolved, rerr := filepath.EvalSymlinks(abs); rerr == nil {
+			abs = resolved
+		}
 		if fi, err := os.Stat(abs); err != nil || !fi.IsDir() {
 			return
 		}

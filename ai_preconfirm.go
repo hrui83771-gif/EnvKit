@@ -113,7 +113,7 @@ func aiPreconfirmExplain(ctx context.Context, w http.ResponseWriter, fl http.Flu
 
 	// ---- 构造不带工具的请求 ----
 	full := make([]aiMsg, 0, len(msgs)+2)
-	full = append(full, aiMsg{Role: "system", Content: aiSystemPrompt + aiLangDirective(lang)})
+	full = append(full, aiMsg{Role: "system", Content: aiSystemPromptForTurn(aiRepairTurn(msgs), lang)})
 	full = append(full, msgs...)
 	full = append(full, aiMsg{Role: "user", Content: aiPreconfirmPrompt(cnName)})
 	// taskHint 保持与主循环一致：不带它的话，同一个问题可能匹配到不同记忆
