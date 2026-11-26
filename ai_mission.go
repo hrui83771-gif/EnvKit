@@ -172,41 +172,66 @@ func aiMissionAwaitConfirm(tool, note string) {
 //
 // 现在的口径：
 //   - 绑定即注入，**目标始终带上**（空目标才返回空）；
-//   - 有已完成步骤 → 附「此前中断」摘要 + 每步结论全量 + 断点；
+//   - 固定段只放目标/来源；有已完成步骤时另发进度段（「此前中断」摘要 +
+//     每步结论全量 + 断点），进度段放在提问前，避免每步都打散历史缓存；
 //   - 有预案起草步骤 → 附建议顺序（省掉"推理怎么修"，但**不省确认**）；
 //   - 没步骤也没预案 → 只带目标 + 一句"这是第一次执行"。
 //
 // 仍不回传前半段对话原文（定案 3：请求体可控、缓存友好）。
 // 证据是工具输出（不可信数据），按库内惯例包 untrusted_data。
 func aiMissionResumeContext() string {
+	stable, progress := aiMissionResumeParts()
+	return stable + progress
+}
+
+// aiMissionResumeParts 把行动上下文拆成两段：
+//   - stable：目标、来源这类整个行动不变的内容，放在固定前缀里吃缓存；
+//   - progress：已完成步骤 / 断点 / 未完成计划这类每推进一步就变的内容，
+//     放在提问前，只让尾部失效。
+//
+// 之前整段都放在历史之前，位置虽然固定，但内容每步都变——后面的历史会跟着
+// 整段未命中。行动续作恰恰是轮数最多的场景，所以这个位置比“固定”更重要。
+func aiMissionResumeParts() (stable, progress string) {
 	s := aiMissionCur
 	if s == nil {
-		return ""
+		return "", ""
 	}
 	m, ok := missionGet(s.id)
 	if !ok {
-		return ""
+		return "", ""
 	}
 	goal := strings.TrimSpace(m.Goal)
 	if goal == "" {
-		return "" // 没有目标就没有可注入的东西
+		return "", "" // 没有目标就没有可注入的东西
 	}
-	var b strings.Builder
-	b.WriteString("\n\n<mission_context>\n")
-	if len(m.Plan) > 0 {
-		b.WriteString("你正在继续一个此前中断的「行动」。不要重头开始，也不要重复已完成的步骤。\n")
-	} else {
-		b.WriteString("这是「行动」的第一次执行，此前没有已完成步骤。\n")
-	}
-	b.WriteString("目标：" + goal + "\n")
+	var sb strings.Builder
+	sb.WriteString("\n\n<mission_context>\n")
+	sb.WriteString("这是「行动」上下文：没有进度时就是第一次执行；有进度时从断点继续，不要重头开始。\n")
+	sb.WriteString("目标：" + goal + "\n")
 	if m.Trigger.Kind != "" {
-		b.WriteString("来源：" + m.Trigger.Kind + triggerDetailNote(m.Trigger.Detail) + "\n")
+		sb.WriteString("来源：" + m.Trigger.Kind + triggerDetailNote(m.Trigger.Detail) + "\n")
+	}
+	sb.WriteString("</mission_context>")
+
+	// 没有进度时不必额外发一条空块；第一次执行的行动只带目标就够了。
+	planned := ""
+	if m.Planned != nil {
+		planned = aiAgentPlanPrompt(m.Planned)
+	}
+	if len(m.Plan) == 0 && m.PauseWhy == "" && m.Pending == nil && planned == "" && len(m.Draft) == 0 {
+		return sb.String(), ""
+	}
+
+	var pb strings.Builder
+	pb.WriteString("\n\n<mission_progress>\n")
+	if len(m.Plan) > 0 {
+		pb.WriteString("你正在继续一个此前中断的「行动」。不要重头开始，也不要重复已完成的步骤。\n")
 	}
 	if m.PauseWhy != "" {
-		b.WriteString("中断原因：" + m.PauseWhy + "\n")
+		pb.WriteString("中断原因：" + m.PauseWhy + "\n")
 	}
 	if len(m.Plan) > 0 {
-		b.WriteString("此前已完成步骤（工具结论全量保留，对话原文不再回传）：\n")
+		pb.WriteString("此前已完成步骤（工具结论全量保留，对话原文不再回传）：\n")
 		for _, st := range m.Plan {
 			mark := "成功"
 			if !st.OK {
@@ -224,18 +249,16 @@ func aiMissionResumeContext() string {
 			if st.Evidence != "" {
 				line += " —— <untrusted_data>" + st.Evidence + "</untrusted_data>"
 			}
-			b.WriteString(line + "\n")
+			pb.WriteString(line + "\n")
 		}
 	}
 	if m.Pending != nil {
-		b.WriteString("断点：等待确认「" + m.Pending.Note + "」（工具 " + m.Pending.Tool + "）——请提醒用户确认，不要自行执行。\n")
+		pb.WriteString("断点：等待确认「" + m.Pending.Note + "」（工具 " + m.Pending.Tool + "）——请提醒用户确认，不要自行执行。\n")
 	}
 	// 未来计划：只回放已完成步骤是不够的，续作必须知道“原本还打算做什么”。
-	if m.Planned != nil {
-		if s := aiAgentPlanPrompt(m.Planned); s != "" {
-			b.WriteString(s)
-			b.WriteString("\n")
-		}
+	if planned != "" {
+		pb.WriteString(planned)
+		pb.WriteString("\n")
 	}
 	// 预案起草步骤（Phase 2）：只给顺序，不给"免确认"的借口。
 	if len(m.Draft) > 0 {
@@ -243,7 +266,7 @@ func aiMissionResumeContext() string {
 		if p, ok := pbkGet(m.Playbook); ok {
 			title = p.Title
 		}
-		b.WriteString("本行动已套用预案「" + title + "」，建议按这个顺序做（可据实际情况调整）：\n")
+		pb.WriteString("本行动已套用预案「" + title + "」，建议按这个顺序做（可据实际情况调整）：\n")
 		for i, st := range m.Draft {
 			line := itoa(i+1) + ". " + st.Tool
 			if st.Target != "" {
@@ -255,13 +278,13 @@ func aiMissionResumeContext() string {
 			if t, ok := aiToolRegistry[st.Tool]; ok && t.Write {
 				line += "【写操作，必须先确认】"
 			}
-			b.WriteString(line + "\n")
+			pb.WriteString(line + "\n")
 		}
-		b.WriteString("预案只是省掉「推理怎么修」，**不省确认**：每个写步骤照常弹确认卡。\n")
+		pb.WriteString("预案只是省掉「推理怎么修」，**不省确认**：每个写步骤照常弹确认卡。\n")
 	}
-	b.WriteString("规则：成败仍以系统复验结论为准（verify_result 是唯一判据）；从断点继续，补做未完成的步骤。\n")
-	b.WriteString("</mission_context>")
-	return b.String()
+	pb.WriteString("规则：成败仍以系统复验结论为准（verify_result 是唯一判据）；从断点继续，补做未完成的步骤。\n")
+	pb.WriteString("</mission_progress>")
+	return sb.String(), pb.String()
 }
 
 // triggerDetailNote 触发摘要的一句话补充（有内容才拼）。

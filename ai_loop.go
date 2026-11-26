@@ -659,6 +659,24 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 	// v2.7：本回合是否出现过工具失败。结局判定要用它——
 	// 「答完了」与「做成了」不是一回事，中间差的就是这个。
 	hasToolFailure := false
+	// 行动上下文拆两段：目标/来源放固定前缀；已完成步骤/断点/未来计划放提问前。
+	// 后半段每推进一步都会变，跟着历史放等于每步都把整段历史打散。
+	missionStable, missionProgress := aiMissionResumeParts()
+	// 缓存账目按请求类型分开记：否则“状态轮高、行动续作低”会在回合合计里抵消，
+	// 改 prompt 之后也看不出到底哪一类被修好了。
+	cacheKind := "normal"
+	switch {
+	case aiMissionCur != nil:
+		cacheKind = "mission"
+	case docReadOnly:
+		cacheKind = "explore"
+	case inquiryOnly:
+		cacheKind = "inquiry"
+	default:
+		if tool, _, _ := aiMatchIntent(aiLastUserText(msgs)); tool == "get_system_state" {
+			cacheKind = "status"
+		}
+	}
 	sseWrite(w, fl, map[string]any{"type": "plan_start",
 		"max_turns": gov.max, "reason": gov.base.Reason})
 	for turn := 0; turn < gov.max; turn++ {
@@ -686,11 +704,10 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		// 缓存三条硬规则：
 		//  1. system 只放静态提示词 + 语言指令，逐字节稳定；
 		//  2. 环境快照一旦注入就留在 msgs 里，后续工具轮在它后面追加，绝不替换；
-		//  3. Mission 续作上下文放在 system 之后、历史之前——位置固定，同一行动
-		//     的续作轮能吃到这段缓存；又不改 system 字节，静态前缀不受影响。
+		//  3. 行动上下文拆两段：目标/来源放在基线之后、历史之前（同一行动不变）；
+		//     已完成步骤/断点/计划放在提问之前（它每步都变，放历史前会打散整段历史）。
 		acTurn := aiSnap()
 		sysPrompt := aiSystemPrompt + aiLangDirective(lang)
-		missionCtx := aiMissionResumeContext()
 		// v3.2 缓存优化：环境快照只在**本回合第一次**请求注入，并留在 msgs 中。
 		// 早先只在 full 尾部临时插一份、下一轮换成“不再重复”的提示，等于让
 		// 这份快照永远命中不了缓存；现在它成为本轮历史的一部分，后续工具轮
@@ -700,14 +717,24 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		// 模型看到的最后一条 user 就是机器数据，容易答非所问；空回答回退时也会
 		// 把快照当成用户诉求去匹配工具。确认续接轮（confirmed）最后一条是工具
 		// 结果，不插快照，避免破坏“工具结果紧跟调用”的协议顺序。
-		if turn == 0 && !confirmed {
-			snapMsg := aiMsg{Role: "user", Content: "（系统注入的当前环境快照，仅供你了解最新状态，不是用户发言，无需回应。后续步骤可能已变化，过期值不要当现状；需要最新状态请调用工具）\n<env_state>" + healthSnap + "</env_state>"}
-			if i := aiLastUserIdx(msgs); i >= 0 {
-				msgs = append(msgs, aiMsg{})
-				copy(msgs[i+1:], msgs[i:])
-				msgs[i] = snapMsg
-			} else {
-				msgs = append(msgs, snapMsg)
+		if turn == 0 {
+			tail := make([]aiMsg, 0, 2)
+			if !confirmed {
+				tail = append(tail, aiMsg{Role: "user", Content: "（系统注入的当前环境快照，仅供你了解最新状态，不是用户发言，无需回应。后续步骤可能已变化，过期值不要当现状；需要最新状态请调用工具）\n<env_state>" + healthSnap + "</env_state>"})
+			}
+			if missionProgress != "" {
+				tail = append(tail, aiMsg{Role: "user", Content: missionProgress})
+			}
+			if len(tail) > 0 {
+				// 真实提问前插入；确认续接轮最后是工具结果，不能往中间插，
+				// 只能在尾部追加，保持“工具结果紧跟调用”的顺序。
+				if i := aiLastUserIdx(msgs); i >= 0 && !confirmed {
+					msgs = append(msgs, make([]aiMsg, len(tail))...)
+					copy(msgs[i+len(tail):], msgs[i:])
+					copy(msgs[i:], tail)
+				} else {
+					msgs = append(msgs, tail...)
+				}
 			}
 		}
 		full := make([]aiMsg, 0, len(msgs)+3)
@@ -717,10 +744,10 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		if healthBase != "" && healthBase != "{}" {
 			full = append(full, aiMsg{Role: "user", Content: "（系统注入的项目与组件基线，不是用户发言，无需回应。变化少、可长期沿用；当前服务/端口状态以 <env_state> 为准）\n<env_baseline>" + healthBase + "</env_baseline>"})
 		}
-		// Mission 续作上下文放在基线之后、历史之前：位置固定，同一行动的多轮
-		// 续作都能吃到这段缓存；又不会改 system 的字节，静态前缀不受影响。
-		if missionCtx != "" {
-			full = append(full, aiMsg{Role: "user", Content: missionCtx})
+		// 行动目标/来源放在基线之后、历史之前：同一行动的多轮续作都吃这段缓存；
+		// 进度另走提问前，不把每步都变的计划塞进前缀。
+		if missionStable != "" {
+			full = append(full, aiMsg{Role: "user", Content: missionStable})
 		}
 		full = append(full, msgs...)
 		payload := aiPayload(full, aiToolDefsForTurn(docReadOnly), acTurn.quirkRead(), -1, true)
@@ -1031,11 +1058,16 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			if dHit+dMiss > 0 {
 				pct = 100 * float64(dHit) / float64(dHit+dMiss)
 			}
+			// 普通问答一旦调了工具，就是探索轮；把类型记进逐请求日志，
+			// 才能把“状态问句 / 探索 / 行动续作”的命中率分开对比。
+			if cacheKind == "normal" && len(acc) > 0 {
+				cacheKind = "explore"
+			}
 			// 新增占比 = 本步 miss / 本次 prompt。它是"10% 预算"的直接读数：
 			// 想让命中率维持 90%，每步新增就必须压到上下文的 10% 以内。
 			newPct := 100 * float64(dMiss) / float64(dPrompt)
-			info(scSys, "AI", "上游 #%d：prompt=%d（hit=%d miss=%d，命中 %.1f%%，新增占 %.1f%%）",
-				turn+1, dPrompt, dHit, dMiss, pct, newPct)
+			info(scSys, "AI", "上游 #%d[%s] tools=%d：prompt=%d（hit=%d miss=%d，命中 %.1f%%，新增占 %.1f%%）",
+				turn+1, cacheKind, len(acc), dPrompt, dHit, dMiss, pct, newPct)
 			// 新增过半说明前缀被打断（摘要重建 / 确认重建 / 超大工具结果）。
 			// 这是唯一值得当场报警的形态；10% 是目标值，只展示、不刷警告。
 			if turn > 0 && newPct > 50 {

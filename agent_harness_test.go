@@ -18,6 +18,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAgentPlanTracksDeviation(t *testing.T) {
@@ -310,17 +311,20 @@ func TestPromptLayoutStaysCacheFriendly(t *testing.T) {
 	for _, bad := range []string{
 		"sysPrompt += mc",
 		"本回合首轮已提供环境快照，此处不再重复",
+		"missionCtx := aiMissionResumeContext()",
+		"Content: missionCtx",
 	} {
 		if strings.Contains(text, bad) {
 			t.Fatalf("缓存不稳定写法回到代码里：%q", bad)
 		}
 	}
 	for _, want := range []string{
-		"missionCtx := aiMissionResumeContext()",
+		"missionStable, missionProgress := aiMissionResumeParts()",
 		"healthBase, healthSnap := aiHealthPartsFor(taskHint)",
 		"i := aiLastUserIdx(msgs)",
-		"msgs[i] = snapMsg",
-		"full = append(full, aiMsg{Role: \"user\", Content: missionCtx})",
+		"copy(msgs[i:], tail)",
+		"full = append(full, aiMsg{Role: \"user\", Content: missionStable})",
+		"tail = append(tail, aiMsg{Role: \"user\", Content: missionProgress})",
 		"<env_baseline>",
 	} {
 		if !strings.Contains(text, want) {
@@ -347,6 +351,34 @@ func TestHealthSnapshotSplitKeepsBaselineStable(t *testing.T) {
 	full := aiHealthSnapshotFor("")
 	if !strings.Contains(full, `"project"`) || !strings.Contains(full, `"services"`) {
 		t.Fatalf("完整快照被拆坏了：%s", full)
+	}
+}
+
+func TestHealthBaselineStableAcrossVolatileState(t *testing.T) {
+	base1, _ := aiHealthPartsFor("")
+
+	svcMu.Lock()
+	old := svcState
+	svcState = map[string]*SvcInfo{
+		"web":     {Running: true, Port: 5173, PID: 9001, Since: "刚刚", Phase: "running", Verified: true},
+		"backend": {Running: false, Phase: "failed"},
+	}
+	svcMu.Unlock()
+	defer func() {
+		svcMu.Lock()
+		svcState = old
+		svcMu.Unlock()
+	}()
+
+	time.Sleep(50 * time.Millisecond)
+	base2, _ := aiHealthPartsFor("")
+	if base1 != base2 {
+		t.Fatalf("服务状态变化污染了固定基线：\n前：%s\n后：%s", base1, base2)
+	}
+	for _, volatile := range []string{`"services"`, `"database"`, `"chain"`, `"recent_errors"`} {
+		if strings.Contains(base1, volatile) {
+			t.Fatalf("基线混进易变字段 %s：%s", volatile, base1)
+		}
 	}
 }
 

@@ -9,6 +9,54 @@ import (
 	"testing"
 )
 
+// TestMissionResumePartsSeparatesStableAndProgress 钉住缓存布局的核心约束：
+// 目标/来源在同一行动里逐字节不变，进度每步都变，二者不能又放回同一段。
+func TestMissionResumePartsSeparatesStableAndProgress(t *testing.T) {
+	defer withAIMissionEnv(t)()
+
+	id := seedMission(t, msRunning, "patrol")
+	traceID := beginTrace("续作拆分测试", actAI)
+	if !aiMissionBind(id, traceID) {
+		t.Fatal("绑定行动失败")
+	}
+
+	stable, progress := aiMissionResumeParts()
+	if stable == "" || progress != "" {
+		t.Fatalf("第一次执行应只有稳定段，实为 stable=%q progress=%q", stable, progress)
+	}
+	for _, want := range []string{"<mission_context>", "测试目标", "patrol", "第一次执行"} {
+		if !strings.Contains(stable, want) {
+			t.Fatalf("稳定段缺 %q：\n%s", want, stable)
+		}
+	}
+	if strings.Contains(stable, "<mission_progress>") {
+		t.Fatalf("稳定段混进了进度：\n%s", stable)
+	}
+
+	if _, err := missionUpdate(id, func(x *Mission) error {
+		x.PauseWhy = "SSE 断流"
+		x.Plan = append(x.Plan, PlanStepRecord{
+			Seq: 1, Tool: "get_system_state", Why: "读取环境", OK: true, Evidence: "fixture-42",
+		})
+		return nil
+	}); err != nil {
+		t.Fatalf("写入已完成步骤：%v", err)
+	}
+
+	stable2, progress2 := aiMissionResumeParts()
+	if stable2 != stable {
+		t.Fatalf("稳定段随步骤变化了：\n前：%q\n后：%q", stable, stable2)
+	}
+	for _, want := range []string{"<mission_progress>", "此前中断", "SSE 断流", "fixture-42"} {
+		if !strings.Contains(progress2, want) {
+			t.Fatalf("进度段缺 %q：\n%s", want, progress2)
+		}
+	}
+	if strings.Contains(progress2, "<mission_context>") {
+		t.Fatalf("进度段重复了稳定目标：\n%s", progress2)
+	}
+}
+
 // withAIMissionEnv 一次备齐：行动文件 + 轨迹文件 + 槽位复位。
 func withAIMissionEnv(t *testing.T) func() {
 	t.Helper()
