@@ -224,12 +224,14 @@
     '从安装页开始'
   ];
 
-  /* 开场右侧叠层剖面的轮转说明：焦点到哪一块，下面这句就换成哪一句 */
+  /* 开场右侧五层控制塔的轮转说明：焦点到哪一层，下面这句就换成哪一句。
+     条数必须和塔的楼层数一致——塔是"五件事"，这里就不能只写四句。 */
   var SLAB_NOTES = [
     '环境安装 · Go / Node.js / MySQL 一次装齐',
     '程序配置 · 连接、建库、导入导出都在这一页',
     '链端校验 · 节点与 WeBASE 单独一条结论',
-    '同一个入口，同一份状态'
+    '程序启动 · 后端先起、前端跟随，进程树统一回收',
+    'AI 助手 · 说人话问状态，写操作先弹确认卡'
   ];
 
   /* w = 这一步会往磁盘上写什么。四步里只有"链端校验"是纯只读的，
@@ -476,14 +478,29 @@
     brandTimer = setTimeout(endBrand, BRAND_MS);
   }
 
-  /* ---------- 每屏入场：不同屏动不同的块，避免"整页一起淡入"的塑料感 ---------- */
+  /* ---------- 每屏入场：不同屏动不同的块，避免"整页一起淡入"的塑料感 ----------
+     enterAnim 用 anime.js 从 opacity:0 起跳，而 anime 靠 rAF 推进。窗口在后台 /
+     标签页不可见时 rAF 会被节流，动画停在第一帧 —— 整屏看起来就是"一片空白"，
+     只剩没进动画的那两行。所以同一条 later 上挂个看门狗：1.1s 后还停在 0 就直接
+     清掉内联样式，让 CSS 的终态接管。宁可不播，也不能不显示。 */
   function enterAnim(slide){
-    if(REDUCED || !slide) return;
+    if(!slide) return;
     var els = slide.querySelectorAll(
       '.ob-kicker,.ob-h,.ob-display,.ob-tagline,.ob-lead,.ob-quiet,.ob-actions,' +
       '.ob-hero-art,.ob-recheck,.ob-timeline,.ob-detail,.ob-detect,.ob-console,.ob-chat,.ob-perms,.ob-chapter-grid');
     if(!els.length) return;
+    if(REDUCED || !has(AM, 'animate')) return;
     fx(els, {opacity:[0,1], y:[16,0], delay:stagger(62), duration:520, ease:'outQuad'});
+    later(function(){
+      Array.prototype.forEach.call(els, function(el){
+        var c = window.getComputedStyle(el);
+        if(c.opacity === '0'){
+          el.style.opacity = '';
+          el.style.transform = '';
+          el.style.translate = '';
+        }
+      });
+    }, 1100);
   }
 
   /* ---------- 顶栏进度 + 播报 ---------- */
@@ -515,12 +532,21 @@
     cur = i;
     clearTimers();
     endType();
+    /* 上一屏的兜底标记要清掉，否则这一屏的入场动画会被 !important 直接按住不播 */
+    OB.classList.remove('anim-settled');
     var s = slides[i];
     setProgress();
     enterAnim(s);
+    later(function(){ OB.classList.add('anim-settled'); }, 1250);
     if(i === 1) bpDraw();          /* 每次进 02 屏都把图纸重画一遍（真实逐条描线） */
     if(s) initDemo(Number(s.getAttribute('data-idx')));
     if(s) autoplay(Number(s.getAttribute('data-idx')));
+    /* 08 的目录线要等入场动画（rise 16px）落定再量点，否则线会整体偏下 */
+    if(s && Number(s.getAttribute('data-idx')) === 7){
+      rcReset();
+      countStats();
+      later(drawThread, 700);
+    }
   }
 
   /* 回到某一屏就重新开始它自己的循环演示（离开时 clearTimers 已经把上一轮的链断掉） */
@@ -567,18 +593,54 @@
   }
 
 
-  /* 01 开场：叠层剖面轮流被点亮，下面那句说明跟着走 */
+  /* 01 开场：五层控制塔。楼层 = "五件事"里的一件，展开那层露出自己的三条检测条。
+     轮转只切换"正在看哪一层"，不宣布通过、不发请求；点楼层可以钉住，
+     指针停在塔上时整体做一点 3D 倾斜（只是透视，不是数据）。 */
+  var TOWER_PIN = null;
   function focusSlab(i){
-    var order = [q('.ob-slab.s1'), q('.ob-slab.s2'), q('.ob-slab.s3'), q('.ob-slab.s4')];
-    order.forEach(function(el, k){ if(el) el.classList.toggle('focus', k === i); });
+    qa('#ob-tower .ob-floor').forEach(function(el, k){
+      el.classList.toggle('on', k === i);
+    });
     var note = q('#ob-art-note');
     if(note) note.textContent = t(SLAB_NOTES[i] || SLAB_NOTES[0]);
   }
 
   function rotateSlab(){
-    focusSlab(slabIdx);
-    slabIdx = (slabIdx + 1) % SLAB_NOTES.length;
-    later(rotateSlab, 2600);
+    if(TOWER_PIN === null){
+      focusSlab(slabIdx);
+      slabIdx = (slabIdx + 1) % SLAB_NOTES.length;
+    }
+    later(rotateSlab, 3200);
+  }
+
+  var tiltState = {rx: 0, ry: 0, tx: 0, ty: 0, raf: 0};
+  function tiltTick(){
+    tiltState.rx += (tiltState.tx - tiltState.rx) * .12;
+    tiltState.ry += (tiltState.ty - tiltState.ry) * .12;
+    var tk = q('#ob-tower');
+    if(tk){
+      tk.style.transform = 'rotateX(' + tiltState.rx.toFixed(2) + 'deg) ' +
+                           'rotateY(' + tiltState.ry.toFixed(2) + 'deg)';
+    }
+    if(Math.abs(tiltState.tx - tiltState.rx) > .04 || Math.abs(tiltState.ty - tiltState.ry) > .04){
+      tiltState.raf = requestAnimationFrame(tiltTick);
+    } else {
+      tiltState.raf = 0;
+    }
+  }
+  function bindTilt(){
+    var zone = q('.ob-hero-art');
+    if(!zone || REDUCED) return;
+    zone.addEventListener('pointermove', function(e){
+      var r = zone.getBoundingClientRect();
+      tiltState.tx = -((e.clientY - r.top) / r.height - .5) * 9;
+      tiltState.ty = ((e.clientX - r.left) / r.width - .5) * 12;
+      if(!tiltState.raf) tiltState.raf = requestAnimationFrame(tiltTick);
+    });
+    zone.addEventListener('pointerleave', function(){
+      tiltState.tx = 0; tiltState.ty = 0;
+      if(!tiltState.raf) tiltState.raf = requestAnimationFrame(tiltTick);
+    });
   }
 
   /* 04 检测：先按组建设置，再逐条点亮。
@@ -807,6 +869,7 @@
       bub.innerHTML = t('今天想看点什么？') + '<em>' + t('读日志、看状态、重启服务——都会先问你。') + '</em>';
     }
     petState('idle');
+    think(false);
     showConfirm(false);
   }
 
@@ -863,21 +926,114 @@
     if(kind === 'write') showConfirm(true);
 
     var startTyping = function(){
+      think(false);
       tr.classList.add('done');
       typeText(bub, t(script.answer), 18, function(){
         bub.setAttribute('data-live', '1');
         petState(kind === 'write' ? 'wait' : 'done');
       });
     };
-    if(kind === 'write') startTyping();
-    else later(startTyping, 420);
+    think(true, script.trace);
+    if(kind === 'write') later(startTyping, 220);
+    else later(startTyping, 520);
 
     trimLog();
     if(log.scrollHeight) log.scrollTop = log.scrollHeight;
   }
 
+  /* ---------- 06 对话：思考点 / 流式回答 / 确认后进度与打勾 ---------- */
+  /* 思考点：回答不是"瞬间出现"的，中间要有"在干活"的可见证据。
+     它只是三个点 + 一行"正在读…"，900ms 内一定被移除（看门狗同 later）。 */
+  function think(on, label){
+    var log = q('#ob-chat-log');
+    if(!log) return;
+    var el = log.querySelector('.ob-think');
+    if(!on){
+      if(el && el.parentNode) el.parentNode.removeChild(el);
+      return;
+    }
+    if(el) return;
+    el = document.createElement('div');
+    el.className = 'ob-think';
+    el.innerHTML = '<i></i><i></i><i></i><span>' + t(label || '正在读运行状态') + '</span>';
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  /* 自由输入：只做关键词路由（重启 / 状态 / 报错），没命中就老实话没接住。
+     不假装理解、不编造环境事实 —— 演示稿里最忌讳"看起来什么都能答"。 */
+  var CHAT_KEYS = [
+    {kind: 'write',   re: /重启|重新启动|拉起|restart|reboot|reload/i},
+    {kind: 'explain', re: /报错|错误|异常|日志|error|exception|log|为什么/i},
+    {kind: 'read',    re: /状态|健康|起来了吗|在跑|health|status|ok\b/i}
+  ];
+  function chatSend(){
+    var f = q('#ob-chat-field');
+    if(!f) return;
+    var s = (f.value || '').trim();
+    if(!s){ f.focus(); return; }
+    f.value = '';
+    var hit = null;
+    CHAT_KEYS.forEach(function(k){ if(!hit && k.re.test(s)) hit = k.kind; });
+    if(hit){ askAI(hit); return; }
+
+    var log = q('#ob-chat-log'), bub = q('#ob-bubble');
+    if(!log || !bub) return;
+    endType();
+    freezeBubble();
+    bub.classList.remove('me');
+    bub.textContent = '';
+    var me = document.createElement('div');
+    me.className = 'ob-bubble me';
+    me.textContent = s;
+    log.insertBefore(me, bub);
+    think(true, '检索日志与运行状态');
+    petState('think');
+    later(function(){
+      think(false);
+      typeText(bub, t('这句我这次没接住。可以问「现在服务都起来了吗」「帮我重启一下后端」或「这段报错是什么意思」。'),
+        16, function(){
+          bub.setAttribute('data-live', '1');
+          petState('idle');
+        });
+      trimLog();
+    }, 820);
+  }
+
+  /* 确认之后要看到"事情真的推进了"：进度条 1.35s → 收掉 → 打勾 + 一行结果。
+     仍然是演示，不重启任何进程；文案里的耗时/端口是固定示例。 */
+  function confirmDone(){
+    var btns = q('#ob-cf-btns'), prog = q('#ob-cf-prog'), done = q('#ob-cf-done'),
+        chip = q('#ob-cf-chip');
+    if(btns) btns.hidden = true;
+    if(chip){ chip.textContent = t('已确认'); chip.classList.add('ok'); }
+    if(prog){
+      prog.hidden = false;
+      var bar = prog.querySelector('i');
+      if(bar){ bar.style.width = '0'; void bar.offsetWidth; bar.style.width = '100%'; }
+    }
+    later(function(){
+      if(prog) prog.hidden = true;
+      if(done){ done.hidden = false; done.classList.add('on'); }
+      if(chip) chip.textContent = t('已完成');
+    }, 1420);
+  }
+  function confirmReset(){
+    var btns = q('#ob-cf-btns'), prog = q('#ob-cf-prog'), done = q('#ob-cf-done'),
+        chip = q('#ob-cf-chip');
+    if(btns) btns.hidden = false;
+    if(prog){
+      prog.hidden = true;
+      var bar = prog.querySelector('i');
+      if(bar) bar.style.width = '0';
+    }
+    if(done){ done.hidden = true; done.classList.remove('on'); }
+    if(chip){ chip.textContent = t('待确认'); chip.classList.remove('ok'); }
+  }
+
   function showConfirm(on){
     var cf = q('#ob-demo-confirm');
+    confirmReset();
     if(cf) cf.hidden = !on;
   }
 
@@ -925,6 +1081,80 @@
       g.appendChild(b);
     });
     setProgress();
+  }
+
+  /* 08 目录线：一根线按 01→08 蛇形穿过八格。
+     坐标全部从真实盒模型量（getBoundingClientRect），窗口缩放会重画；
+     线只做"这八屏是一条线"的比喻，不表示进度——所以不跟着当前屏走。 */
+  function drawThread(){
+    var wrap = q('.ob-chapwrap'), svg = q('#ob-thread'), path = q('#ob-thread-path'),
+        grid = q('#ob-chapter-grid');
+    if(!wrap || !svg || !path || !grid) return;
+    var btns = Array.prototype.slice.call(grid.querySelectorAll('button'));
+    var wr = wrap.getBoundingClientRect();
+    if(!btns.length || !wr.width) return;
+
+    svg.setAttribute('width', Math.round(wr.width));
+    svg.setAttribute('height', Math.round(wr.height));
+    var pts = btns.map(function(b){
+      var r = b.getBoundingClientRect();
+      /* 落点取编号外侧 6px：线从编号左边穿过去，不压字 */
+      return {x: Math.round(r.left - wr.left + 6), y: Math.round(r.top - wr.top + 20)};
+    });
+
+    /* 按 y 分行，再按蛇形方向逐行串起来：第一行左→右，第二行右→左 */
+    var lines = [];
+    pts.forEach(function(p){
+      var last = lines[lines.length - 1];
+      if(!last || Math.abs(last[0].y - p.y) > 8) lines.push([p]);
+      else last.push(p);
+    });
+
+    var d = '', pen = null;
+    lines.forEach(function(row, ri){
+      if(ri % 2){ row = row.slice().reverse(); }
+      var lead = row[0], tail = row[row.length - 1];
+      if(!pen){
+        d = 'M' + lead.x + ' ' + lead.y;
+      } else {
+        var midY = Math.round((pen.y + lead.y) / 2);
+        d += ' Q' + pen.x + ' ' + midY + ' ' + Math.round((pen.x + lead.x) / 2) + ' ' + midY;
+        d += ' Q' + lead.x + ' ' + midY + ' ' + lead.x + ' ' + lead.y;
+      }
+      row.slice(1).forEach(function(p){ d += ' L' + p.x + ' ' + p.y; });
+      pen = tail;
+    });
+
+    path.setAttribute('d', d);
+    var len = 0;
+    try{ len = path.getTotalLength(); }catch(e){ len = 0; }
+    svg.classList.remove('on');
+    path.style.setProperty('--len', Math.round(len) + 'px');
+    if(REDUCED) return;
+    void svg.offsetWidth;
+    svg.classList.add('on');
+    /* CSS 动画被节流时线会一直是 0 长度；1.9s 后补一个终态，线一定画得出来 */
+    later(function(){ if(svg.classList.contains('on')) path.style.strokeDashoffset = '0'; }, 1900);
+  }
+
+  /* 08 两个数字滚一下：8 屏 / 约 90 秒。滚的是同一组事实，不新增任何口径。 */
+  function countStats(){
+    qa('#ob-end-stats b[data-count]').forEach(function(b){
+      var to = Number(b.getAttribute('data-count')) || 0;
+      var pre = b.getAttribute('data-pre') || '';
+      if(REDUCED){ b.textContent = pre + to; return; }
+      var t0 = null;
+      function tick(now){
+        if(t0 === null) t0 = now;
+        var p = Math.min(1, (now - t0) / 900);
+        b.textContent = pre + Math.round(to * (1 - Math.pow(1 - p, 3)));
+        if(p < 1) requestAnimationFrame(tick);
+      }
+      b.textContent = pre + '0';
+      requestAnimationFrame(tick);
+      /* rAF 被节流时数字会永远停在 0 —— 1.1s 后直接写终值 */
+      later(function(){ b.textContent = pre + to; }, 1100);
+    });
   }
 
   /* 02 复线轨道：点任一站台 → 车头开过去，展开探测方式 / 通过阈值 / 来源。
@@ -993,6 +1223,65 @@
       '</div>';
   }
 
+  /* 02 复检剧场：扫光一遍 → 把旧读数划掉 → 打出新读数 → 盖章。
+     这是"同一判据要测第二次"这件事的可视化，所以必须两段都出现；
+     但它仍然是本地编排：不检测端口、不连数据库、不发请求，跑完只清类名。 */
+  var rcBusy = false;
+  function rcRunAll(){
+    if(rcBusy) return;
+    var rows = qa('#ob-recheck .ob-rc-row');
+    if(!rows.length) return;
+    rcBusy = true;
+
+    var scan = q('#ob-rc-scan'), pass = q('#ob-rc-pass');
+    rows.forEach(function(r){
+      r.classList.remove('rc-live');
+      var b = r.querySelector('.ob-rc-obs.before');
+      var a = r.querySelector('.ob-rc-obs.after');
+      if(b) b.classList.remove('struck');
+      if(a) a.classList.remove('reveal');
+    });
+    if(scan){ scan.classList.remove('on'); void scan.offsetWidth; scan.classList.add('on'); }
+    if(pass) pass.classList.remove('on','out');
+
+    rows.forEach(function(r, k){
+      later(function(){
+        r.classList.add('rc-live');
+        var b = r.querySelector('.ob-rc-obs.before');
+        if(b) b.classList.add('struck');
+      }, 200 + k * 470);
+      later(function(){
+        var a = r.querySelector('.ob-rc-obs.after');
+        if(a) a.classList.add('reveal');
+      }, 640 + k * 470);
+      later(function(){ r.classList.remove('rc-live'); }, 1150 + k * 470);
+    });
+
+    later(function(){
+      if(pass) pass.classList.add('on');
+      rcBusy = false;
+      /* 打字用的是 clip-path 关键帧，节流时文字会一直"没打出来"：兜底直接把裁剪放开 */
+      rows.forEach(function(r){
+        var c = r.querySelector('.ob-rc-obs.after code');
+        if(c) c.style.clipPath = 'none';
+      });
+      later(function(){ if(pass) pass.classList.add('out'); }, 2400);
+      later(function(){ if(pass) pass.classList.remove('on','out'); }, 3000);
+    }, 200 + (rows.length - 1) * 470 + 860);
+  }
+  function rcReset(){
+    var pass = q('#ob-rc-pass');
+    if(pass) pass.classList.remove('on','out');
+    rcBusy = false;
+    qa('#ob-recheck .ob-rc-row').forEach(function(r){
+      r.classList.remove('rc-live');
+      var b = r.querySelector('.ob-rc-obs.before');
+      var a = r.querySelector('.ob-rc-obs.after');
+      if(b) b.classList.remove('struck');
+      if(a) a.classList.remove('reveal');
+    });
+  }
+
   /* 02 屏：进屏时把图纸"画"一遍。实线按真实长度描边（dashoffset 从 L 到 0），
      虚线 / 链线 / 填充 / 文字只淡入——给虚线再叠一层 dasharray 会把它的段长抹平，
      那几类就不参与描线。顺序＝SVG 里的书写顺序（图框→网格→接触网→车体→
@@ -1039,6 +1328,12 @@
       a.onfinish = function(){ try{ a.cancel(); }catch(e){} };
       bpAnims.push(a);
     });
+    /* 图纸描线同样是 rAF 驱动：窗口被遮住时整张图会停在"还没画"的全透明状态，
+      看起来就是一张白纸。1.4s 后强行 cancel 掉所有动画，回到 CSS 原样式。 */
+    later(function(){
+      bpAnims.forEach(function(a){ try{ a.cancel(); }catch(e){} });
+      bpAnims = [];
+    }, 1400);
   }
 
   /* ---------- Swiper ---------- */
@@ -1108,6 +1403,14 @@
 
     if(mode === 'first' && !REDUCED) playBrand();
     else endBrand();
+
+    /* 深链：#ob-3 直接落在第 4 屏（speed 0，不做翻页动画）。
+       用途是给文档 / QA / 截图指一个具体屏；不带 hash 时行为与原来完全一致。 */
+    var want = /#ob-(\d+)$/.exec(location.hash || '');
+    if(want && sw){
+      var jumpTo = Math.max(0, Math.min(slides.length - 1, Number(want[1]) - 1));
+      if(jumpTo > 0) sw.slideTo(jumpTo, 0);
+    }
   }
 
   function close(){
@@ -1226,6 +1529,20 @@
       return;
     }
 
+    /* 01 楼层：点一下就钉住（再点一次松开）。钉住时不抢轮转的焦点，
+       鼠标一开就继续走；这是"可玩"，不是"设置"。 */
+    var fl = e.target.closest ? e.target.closest('#ob-tower .ob-floor') : null;
+    if(fl){
+      var fi = Number(fl.getAttribute('data-floor'));
+      TOWER_PIN = (TOWER_PIN === fi) ? null : fi;
+      focusSlab(fi);
+      slabIdx = (fi + 1) % SLAB_NOTES.length;
+      return;
+    }
+    /* 发送键是 <b role=button>，走不到下面的 button 分支 */
+    var send = e.target.closest ? e.target.closest('#ob-chat-send') : null;
+    if(send){ chatSend(); return; }
+
     var b = e.target.closest ? e.target.closest('button') : null;
     if(!b || !OB.contains(b)) return;
     var id = b.id;
@@ -1270,6 +1587,7 @@
     if(step !== null){ showStep(Number(step)); return; }
 
     if(id === 'ob-detect-run'){ runDetect(); return; }
+    if(id === 'ob-recheck-run'){ rcRunAll(); return; }
 
     var sc = b.getAttribute('data-scope');
     if(sc !== null){ renderScope(sc); return; }
@@ -1290,17 +1608,19 @@
     var question = b.getAttribute('data-q');
     if(question !== null){ askAI(question); return; }
     if(id === 'ob-demo-ok' || id === 'ob-demo-cancel'){
-      showConfirm(false);
       endType();
       var bb = q('#ob-bubble');
       if(id === 'ob-demo-ok'){
-        /* 点了"知道了"才算这一轮收尾：桌宠的 ✓ 跟回答同时出现，
-           而不是在用户还没点的时候就先撒花 */
+        /* 确认 → 进度条 → 打勾 + 结果行。卡片留在原地把这条走完，
+           比"点一下卡就没、只冒一句 toast"更像真实操作。
+           桌宠的 ✓ 跟回答同时出现，而不是在用户还没点的时候就先撒花。 */
+        confirmDone();
         if(bb) typeText(bb, t(AI_AFTER), 16, function(){
           bb.setAttribute('data-live', '1');
           petState('done');
         });
       } else {
+        showConfirm(false);
         petState('idle');
         if(bb) typeText(bb, t('那就不动，随时可以改主意。'), 16, function(){
           bb.setAttribute('data-live', '1');
@@ -1329,6 +1649,12 @@
   document.addEventListener('keydown', function(e){
     if(!OB.classList.contains('show')) return;
     if(brandArmed){ e.preventDefault(); endBrand(); return; }
+    /* 在输入框里打字时，方向键是"移光标"不是"翻页"，回车是"发送" */
+    var field = e.target && e.target.id === 'ob-chat-field';
+    if(field){
+      if(e.key === 'Enter'){ e.preventDefault(); chatSend(); }
+      return;
+    }
     if(e.key === 'Escape'){ e.preventDefault(); finish(); return; }
     if(e.key === 'ArrowLeft'){ e.preventDefault(); if(sw) sw.slidePrev(); return; }
     if(e.key === 'ArrowRight'){ e.preventDefault(); if(sw) sw.slideNext(); return; }
@@ -1370,4 +1696,14 @@
     playBrand();
   }
   try{ bootBrand(); }catch(e){}
+  try{ bindTilt(); }catch(e){}
+  /* 窗口尺寸变了（横竖屏、拖大拖小）目录线要重画：它按真实盒模型量点，
+     不重算就会停在旧位置 */
+  var threadTimer = null;
+  window.addEventListener('resize', function(){
+    clearTimeout(threadTimer);
+    threadTimer = setTimeout(function(){
+      if(OB.classList.contains('show') && cur === slides.length - 1) drawThread();
+    }, 180);
+  });
 })();

@@ -2728,3 +2728,311 @@ body.pws-open{overflow:hidden}
 /* 全局 input 有 width:100%；向导里的单选/复选必须收回自身宽度，
    否则 radio 会撑满整行，把数据库候选正文挤成 0 宽。 */
 .pws input[type="radio"],.pws input[type="checkbox"]{width:auto;height:auto;min-width:0;padding:0;flex:none}
+
+/* ==================== v11：按交互稿 v2 落地（大字 / 可玩构图） ====================
+   1) 排版重新定标：衬线大标题 + 等宽小标 + 发丝线，先解决"小气"
+   2) 01 换成五层控制塔：自动轮转、指针倾斜、点楼层钉住、检测条展开
+   3) 02 加"复检剧场"：扫光 → 划掉旧读数 → 打出新读数 → 盖章
+   4) 06 对话可玩：思考点 / 流式回答 / 确认后进度条与打勾
+   5) 08 目录线蛇形描画 + 数字滚动
+   6) 高度断点：矮窗口按比例收，不再顶部永久裁切
+   仍然只碰 .ob 作用域，不动全局变量、不加依赖。 */
+
+.ob{--ob-serif:"Songti SC","Source Han Serif SC","Noto Serif SC",SimSun,Georgia,"Times New Roman",serif}
+
+/* SAFE CENTER：slide 被 stretch 定高时，justify-content:center 会把内容推到
+   负 offset，scrollTop 永远补不回来（第 8 屏标题被切一半就是这么来的）。
+   safe 关键字让溢出方向退回 flex-start，内容变高先滚、不裁。 */
+.ob-swiper .swiper-slide{justify-content:safe center}
+.ob-scene{justify-content:safe center;padding:clamp(16px,3.4vh,38px) clamp(20px,4.6vw,58px)}
+/* 只挡"被压扁"，不挡"该长高的"：flex:none 会连 .ob-recheck（flex:1）一起按住，
+   02 的图纸就退回到 326px 的最小高度、右栏挤爆。 */
+.ob-scene>*{flex-shrink:0}
+.ob-hero{grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);gap:clamp(22px,3.6vw,54px)}
+
+.ob-h{font-family:var(--ob-serif);font-size:clamp(30px,3.9vw,52px);font-weight:700;
+  line-height:1.16;letter-spacing:0;margin-bottom:16px}
+.ob-head .ob-h{font-size:clamp(32px,4.4vw,58px)}
+.ob-display{font-size:clamp(64px,10.4vw,124px);font-weight:600;letter-spacing:-.045em}
+.ob-tagline{font-family:var(--ob-serif);font-size:clamp(21px,2.4vw,30px);font-weight:600;
+  letter-spacing:.01em;margin-bottom:20px}
+.ob-lead{font-size:14px;line-height:1.95;letter-spacing:.01em;opacity:.94}
+.ob-kicker{font-size:10.5px;letter-spacing:.3em;margin-bottom:14px}
+.ob-bp-copy .ob-h{font-size:clamp(22px,2.5vw,32px);white-space:normal}
+
+/* ---------- 01 五层控制塔 ---------- */
+.ob-tilt{width:min(398px,100%);perspective:1200px}
+.ob-tower{position:relative;transform-style:preserve-3d;
+  background:var(--ob-card);border:1px solid var(--ob-edge);border-radius:14px;overflow:hidden;
+  box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 34px 64px -38px rgba(30,38,52,.55)}
+.ob-tower-bar{display:flex;align-items:center;gap:8px;padding:11px 16px;
+  border-bottom:1px solid var(--ob-hair);
+  background:color-mix(in srgb,var(--brand-weak) 44%,var(--ob-card))}
+.ob-tower-bar i{width:7px;height:7px;border-radius:50%;background:var(--brand2);flex:none}
+.ob-tower-bar b{font-size:11.5px;font-weight:600;color:var(--text);letter-spacing:.02em}
+.ob-tower-bar em{margin-left:auto;font:400 9.5px/1 ui-monospace,Consolas,monospace;
+  color:var(--muted);letter-spacing:.1em}
+.ob-floor{display:grid!important;grid-template-columns:32px minmax(0,1fr);gap:11px;
+  width:100%!important;margin:0!important;padding:12px 15px!important;text-align:left;
+  border:0!important;border-left:2px solid transparent!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;cursor:pointer;
+  transition:background .28s,border-color .28s}
+.ob-floor+.ob-floor{border-top:1px solid var(--ob-hair)!important}
+.ob-floor:hover{background:color-mix(in srgb,var(--brand-weak) 40%,transparent)!important}
+.ob-floor.on{background:color-mix(in srgb,var(--brand-weak) 76%,transparent)!important;
+  border-left-color:var(--brand)!important}
+.ob-fl-no{font:500 10.5px/1 ui-monospace,Consolas,monospace;color:var(--muted);
+  letter-spacing:.08em;padding-top:4px}
+.ob-floor.on .ob-fl-no{color:var(--brand)}
+.ob-fl-body{display:block;min-width:0}
+.ob-fl-hd{display:flex;align-items:center;gap:8px}
+.ob-fl-hd b{font-size:14px;font-weight:600;color:var(--text);letter-spacing:-.01em}
+.ob-fl-hd em{font-style:normal;font-size:9px;letter-spacing:.08em;padding:1px 6px;border-radius:4px;
+  color:var(--muted);border:1px solid var(--ob-hair);white-space:nowrap}
+.ob-fl-hd em.ok{color:var(--brand);background:var(--brand-weak);border-color:transparent}
+.ob-fl-hd em.wait{color:#9A6B3F;background:rgba(180,131,95,.12);border-color:transparent}
+.ob-fl-hd em.off{color:var(--muted);background:color-mix(in srgb,var(--text) 6%,transparent);border-color:transparent}
+.ob-fl-hd em.live{color:#3E7A5E;background:rgba(62,122,94,.12);border-color:transparent}
+.ob-fl-sub{display:block;margin-top:2px;font-size:10px;color:var(--muted);letter-spacing:.02em}
+.ob-fl-rows{display:block;max-height:0;opacity:0;overflow:hidden;
+  transition:max-height .42s cubic-bezier(.22,1,.36,1),opacity .3s,margin .3s}
+.ob-floor.on .ob-fl-rows{max-height:78px;opacity:1;margin-top:7px}
+.ob-fl-r{display:flex;align-items:center;gap:8px;padding:2.5px 0;
+  border-top:1px dashed color-mix(in srgb,var(--ob-hair) 70%,transparent);
+  font:400 10px/1.5 ui-monospace,Consolas,monospace;color:var(--muted)}
+.ob-fl-r u{text-decoration:none;color:var(--text);opacity:.78;min-width:52px;flex:none}
+.ob-fl-r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ob-fl-r b{font-weight:500;color:var(--brand);flex:none}
+.ob-fl-r b.dim{color:var(--muted);opacity:.5}
+.ob-art-note{margin-top:14px}
+
+/* ---------- 02 复检剧场 ---------- */
+.ob-rc-run{margin:0 0 8px}
+/* 02 的文案行原来是一条横带（kicker / 标题 / 说明 / 按钮 / 提示 全在一行），
+   标题只能压到 27px —— 一条 30px 的马鞍压在整屏最上面，正是"小气"的来源。
+   改成三行栅格：标题独占一行的大字，按钮贴右侧，说明与提示在下面一行。 */
+.ob-bp-copy{display:grid;grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:'kick kick' 'h btn' 'lead hint';
+  align-items:end;gap:4px 22px}
+.ob-bp-copy .ob-kicker{grid-area:kick;margin-bottom:0}
+.ob-bp-copy .ob-h{grid-area:h;font-size:clamp(30px,3.4vw,44px);margin:0}
+.ob-bp-copy .ob-lead{grid-area:lead;font-size:13.5px;margin:0;opacity:.76}
+.ob-bp-copy .ob-rc-run{grid-area:btn;justify-self:end;margin:0 0 2px}
+.ob-bp-copy .ob-hint{grid-area:hint;margin:0;justify-self:end;white-space:nowrap}
+.ob-rc-head{position:relative}
+/* 右栏是 flex 列居中排的；内容一旦比容器高，居中会把表头挤到负偏移，
+   被 .ob-recheck 的 overflow:hidden 一并裁掉（表头就"凭空消失"）。safe 让溢出方向退回顶端。 */
+.ob-rc-side{justify-content:safe center}
+.ob-rc-scan{position:absolute;left:0;right:0;top:0;height:2px;z-index:3;pointer-events:none;opacity:0;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--brand) 78%,transparent),transparent);
+  box-shadow:0 0 20px color-mix(in srgb,var(--brand) 45%,transparent)}
+.ob-rc-scan.on{animation:obScan 1.05s cubic-bezier(.4,0,.55,1) 1 both}
+@keyframes obScan{0%{top:0;opacity:0}14%{opacity:1}86%{opacity:1}100%{top:100%;opacity:0}}
+#ob-recheck .ob-rc-row.rc-live{background:color-mix(in srgb,var(--brand-weak) 52%,transparent)}
+#ob-recheck .ob-rc-row.rc-live .ob-rc-obs.before code{color:color-mix(in srgb,var(--text) 62%,var(--muted))}
+#ob-recheck .ob-rc-obs.before.struck code{position:relative;text-decoration:none}
+#ob-recheck .ob-rc-obs.before.struck code::after{content:'';position:absolute;left:-3px;right:-3px;top:54%;
+  height:1.5px;background:color-mix(in srgb,var(--err) 62%,transparent);transform:scaleX(0);
+  transform-origin:0 50%;animation:obStrike .46s cubic-bezier(.3,1,.4,1) .12s both}
+@keyframes obStrike{to{transform:scaleX(1)}}
+#ob-recheck .ob-rc-obs.after.reveal code{animation:obType .85s steps(19,end) both}
+@keyframes obType{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 -2px 0 0)}}
+.ob-rc-pass{position:absolute;right:0;top:-4px;padding:2px 7px;border-radius:3px;opacity:0;
+  border:1.5px solid color-mix(in srgb,var(--brand) 58%,transparent);
+  color:color-mix(in srgb,var(--brand) 88%,var(--text));
+  font-size:10px;font-weight:600;letter-spacing:.14em;white-space:nowrap;
+  transform:rotate(-7deg) scale(1.35);transform-origin:50% 50%}
+.ob-rc-pass.on{animation:obStamp .5s cubic-bezier(.2,1.5,.4,1) both}
+.ob-rc-pass.out{transition:opacity .35s;opacity:0}
+@keyframes obStamp{
+  0%{opacity:0;transform:rotate(-7deg) scale(1.45)}
+  60%{opacity:1;transform:rotate(-7deg) scale(.94)}
+  100%{opacity:.95;transform:rotate(-7deg) scale(1)}
+}
+
+/* ---------- 06 可玩对话 ---------- */
+.ob-chat-input input{flex:1;min-width:0;width:auto;height:auto;padding:0;margin:0;
+  background:transparent;border:0;box-shadow:none;outline:0;
+  font-family:inherit;font-size:11.5px;color:var(--text)}
+.ob-chat-input input::placeholder{color:var(--muted)}
+.ob-chat-input input:focus{outline:0;box-shadow:none;border:0}
+.ob-chat-input #ob-chat-send{cursor:pointer;user-select:none}
+.ob-think{display:flex;align-items:center;gap:5px;align-self:flex-start;
+  font-size:10.5px;color:var(--muted);letter-spacing:.04em;padding:2px 0}
+.ob-think i{width:4px;height:4px;border-radius:50%;background:var(--brand2);flex:none;
+  animation:obDot 1.15s ease-in-out infinite}
+.ob-think i:nth-child(2){animation-delay:.16s}
+.ob-think i:nth-child(3){animation-delay:.32s}
+@keyframes obDot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+.ob-cf-chip{font-style:normal;margin-left:auto;font-size:9px;letter-spacing:.1em;padding:1px 7px;
+  border-radius:999px;border:1px solid var(--ob-hair);color:var(--muted);white-space:nowrap}
+.ob-cf-chip.ok{color:var(--brand);border-color:transparent;background:var(--brand-weak)}
+.ob-cf-prog{margin-top:11px;height:2px;border-radius:2px;background:var(--line);overflow:hidden}
+.ob-cf-prog i{display:block;width:0;height:100%;border-radius:2px;
+  background:linear-gradient(90deg,var(--brand2),var(--brand));transition:width 1.35s linear}
+.ob-cf-done{display:flex;align-items:center;gap:7px;margin-top:9px;font-size:11px;line-height:1.6;
+  color:var(--text);opacity:.9}
+.ob-cf-done svg{width:14px;height:14px;flex:none}
+.ob-cf-done svg path{fill:none;stroke:var(--brand);stroke-width:2.4;stroke-linejoin:round;
+  stroke-linecap:round;stroke-dasharray:30;stroke-dashoffset:30}
+.ob-cf-done.on svg path{animation:obTick .55s .08s ease-out forwards}
+@keyframes obTick{to{stroke-dashoffset:0}}
+
+/* ---------- 08 目录线 ---------- */
+.ob-chapwrap{position:relative;flex:none}
+.ob-chapter-grid{position:relative;z-index:1}
+.ob-thread{position:absolute;inset:0;width:100%;height:100%;z-index:0;
+  pointer-events:none;overflow:visible}
+.ob-thread path{fill:none;stroke:color-mix(in srgb,var(--brand2) 62%,transparent);
+  stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;
+  stroke-dasharray:var(--len,0);stroke-dashoffset:var(--len,0)}
+.ob-thread.on path{animation:obThread 1.7s cubic-bezier(.36,.05,.2,1) .2s forwards}
+@keyframes obThread{to{stroke-dashoffset:0}}
+
+/* 矮窗口：先收纵向留白，再收字号。没有这一段时，1280×720 / 1366×768 会把
+   首屏标题顶出可视区（scrollTop 不能为负，永远补不回来）。 */
+@media (max-height:840px){
+  .ob-top{padding:10px clamp(18px,3vw,34px)}
+  .ob-scene{padding:12px clamp(18px,4vw,52px)}
+  .ob-h{font-size:clamp(26px,3.3vw,42px);margin-bottom:12px}
+  .ob-head .ob-h{font-size:clamp(28px,3.7vw,46px)}
+  .ob-display{font-size:clamp(54px,8vw,96px)}
+  .ob-tagline{font-size:clamp(18px,2vw,24px);margin-bottom:14px}
+  .ob-lead{font-size:13.5px;line-height:1.8;margin-bottom:16px}
+  .ob-tower-bar{padding:9px 14px}
+  .ob-floor{padding:10px 14px!important}
+  .ob-floor.on .ob-fl-rows{max-height:66px}
+}
+@media (max-height:720px){
+  .ob-h,.ob-head .ob-h{font-size:clamp(22px,2.8vw,32px)}
+  .ob-display{font-size:clamp(42px,6vw,68px)}
+  .ob-tagline{font-size:16px;margin-bottom:10px}
+  .ob-scene{padding:8px 16px 10px}
+  .ob-floor{padding:8px 13px!important}
+.ob-floor.on .ob-fl-rows{max-height:58px}
+}
+@media (max-width:1000px){
+  .ob-hero{grid-template-columns:1fr;gap:24px;text-align:center}
+  .ob-bp-copy .ob-h{font-size:clamp(20px,2.4vw,26px)}
+}
+@media (max-width:760px){
+  .ob-h,.ob-head .ob-h{font-size:23px}
+  .ob-lead{font-size:12.5px;line-height:1.8}
+  .ob-display{font-size:clamp(40px,11vw,64px)}
+  .ob-tower{margin:0 auto}
+}
+@media (prefers-reduced-motion:reduce){
+  .ob-rc-pass.on,.ob-rc-scan.on,.ob-thread.on path,.ob-cf-done.on svg path{animation:none!important;opacity:1;stroke-dashoffset:0}
+}
+
+/* 入场动画兜底：.ob-rc-rail / .ob-rc-row / .ob-rc-dock 的入场是 CSS keyframes + fill:both，
+   窗口被遮住或处在省电模式时动画不推进，元素永久停在 from 帧（opacity:0）——
+   第 2 屏右侧整列判据就这么"消失"过。进屏 1.25s 后由 JS 打上 .anim-settled，
+   直接把这三类落到终态；翻页时移除，下一屏照旧播。 */
+#onboard.anim-settled .ob-rc-rail,
+#onboard.anim-settled .ob-rc-row,
+#onboard.anim-settled .ob-rc-dock{animation:none!important;opacity:1!important;transform:none!important}
+
+@media (max-width:1000px){
+  .ob-bp-copy{grid-template-columns:1fr;grid-template-areas:'kick' 'h' 'lead' 'btn' 'hint';gap:4px}
+  .ob-bp-copy .ob-h{font-size:clamp(22px,3vw,30px)}
+  .ob-bp-copy .ob-rc-run,.ob-bp-copy .ob-hint{justify-self:start}
+}
+
+/* ---------- 01 再放大一档：字标 / 塔 / 标语 ---------- */
+.ob-display{font-size:clamp(66px,10.8vw,136px)}
+.ob-tagline{font-size:clamp(22px,2.6vw,32px)}
+.ob-hero{gap:clamp(24px,3.9vw,62px)}
+.ob-hero{grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)}
+.ob-tilt{width:min(452px,100%)}
+.ob-fl-hd b{font-size:14.5px}
+.ob-fl-r{font-size:10.5px}
+
+/* ---------- 06：对话卡长起来，问题改成竖排名次 ---------- */
+.ob-chat-log{min-height:196px;max-height:42vh}
+.ob-questions{counter-reset:q;display:flex;flex-direction:column;gap:0;
+  padding:4px 15px 2px;border-top:1px solid var(--ob-hair)}
+.ob-questions button{counter-increment:q;display:flex;align-items:baseline;gap:10px;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+  background:transparent!important;padding:7px 0!important;
+  font-size:12px!important;color:var(--text);text-align:left}
+.ob-questions button::before{content:'0' counter(q);flex:none;
+  font:500 10px/1 ui-monospace,Consolas,monospace;color:var(--ob-accent,var(--brand2))}
+.ob-questions button::after{content:'→';margin-left:auto;color:var(--muted);opacity:.5;
+  transition:transform .2s,opacity .2s}
+.ob-questions button:hover{border:0!important;transform:none;color:var(--brand)!important}
+.ob-questions button:hover::after{opacity:1;transform:translateX(3px)}
+
+/* ---------- 08：目录从 8 张卡片改成 2×4 的编排行，让目录线能穿过去 ---------- */
+.ob-chapter-grid{grid-template-columns:1fr 1fr;gap:0 44px}
+.ob-chapter-grid button{background:transparent!important;border:0!important;
+  border-top:1px solid var(--ob-hair)!important;border-radius:0!important;
+  padding:11px 8px 12px!important;box-shadow:none!important;
+  transition:background .2s}
+.ob-chapter-grid button:hover{transform:none;background:color-mix(in srgb,var(--brand-weak) 42%,transparent)!important}
+.ob-chapter-grid button.on{background:color-mix(in srgb,var(--brand-weak) 62%,transparent)!important}
+.ob-ch-no{font:500 11px/1 ui-monospace,Consolas,monospace;color:var(--brand2)}
+.ob-ch-nm{font-size:13.5px;font-weight:600;margin-top:3px}
+.ob-ch-sum{font-size:11px;color:var(--muted);margin-top:2px}
+.ob-thread{z-index:2}
+
+/* ---------- 07：标题不再被挤成三行 ---------- */
+.ob-split{grid-template-columns:minmax(300px,.92fr) minmax(420px,1.08fr)}
+.ob-split .ob-copy .ob-h{font-size:clamp(28px,3.1vw,42px)}
+
+/* 08 目录行：编号回到名字左边（v2 的编排列式），线也从编号外侧穿过去 */
+.ob-chapter-grid button{display:grid!important;grid-template-columns:38px minmax(0,1fr);
+  grid-template-rows:auto auto;column-gap:10px;row-gap:2px;align-items:start}
+.ob-ch-no{grid-row:1 / span 2;align-self:start;padding-top:1px;
+  font:500 12px/1 ui-monospace,Consolas,monospace;color:var(--brand);letter-spacing:.04em}
+.ob-ch-nm{grid-column:2;margin:0;font-size:13.5px}
+.ob-ch-sum{grid-column:2;margin:0}
+
+/* ===== v12：04/05/07 放大定标（不再"小气"） ===== */
+/* 04 终端+报告：终端加高、读数三栏等分、整簇垂直居中 */
+.ob-detect{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;
+  justify-content:center;gap:12px}
+.ob-scan{min-height:206px}
+.ob-term-body{font-size:12.5px;line-height:1.92;padding:14px 16px}
+.ob-verdict{min-height:104px}
+.ob-groups{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ob-groups>*{min-height:104px}
+
+/* 05 控制台：加宽到 660，正文与右侧分区同步放大 */
+.ob-console{width:min(660px,100%);margin:0 auto}
+.ob-console-body{min-height:278px}
+.ob-log{font-size:12.5px;line-height:1.98}
+.ob-recent{width:196px}
+
+/* 07 权限：闸门图按真实比例放大，四档改成 2×2 编排列，说明面板加高 */
+.ob-permwrap{gap:14px}
+.ob-ilock{width:100%;height:auto;aspect-ratio:520/120;min-height:150px}
+.ob-perms{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ob-perms button{min-height:48px}
+.ob-perm-desc{min-height:96px;font-size:12.5px;line-height:1.85}
+
+/* ===== v13：04/07 右栏加宽（左右不再各占一半），05 控制台推到 980 ===== */
+.ob-slide[data-idx="3"] .ob-split,
+.ob-slide[data-idx="6"] .ob-split{
+  grid-template-columns:minmax(290px,.34fr) minmax(0,1fr);gap:44px;align-items:center}
+.ob-slide[data-idx="3"] .ob-detect{gap:13px}
+.ob-slide[data-idx="3"] .ob-groups>*{min-height:112px;padding:12px 13px}
+.ob-slide[data-idx="3"] .ob-groups>* .ob-g-h,
+.ob-slide[data-idx="3"] .ob-groups>* b{font-size:12.5px}
+
+.ob-slide[data-idx="4"] .ob-console{width:min(980px,100%)}
+.ob-slide[data-idx="4"] .ob-recent{width:250px}
+.ob-slide[data-idx="4"] .ob-log{font-size:13px;line-height:2.05}
+
+.ob-slide[data-idx="6"] .ob-permwrap{gap:16px}
+.ob-slide[data-idx="6"] .ob-ilock{min-height:170px}
+
+/* ===== v14：收尾微调 ===== */
+.ob-slide[data-idx="3"] .ob-split,
+.ob-slide[data-idx="6"] .ob-split{grid-template-columns:minmax(310px,.36fr) minmax(0,1fr)}
+.ob-slide[data-idx="3"] .ob-vd-msg{font-size:13px}
+.ob-slide[data-idx="3"] .ob-segs i{width:11px;height:11px}
+.ob-slide[data-idx="4"] .ob-head{margin-bottom:6px}
+.ob-slide[data-idx="4"] .ob-console-body{min-height:300px}
+.ob-slide[data-idx="6"] .ob-h{font-size:clamp(26px,2.85vw,37px)}
+.ob-slide[data-idx="6"] .ob-ilock{min-height:186px}

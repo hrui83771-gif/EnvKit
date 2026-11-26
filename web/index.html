@@ -2734,6 +2734,314 @@ body.pws-open{overflow:hidden}
 /* 全局 input 有 width:100%；向导里的单选/复选必须收回自身宽度，
    否则 radio 会撑满整行，把数据库候选正文挤成 0 宽。 */
 .pws input[type="radio"],.pws input[type="checkbox"]{width:auto;height:auto;min-width:0;padding:0;flex:none}
+
+/* ==================== v11：按交互稿 v2 落地（大字 / 可玩构图） ====================
+   1) 排版重新定标：衬线大标题 + 等宽小标 + 发丝线，先解决"小气"
+   2) 01 换成五层控制塔：自动轮转、指针倾斜、点楼层钉住、检测条展开
+   3) 02 加"复检剧场"：扫光 → 划掉旧读数 → 打出新读数 → 盖章
+   4) 06 对话可玩：思考点 / 流式回答 / 确认后进度条与打勾
+   5) 08 目录线蛇形描画 + 数字滚动
+   6) 高度断点：矮窗口按比例收，不再顶部永久裁切
+   仍然只碰 .ob 作用域，不动全局变量、不加依赖。 */
+
+.ob{--ob-serif:"Songti SC","Source Han Serif SC","Noto Serif SC",SimSun,Georgia,"Times New Roman",serif}
+
+/* SAFE CENTER：slide 被 stretch 定高时，justify-content:center 会把内容推到
+   负 offset，scrollTop 永远补不回来（第 8 屏标题被切一半就是这么来的）。
+   safe 关键字让溢出方向退回 flex-start，内容变高先滚、不裁。 */
+.ob-swiper .swiper-slide{justify-content:safe center}
+.ob-scene{justify-content:safe center;padding:clamp(16px,3.4vh,38px) clamp(20px,4.6vw,58px)}
+/* 只挡"被压扁"，不挡"该长高的"：flex:none 会连 .ob-recheck（flex:1）一起按住，
+   02 的图纸就退回到 326px 的最小高度、右栏挤爆。 */
+.ob-scene>*{flex-shrink:0}
+.ob-hero{grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);gap:clamp(22px,3.6vw,54px)}
+
+.ob-h{font-family:var(--ob-serif);font-size:clamp(30px,3.9vw,52px);font-weight:700;
+  line-height:1.16;letter-spacing:0;margin-bottom:16px}
+.ob-head .ob-h{font-size:clamp(32px,4.4vw,58px)}
+.ob-display{font-size:clamp(64px,10.4vw,124px);font-weight:600;letter-spacing:-.045em}
+.ob-tagline{font-family:var(--ob-serif);font-size:clamp(21px,2.4vw,30px);font-weight:600;
+  letter-spacing:.01em;margin-bottom:20px}
+.ob-lead{font-size:14px;line-height:1.95;letter-spacing:.01em;opacity:.94}
+.ob-kicker{font-size:10.5px;letter-spacing:.3em;margin-bottom:14px}
+.ob-bp-copy .ob-h{font-size:clamp(22px,2.5vw,32px);white-space:normal}
+
+/* ---------- 01 五层控制塔 ---------- */
+.ob-tilt{width:min(398px,100%);perspective:1200px}
+.ob-tower{position:relative;transform-style:preserve-3d;
+  background:var(--ob-card);border:1px solid var(--ob-edge);border-radius:14px;overflow:hidden;
+  box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 34px 64px -38px rgba(30,38,52,.55)}
+.ob-tower-bar{display:flex;align-items:center;gap:8px;padding:11px 16px;
+  border-bottom:1px solid var(--ob-hair);
+  background:color-mix(in srgb,var(--brand-weak) 44%,var(--ob-card))}
+.ob-tower-bar i{width:7px;height:7px;border-radius:50%;background:var(--brand2);flex:none}
+.ob-tower-bar b{font-size:11.5px;font-weight:600;color:var(--text);letter-spacing:.02em}
+.ob-tower-bar em{margin-left:auto;font:400 9.5px/1 ui-monospace,Consolas,monospace;
+  color:var(--muted);letter-spacing:.1em}
+.ob-floor{display:grid!important;grid-template-columns:32px minmax(0,1fr);gap:11px;
+  width:100%!important;margin:0!important;padding:12px 15px!important;text-align:left;
+  border:0!important;border-left:2px solid transparent!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;cursor:pointer;
+  transition:background .28s,border-color .28s}
+.ob-floor+.ob-floor{border-top:1px solid var(--ob-hair)!important}
+.ob-floor:hover{background:color-mix(in srgb,var(--brand-weak) 40%,transparent)!important}
+.ob-floor.on{background:color-mix(in srgb,var(--brand-weak) 76%,transparent)!important;
+  border-left-color:var(--brand)!important}
+.ob-fl-no{font:500 10.5px/1 ui-monospace,Consolas,monospace;color:var(--muted);
+  letter-spacing:.08em;padding-top:4px}
+.ob-floor.on .ob-fl-no{color:var(--brand)}
+.ob-fl-body{display:block;min-width:0}
+.ob-fl-hd{display:flex;align-items:center;gap:8px}
+.ob-fl-hd b{font-size:14px;font-weight:600;color:var(--text);letter-spacing:-.01em}
+.ob-fl-hd em{font-style:normal;font-size:9px;letter-spacing:.08em;padding:1px 6px;border-radius:4px;
+  color:var(--muted);border:1px solid var(--ob-hair);white-space:nowrap}
+.ob-fl-hd em.ok{color:var(--brand);background:var(--brand-weak);border-color:transparent}
+.ob-fl-hd em.wait{color:#9A6B3F;background:rgba(180,131,95,.12);border-color:transparent}
+.ob-fl-hd em.off{color:var(--muted);background:color-mix(in srgb,var(--text) 6%,transparent);border-color:transparent}
+.ob-fl-hd em.live{color:#3E7A5E;background:rgba(62,122,94,.12);border-color:transparent}
+.ob-fl-sub{display:block;margin-top:2px;font-size:10px;color:var(--muted);letter-spacing:.02em}
+.ob-fl-rows{display:block;max-height:0;opacity:0;overflow:hidden;
+  transition:max-height .42s cubic-bezier(.22,1,.36,1),opacity .3s,margin .3s}
+.ob-floor.on .ob-fl-rows{max-height:78px;opacity:1;margin-top:7px}
+.ob-fl-r{display:flex;align-items:center;gap:8px;padding:2.5px 0;
+  border-top:1px dashed color-mix(in srgb,var(--ob-hair) 70%,transparent);
+  font:400 10px/1.5 ui-monospace,Consolas,monospace;color:var(--muted)}
+.ob-fl-r u{text-decoration:none;color:var(--text);opacity:.78;min-width:52px;flex:none}
+.ob-fl-r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ob-fl-r b{font-weight:500;color:var(--brand);flex:none}
+.ob-fl-r b.dim{color:var(--muted);opacity:.5}
+.ob-art-note{margin-top:14px}
+
+/* ---------- 02 复检剧场 ---------- */
+.ob-rc-run{margin:0 0 8px}
+/* 02 的文案行原来是一条横带（kicker / 标题 / 说明 / 按钮 / 提示 全在一行），
+   标题只能压到 27px —— 一条 30px 的马鞍压在整屏最上面，正是"小气"的来源。
+   改成三行栅格：标题独占一行的大字，按钮贴右侧，说明与提示在下面一行。 */
+.ob-bp-copy{display:grid;grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:'kick kick' 'h btn' 'lead hint';
+  align-items:end;gap:4px 22px}
+.ob-bp-copy .ob-kicker{grid-area:kick;margin-bottom:0}
+.ob-bp-copy .ob-h{grid-area:h;font-size:clamp(30px,3.4vw,44px);margin:0}
+.ob-bp-copy .ob-lead{grid-area:lead;font-size:13.5px;margin:0;opacity:.76}
+.ob-bp-copy .ob-rc-run{grid-area:btn;justify-self:end;margin:0 0 2px}
+.ob-bp-copy .ob-hint{grid-area:hint;margin:0;justify-self:end;white-space:nowrap}
+.ob-rc-head{position:relative}
+/* 右栏是 flex 列居中排的；内容一旦比容器高，居中会把表头挤到负偏移，
+   被 .ob-recheck 的 overflow:hidden 一并裁掉（表头就"凭空消失"）。safe 让溢出方向退回顶端。 */
+.ob-rc-side{justify-content:safe center}
+.ob-rc-scan{position:absolute;left:0;right:0;top:0;height:2px;z-index:3;pointer-events:none;opacity:0;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--brand) 78%,transparent),transparent);
+  box-shadow:0 0 20px color-mix(in srgb,var(--brand) 45%,transparent)}
+.ob-rc-scan.on{animation:obScan 1.05s cubic-bezier(.4,0,.55,1) 1 both}
+@keyframes obScan{0%{top:0;opacity:0}14%{opacity:1}86%{opacity:1}100%{top:100%;opacity:0}}
+#ob-recheck .ob-rc-row.rc-live{background:color-mix(in srgb,var(--brand-weak) 52%,transparent)}
+#ob-recheck .ob-rc-row.rc-live .ob-rc-obs.before code{color:color-mix(in srgb,var(--text) 62%,var(--muted))}
+#ob-recheck .ob-rc-obs.before.struck code{position:relative;text-decoration:none}
+#ob-recheck .ob-rc-obs.before.struck code::after{content:'';position:absolute;left:-3px;right:-3px;top:54%;
+  height:1.5px;background:color-mix(in srgb,var(--err) 62%,transparent);transform:scaleX(0);
+  transform-origin:0 50%;animation:obStrike .46s cubic-bezier(.3,1,.4,1) .12s both}
+@keyframes obStrike{to{transform:scaleX(1)}}
+#ob-recheck .ob-rc-obs.after.reveal code{animation:obType .85s steps(19,end) both}
+@keyframes obType{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 -2px 0 0)}}
+.ob-rc-pass{position:absolute;right:0;top:-4px;padding:2px 7px;border-radius:3px;opacity:0;
+  border:1.5px solid color-mix(in srgb,var(--brand) 58%,transparent);
+  color:color-mix(in srgb,var(--brand) 88%,var(--text));
+  font-size:10px;font-weight:600;letter-spacing:.14em;white-space:nowrap;
+  transform:rotate(-7deg) scale(1.35);transform-origin:50% 50%}
+.ob-rc-pass.on{animation:obStamp .5s cubic-bezier(.2,1.5,.4,1) both}
+.ob-rc-pass.out{transition:opacity .35s;opacity:0}
+@keyframes obStamp{
+  0%{opacity:0;transform:rotate(-7deg) scale(1.45)}
+  60%{opacity:1;transform:rotate(-7deg) scale(.94)}
+  100%{opacity:.95;transform:rotate(-7deg) scale(1)}
+}
+
+/* ---------- 06 可玩对话 ---------- */
+.ob-chat-input input{flex:1;min-width:0;width:auto;height:auto;padding:0;margin:0;
+  background:transparent;border:0;box-shadow:none;outline:0;
+  font-family:inherit;font-size:11.5px;color:var(--text)}
+.ob-chat-input input::placeholder{color:var(--muted)}
+.ob-chat-input input:focus{outline:0;box-shadow:none;border:0}
+.ob-chat-input #ob-chat-send{cursor:pointer;user-select:none}
+.ob-think{display:flex;align-items:center;gap:5px;align-self:flex-start;
+  font-size:10.5px;color:var(--muted);letter-spacing:.04em;padding:2px 0}
+.ob-think i{width:4px;height:4px;border-radius:50%;background:var(--brand2);flex:none;
+  animation:obDot 1.15s ease-in-out infinite}
+.ob-think i:nth-child(2){animation-delay:.16s}
+.ob-think i:nth-child(3){animation-delay:.32s}
+@keyframes obDot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
+.ob-cf-chip{font-style:normal;margin-left:auto;font-size:9px;letter-spacing:.1em;padding:1px 7px;
+  border-radius:999px;border:1px solid var(--ob-hair);color:var(--muted);white-space:nowrap}
+.ob-cf-chip.ok{color:var(--brand);border-color:transparent;background:var(--brand-weak)}
+.ob-cf-prog{margin-top:11px;height:2px;border-radius:2px;background:var(--line);overflow:hidden}
+.ob-cf-prog i{display:block;width:0;height:100%;border-radius:2px;
+  background:linear-gradient(90deg,var(--brand2),var(--brand));transition:width 1.35s linear}
+.ob-cf-done{display:flex;align-items:center;gap:7px;margin-top:9px;font-size:11px;line-height:1.6;
+  color:var(--text);opacity:.9}
+.ob-cf-done svg{width:14px;height:14px;flex:none}
+.ob-cf-done svg path{fill:none;stroke:var(--brand);stroke-width:2.4;stroke-linejoin:round;
+  stroke-linecap:round;stroke-dasharray:30;stroke-dashoffset:30}
+.ob-cf-done.on svg path{animation:obTick .55s .08s ease-out forwards}
+@keyframes obTick{to{stroke-dashoffset:0}}
+
+/* ---------- 08 目录线 ---------- */
+.ob-chapwrap{position:relative;flex:none}
+.ob-chapter-grid{position:relative;z-index:1}
+.ob-thread{position:absolute;inset:0;width:100%;height:100%;z-index:0;
+  pointer-events:none;overflow:visible}
+.ob-thread path{fill:none;stroke:color-mix(in srgb,var(--brand2) 62%,transparent);
+  stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;
+  stroke-dasharray:var(--len,0);stroke-dashoffset:var(--len,0)}
+.ob-thread.on path{animation:obThread 1.7s cubic-bezier(.36,.05,.2,1) .2s forwards}
+@keyframes obThread{to{stroke-dashoffset:0}}
+
+/* 矮窗口：先收纵向留白，再收字号。没有这一段时，1280×720 / 1366×768 会把
+   首屏标题顶出可视区（scrollTop 不能为负，永远补不回来）。 */
+@media (max-height:840px){
+  .ob-top{padding:10px clamp(18px,3vw,34px)}
+  .ob-scene{padding:12px clamp(18px,4vw,52px)}
+  .ob-h{font-size:clamp(26px,3.3vw,42px);margin-bottom:12px}
+  .ob-head .ob-h{font-size:clamp(28px,3.7vw,46px)}
+  .ob-display{font-size:clamp(54px,8vw,96px)}
+  .ob-tagline{font-size:clamp(18px,2vw,24px);margin-bottom:14px}
+  .ob-lead{font-size:13.5px;line-height:1.8;margin-bottom:16px}
+  .ob-tower-bar{padding:9px 14px}
+  .ob-floor{padding:10px 14px!important}
+  .ob-floor.on .ob-fl-rows{max-height:66px}
+}
+@media (max-height:720px){
+  .ob-h,.ob-head .ob-h{font-size:clamp(22px,2.8vw,32px)}
+  .ob-display{font-size:clamp(42px,6vw,68px)}
+  .ob-tagline{font-size:16px;margin-bottom:10px}
+  .ob-scene{padding:8px 16px 10px}
+  .ob-floor{padding:8px 13px!important}
+.ob-floor.on .ob-fl-rows{max-height:58px}
+}
+@media (max-width:1000px){
+  .ob-hero{grid-template-columns:1fr;gap:24px;text-align:center}
+  .ob-bp-copy .ob-h{font-size:clamp(20px,2.4vw,26px)}
+}
+@media (max-width:760px){
+  .ob-h,.ob-head .ob-h{font-size:23px}
+  .ob-lead{font-size:12.5px;line-height:1.8}
+  .ob-display{font-size:clamp(40px,11vw,64px)}
+  .ob-tower{margin:0 auto}
+}
+@media (prefers-reduced-motion:reduce){
+  .ob-rc-pass.on,.ob-rc-scan.on,.ob-thread.on path,.ob-cf-done.on svg path{animation:none!important;opacity:1;stroke-dashoffset:0}
+}
+
+/* 入场动画兜底：.ob-rc-rail / .ob-rc-row / .ob-rc-dock 的入场是 CSS keyframes + fill:both，
+   窗口被遮住或处在省电模式时动画不推进，元素永久停在 from 帧（opacity:0）——
+   第 2 屏右侧整列判据就这么"消失"过。进屏 1.25s 后由 JS 打上 .anim-settled，
+   直接把这三类落到终态；翻页时移除，下一屏照旧播。 */
+#onboard.anim-settled .ob-rc-rail,
+#onboard.anim-settled .ob-rc-row,
+#onboard.anim-settled .ob-rc-dock{animation:none!important;opacity:1!important;transform:none!important}
+
+@media (max-width:1000px){
+  .ob-bp-copy{grid-template-columns:1fr;grid-template-areas:'kick' 'h' 'lead' 'btn' 'hint';gap:4px}
+  .ob-bp-copy .ob-h{font-size:clamp(22px,3vw,30px)}
+  .ob-bp-copy .ob-rc-run,.ob-bp-copy .ob-hint{justify-self:start}
+}
+
+/* ---------- 01 再放大一档：字标 / 塔 / 标语 ---------- */
+.ob-display{font-size:clamp(66px,10.8vw,136px)}
+.ob-tagline{font-size:clamp(22px,2.6vw,32px)}
+.ob-hero{gap:clamp(24px,3.9vw,62px)}
+.ob-hero{grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)}
+.ob-tilt{width:min(452px,100%)}
+.ob-fl-hd b{font-size:14.5px}
+.ob-fl-r{font-size:10.5px}
+
+/* ---------- 06：对话卡长起来，问题改成竖排名次 ---------- */
+.ob-chat-log{min-height:196px;max-height:42vh}
+.ob-questions{counter-reset:q;display:flex;flex-direction:column;gap:0;
+  padding:4px 15px 2px;border-top:1px solid var(--ob-hair)}
+.ob-questions button{counter-increment:q;display:flex;align-items:baseline;gap:10px;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+  background:transparent!important;padding:7px 0!important;
+  font-size:12px!important;color:var(--text);text-align:left}
+.ob-questions button::before{content:'0' counter(q);flex:none;
+  font:500 10px/1 ui-monospace,Consolas,monospace;color:var(--ob-accent,var(--brand2))}
+.ob-questions button::after{content:'→';margin-left:auto;color:var(--muted);opacity:.5;
+  transition:transform .2s,opacity .2s}
+.ob-questions button:hover{border:0!important;transform:none;color:var(--brand)!important}
+.ob-questions button:hover::after{opacity:1;transform:translateX(3px)}
+
+/* ---------- 08：目录从 8 张卡片改成 2×4 的编排行，让目录线能穿过去 ---------- */
+.ob-chapter-grid{grid-template-columns:1fr 1fr;gap:0 44px}
+.ob-chapter-grid button{background:transparent!important;border:0!important;
+  border-top:1px solid var(--ob-hair)!important;border-radius:0!important;
+  padding:11px 8px 12px!important;box-shadow:none!important;
+  transition:background .2s}
+.ob-chapter-grid button:hover{transform:none;background:color-mix(in srgb,var(--brand-weak) 42%,transparent)!important}
+.ob-chapter-grid button.on{background:color-mix(in srgb,var(--brand-weak) 62%,transparent)!important}
+.ob-ch-no{font:500 11px/1 ui-monospace,Consolas,monospace;color:var(--brand2)}
+.ob-ch-nm{font-size:13.5px;font-weight:600;margin-top:3px}
+.ob-ch-sum{font-size:11px;color:var(--muted);margin-top:2px}
+.ob-thread{z-index:2}
+
+/* ---------- 07：标题不再被挤成三行 ---------- */
+.ob-split{grid-template-columns:minmax(300px,.92fr) minmax(420px,1.08fr)}
+.ob-split .ob-copy .ob-h{font-size:clamp(28px,3.1vw,42px)}
+
+/* 08 目录行：编号回到名字左边（v2 的编排列式），线也从编号外侧穿过去 */
+.ob-chapter-grid button{display:grid!important;grid-template-columns:38px minmax(0,1fr);
+  grid-template-rows:auto auto;column-gap:10px;row-gap:2px;align-items:start}
+.ob-ch-no{grid-row:1 / span 2;align-self:start;padding-top:1px;
+  font:500 12px/1 ui-monospace,Consolas,monospace;color:var(--brand);letter-spacing:.04em}
+.ob-ch-nm{grid-column:2;margin:0;font-size:13.5px}
+.ob-ch-sum{grid-column:2;margin:0}
+
+/* ===== v12：04/05/07 放大定标（不再"小气"） ===== */
+/* 04 终端+报告：终端加高、读数三栏等分、整簇垂直居中 */
+.ob-detect{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;
+  justify-content:center;gap:12px}
+.ob-scan{min-height:206px}
+.ob-term-body{font-size:12.5px;line-height:1.92;padding:14px 16px}
+.ob-verdict{min-height:104px}
+.ob-groups{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ob-groups>*{min-height:104px}
+
+/* 05 控制台：加宽到 660，正文与右侧分区同步放大 */
+.ob-console{width:min(660px,100%);margin:0 auto}
+.ob-console-body{min-height:278px}
+.ob-log{font-size:12.5px;line-height:1.98}
+.ob-recent{width:196px}
+
+/* 07 权限：闸门图按真实比例放大，四档改成 2×2 编排列，说明面板加高 */
+.ob-permwrap{gap:14px}
+.ob-ilock{width:100%;height:auto;aspect-ratio:520/120;min-height:150px}
+.ob-perms{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ob-perms button{min-height:48px}
+.ob-perm-desc{min-height:96px;font-size:12.5px;line-height:1.85}
+
+/* ===== v13：04/07 右栏加宽（左右不再各占一半），05 控制台推到 980 ===== */
+.ob-slide[data-idx="3"] .ob-split,
+.ob-slide[data-idx="6"] .ob-split{
+  grid-template-columns:minmax(290px,.34fr) minmax(0,1fr);gap:44px;align-items:center}
+.ob-slide[data-idx="3"] .ob-detect{gap:13px}
+.ob-slide[data-idx="3"] .ob-groups>*{min-height:112px;padding:12px 13px}
+.ob-slide[data-idx="3"] .ob-groups>* .ob-g-h,
+.ob-slide[data-idx="3"] .ob-groups>* b{font-size:12.5px}
+
+.ob-slide[data-idx="4"] .ob-console{width:min(980px,100%)}
+.ob-slide[data-idx="4"] .ob-recent{width:250px}
+.ob-slide[data-idx="4"] .ob-log{font-size:13px;line-height:2.05}
+
+.ob-slide[data-idx="6"] .ob-permwrap{gap:16px}
+.ob-slide[data-idx="6"] .ob-ilock{min-height:170px}
+
+/* ===== v14：收尾微调 ===== */
+.ob-slide[data-idx="3"] .ob-split,
+.ob-slide[data-idx="6"] .ob-split{grid-template-columns:minmax(310px,.36fr) minmax(0,1fr)}
+.ob-slide[data-idx="3"] .ob-vd-msg{font-size:13px}
+.ob-slide[data-idx="3"] .ob-segs i{width:11px;height:11px}
+.ob-slide[data-idx="4"] .ob-head{margin-bottom:6px}
+.ob-slide[data-idx="4"] .ob-console-body{min-height:300px}
+.ob-slide[data-idx="6"] .ob-h{font-size:clamp(26px,2.85vw,37px)}
+.ob-slide[data-idx="6"] .ob-ilock{min-height:186px}
 </style>
 <link rel="stylesheet" href="/xterm/xterm.css" />
 <script>window.__EK_TOKEN__="__TOKEN__";</script>
@@ -4372,7 +4680,7 @@ body.pws-open{overflow:hidden}
             <div class="ob-kicker"><i></i>单文件环境助手</div>
             <h1 class="ob-display" id="ob-title">EnvKit</h1>
             <p class="ob-tagline">五件事，一个入口</p>
-            <p class="ob-lead">装 Go、配 MySQL、校验链端、拉起服务、排查故障——<br />不用配环境变量，也不用记五条启动命令。</p>
+            <p class="ob-lead">装 Go、配 MySQL、校验链端、拉起服务、排查故障——不用配环境变量，也不用记五条启动命令。</p>
             <div class="ob-actions">
               <button class="ob-primary" id="ob-hero-next">开始导览<span class="ob-arrow">&#8594;</span></button>
               <button class="ob-ghost" id="ob-hero-skip">跳过</button>
@@ -4381,16 +4689,78 @@ body.pws-open{overflow:hidden}
               <span>v__APP_VERSION__</span><i></i><span>单文件 · 零依赖</span><i></i><span>Windows</span>
             </div>
           </div>
+          <!-- 右侧：五层控制塔。一层就是"五件事"里的一件，展开的那层露出它自己的
+               三条检测条（grid-rows 0fr→1fr 展开，不用量高度）。楼层自动轮转一圈，
+               指针停在塔上会被"钉住"，鼠标移开再继续走。纯 DOM，无 canvas、无请求。 -->
           <div class="ob-hero-art">
-            <div class="ob-stack" id="ob-stack">
-              <div class="ob-slab s1"><em>01</em><b>环境安装</b><span>Go · Node.js · MySQL</span></div>
-              <div class="ob-slab s2"><em>02</em><b>程序配置</b><span>连接 · 建库 · 导入导出</span></div>
-              <div class="ob-slab s3"><em>03</em><b>链端校验</b><span>FISCO 节点 · WeBASE</span></div>
-              <div class="ob-slab s4 main ob-cut"><b>EnvKit</b><span>一条状态线 · 检测 · 配置 · 链端 · 启动 · AI</span><i class="ob-sheen"></i></div>
+            <div class="ob-tilt" id="ob-tilt">
+              <div class="ob-tower" id="ob-tower">
+                <div class="ob-tower-bar"><i></i><b>EnvKit 控制台</b><em>一条状态线</em></div>
+                <button class="ob-floor on" data-floor="0" type="button">
+                  <span class="ob-fl-no">01</span>
+                  <span class="ob-fl-body">
+                    <span class="ob-fl-hd"><b>环境安装</b><em class="ok">就绪</em></span>
+                    <span class="ob-fl-sub">Go · Node.js · MySQL</span>
+                    <span class="ob-fl-rows">
+                      <span class="ob-fl-r"><u>Go</u><span>1.27.3</span><b>&#10003;</b></span>
+                      <span class="ob-fl-r"><u>Node.js</u><span>22.22.2</span><b>&#10003;</b></span>
+                      <span class="ob-fl-r"><u>MySQL</u><span>8.0.36</span><b>&#10003;</b></span>
+                    </span>
+                  </span>
+                </button>
+                <button class="ob-floor" data-floor="1" type="button">
+                  <span class="ob-fl-no">02</span>
+                  <span class="ob-fl-body">
+                    <span class="ob-fl-hd"><b>程序配置</b><em class="wait">待配置</em></span>
+                    <span class="ob-fl-sub">连接 · 建库 · 导入导出</span>
+                    <span class="ob-fl-rows">
+                      <span class="ob-fl-r"><u>连接</u><span>MySQL :3306</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>建库</u><span>farm</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>导入导出</u><span>config.json</span><b class="dim">—</b></span>
+                    </span>
+                  </span>
+                </button>
+                <button class="ob-floor" data-floor="2" type="button">
+                  <span class="ob-fl-no">03</span>
+                  <span class="ob-fl-body">
+                    <span class="ob-fl-hd"><b>链端校验</b><em class="wait">待校验</em></span>
+                    <span class="ob-fl-sub">FISCO 节点 · WeBASE</span>
+                    <span class="ob-fl-rows">
+                      <span class="ob-fl-r"><u>FISCO</u><span>127.0.0.1:20200</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>WeBASE</u><span>:5002</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>共识视图</u><span>两次读数</span><b class="dim">—</b></span>
+                    </span>
+                  </span>
+                </button>
+                <button class="ob-floor" data-floor="3" type="button">
+                  <span class="ob-fl-no">04</span>
+                  <span class="ob-fl-body">
+                    <span class="ob-fl-hd"><b>程序启动</b><em class="off">未启动</em></span>
+                    <span class="ob-fl-sub">前端 · 后端 · 依赖</span>
+                    <span class="ob-fl-rows">
+                      <span class="ob-fl-r"><u>后端</u><span>:8888</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>前端</u><span>:5173</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>依赖</u><span>已锁定</span><b>&#10003;</b></span>
+                    </span>
+                  </span>
+                </button>
+                <button class="ob-floor" data-floor="4" type="button">
+                  <span class="ob-fl-no">05</span>
+                  <span class="ob-fl-body">
+                    <span class="ob-fl-hd"><b>AI 助手</b><em class="live">在线</em></span>
+                    <span class="ob-fl-sub">问状态 · 读日志 · 先确认</span>
+                    <span class="ob-fl-rows">
+                      <span class="ob-fl-r"><u>问状态</u><span>只读</span><b>&#10003;</b></span>
+                      <span class="ob-fl-r"><u>读日志</u><span>按分区</span><b>&#10003;</b></span>
+                      <span class="ob-fl-r"><u>写操作</u><span>弹确认卡</span><b class="dim">!</b></span>
+                    </span>
+                  </span>
+                </button>
+              </div>
             </div>
-            <div class="ob-art-note" id="ob-art-note">同一个入口，同一份状态</div>
+            <div class="ob-art-note" id="ob-art-note">环境安装 · Go / Node.js / MySQL 一次装齐</div>
             <div class="ob-hud">
-              <span><b>4</b>步流程</span><i></i>
+              <span><b>5</b>件事</span><i></i>
               <span><b>6</b>项检测</span><i></i>
               <span><b>5</b>日志分区</span><i></i>
               <span><b>1</b>个入口</span>
@@ -4406,9 +4776,14 @@ body.pws-open{overflow:hidden}
             <div class="ob-kicker"><i></i>为什么不继续用旧办法</div>
             <h2 class="ob-h">同一判据，测两次</h2>
             <p class="ob-lead">执行完不算完成，同一判据要再过一遍。</p>
+            <!-- 点它：三条判据依次走一遍"扫光 → 划掉旧读数 → 打出新读数 → 盖章"。
+                 纯前端编排，不检测、不发请求，跑完不留状态。 -->
+            <button class="ob-primary ob-sm ob-rc-run" id="ob-recheck-run" type="button">跑一次复检</button>
             <p class="ob-hint">车头 = 当前查看的判据 · 读数为结构示意</p>
           </div>
           <div class="ob-recheck" id="ob-recheck">
+            <!-- 复检时从上往下扫过一遍的光带（纯装饰，pointer-events:none） -->
+            <i class="ob-rc-scan" id="ob-rc-scan" aria-hidden="true"></i>
             <!-- 图纸底：图框 / 四边刻度尺 / 双层网格 / 列车主视图（接触网·车体·
                  转向架·轮对·钢轨）/ 尺寸链 / 剖面填充 / 引线标注 / 图签栏。
                  全部用直线与多边形，不用圆——非等比缩放下圆会变椭圆，而齿轮状
@@ -4723,6 +5098,7 @@ body.pws-open{overflow:hidden}
             <div class="ob-rc-head">
               <div class="ob-rc-stamp"><b>×2</b><em>LOOP LINE</em></div>
               <div class="ob-rc-title">上 首测 · 下 复验</div>
+              <div class="ob-rc-pass" id="ob-rc-pass" aria-hidden="true">复检通过</div>
             </div>
             <div class="ob-rc-rows" id="ob-rc-rows">
               <!-- 轨道与车头都是纯装饰：必须 pointer-events:none，否则真鼠标点不到站台 -->
@@ -4889,16 +5265,27 @@ body.pws-open{overflow:hidden}
                 <div class="ob-bubble" id="ob-bubble">今天想看点什么？<em>读日志、看状态、重启服务——都会先问你。</em></div>
               </div>
               <div class="ob-confirm ob-bar" id="ob-demo-confirm" hidden>
-                <div class="ob-confirm-bar"><i></i><b>需要你确认</b></div>
+                <div class="ob-confirm-bar"><i></i><b>需要你确认</b><em class="ob-cf-chip" id="ob-cf-chip">待确认</em></div>
                 <p>「重启后端」属于写操作，会先弹这张卡。真实界面里，确认后才执行。</p>
-                <div class="ob-confirm-btns"><button id="ob-demo-ok">知道了（演示）</button><button id="ob-demo-cancel">取消</button></div>
+                <div class="ob-confirm-btns" id="ob-cf-btns"><button id="ob-demo-ok">知道了（演示）</button><button id="ob-demo-cancel">取消</button></div>
+                <!-- 确认之后不是"弹个 toast 就完"：进度条走完、打勾描出来、给一行结果。
+                     依然是演示数据，不会真的重启任何进程。 -->
+                <div class="ob-cf-prog" id="ob-cf-prog" hidden><i></i></div>
+                <div class="ob-cf-done" id="ob-cf-done" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg>
+                  <span id="ob-cf-done-tx">后端已重新拉起 · 耗时 7.8s · 端口 :8080 恢复监听</span>
+                </div>
               </div>
               <div class="ob-questions">
                 <button data-q="read">现在服务都起来了吗？</button>
                 <button data-q="write">帮我重启一下后端</button>
                 <button data-q="explain">这段报错是什么意思？</button>
               </div>
-              <div class="ob-chat-input"><span>问我任何环境问题…</span><b>发送</b></div>
+              <div class="ob-chat-input">
+                <input id="ob-chat-field" type="text" autocomplete="off" spellcheck="false"
+                       placeholder="问我任何环境问题…" />
+                <b id="ob-chat-send" role="button" tabindex="0">发送</b>
+              </div>
             </div>
           </div>
         </div>
@@ -4969,9 +5356,13 @@ body.pws-open{overflow:hidden}
             <h2 class="ob-h">从安装页开始</h2>
             <p class="ob-lead">照着做一遍最快。以后想再看完整八屏，「关于」里随时能打开。</p>
           </div>
-          <div class="ob-chapter-grid" id="ob-chapter-grid"></div>
+          <!-- 目录线：一根线按 01→08 蛇形穿过八格（JS 用真实盒模型量点，不写死坐标） -->
+          <div class="ob-chapwrap">
+            <svg class="ob-thread" id="ob-thread" aria-hidden="true"><path id="ob-thread-path" d=""></path></svg>
+            <div class="ob-chapter-grid" id="ob-chapter-grid"></div>
+          </div>
           <div class="ob-end-stats">
-            <span><b>8</b> 屏</span><i></i><span><b>约 90</b> 秒</span><i></i><span>全部是演示数据</span>
+            <span><b data-count="8">8</b> 屏</span><i></i><span><b data-count="90" data-pre="约 ">约 90</b> 秒</span><i></i><span>全部是演示数据</span>
           </div>
           <div class="ob-actions ob-actions-end">
             <button class="ob-primary" id="ob-cta-install">去看安装页<span class="ob-arrow">&#8594;</span></button>
@@ -5439,6 +5830,7 @@ const I18N_EN = {
   "两个监听端口 + 可托管的进程树": "two listening ports + a managed process tree",
   "两个问句分别演示「只读回复」与「写操作确认」": "The two questions demo a read-only reply and a write-action confirmation",
   "两份配置内容相同，没有需要变更的字段": "Both configs are identical; nothing would change",
+  "两次读数": "Two reads",
   "严重": "Critical",
   "个人中心": "Profile",
   "个入口": " entry",
@@ -5598,6 +5990,7 @@ const I18N_EN = {
   "共 {0} 次 · 最近 {1}": "{0} time(s) total · latest {1}",
   "共 {0} 行 · 第 {1}/{2} 页": "{0} rows · page {1}/{2}",
   "共 {0} 项可跳转的控件": "{0} controls available",
+  "共识视图": "Consensus view",
   "关": "Off",
   "关于 / 免责声明": "About / Disclaimer",
   "关于 EnvKit": "About EnvKit",
@@ -5803,6 +6196,7 @@ const I18N_EN = {
   "后端入口": "Backend entry",
   "后端入口：pom.xml（由 spring-boot-maven-plugin 决定，无需填写 main.go）": "Backend entry: pom.xml (decided by spring-boot-maven-plugin; no need to fill in main.go)",
   "后端在跑、前端在跑，链端两项校验都过了。要我把最近十条日志摘出来吗？": "Backend and frontend are running, and both chain checks passed. Want the last ten log lines?",
+  "后端已重新拉起 · 耗时 7.8s · 端口 :8080 恢复监听": "Backend restarted · 7.8s · :8080 listening again",
   "后端日志": "Backend log",
   "后端服务": "Backend service",
   "后端校验窗口": "Backend verify window",
@@ -5881,6 +6275,7 @@ const I18N_EN = {
   "在审计里看这段时间": "View this window in Audit",
   "在打雷，能不出门就别出去。": "Thunder out there — stay in if you can.",
   "在电脑上执行任意命令，等同于你本人坐在电脑前打字。": "Runs any command on the PC — the same as you typing at the keyboard.",
+  "在线": "Online",
   "在跑": "Running",
   "在顶栏「个人中心」下打开「手机访问」，并看日志里有没有「端口无法监听」": "Turn on Mobile access under Account in the top bar, and check the log for a port bind failure",
   "城市，如 上海 / Shanghai": "City, e.g. Shanghai",
@@ -5909,6 +6304,7 @@ const I18N_EN = {
   "复制网址": "Copy URL",
   "复制连接配置": "Copy connection config",
   "复查间隔（小时）": "Re-check interval (hours)",
+  "复检通过": "Recheck passed",
   "复验": "Verify",
   "复验 / 诊断": "Verify / diagnose",
   "复验反复失败": "Verification keeps failing",
@@ -6009,6 +6405,7 @@ const I18N_EN = {
   "对话式助手": "Chat assistant",
   "对话式能力": "Chat capabilities",
   "导入失败：{0}": "Import failed: {0}",
+  "导入导出": "Import / export",
   "导入成功，已重新加载": "Imported and reloaded",
   "导入配置": "Import config",
   "导出": "Export",
@@ -6096,6 +6493,7 @@ const I18N_EN = {
   "已失效": "Stale",
   "已存为预案：{0}": "Saved as playbook: {0}",
   "已安装": "Installed",
+  "已完成": "Done",
   "已导出 {0}": "Exported {0}",
   "已导出本轮": "Turn exported",
   "已就绪": "Ready",
@@ -6138,6 +6536,7 @@ const I18N_EN = {
   "已清空为默认（点「保存」生效）": "Cleared to defaults (takes effect on Save)",
   "已生成新密钥，请用口令器重新扫码": "New key generated — re-scan it with your authenticator",
   "已用批量授权执行：{0}（剩余 {1} 次）": "Executed under batch grant: {0} ({1} left)",
+  "已确认": "Confirmed",
   "已确认目录": "Directory confirmed",
   "已确认，继续执行…": "Confirmed — continuing…",
   "已移除该设备": "Device removed",
@@ -6173,6 +6572,7 @@ const I18N_EN = {
   "已配置，告警会 POST 到这个地址": "Configured; alerts are POSTed to this address",
   "已采用": "In use",
   "已重置（{0}）": "Reset ({0})",
+  "已锁定": "Locked",
   "已附加引用：{0}": "Attached: {0}",
   "已附加：{0}（{1} 字）": "Attached: {0} ({1} chars)",
   "已静音：气泡与 Webhook 都不会发": "Muted: no balloons, no webhook",
@@ -6188,7 +6588,7 @@ const I18N_EN = {
   "平均每轮": "Avg / turn",
   "应用": "Apply",
   "延迟 p50": "Latency p50",
-  "建库": "Create database",
+  "建库": "Create DB",
   "建库中…": "Creating database…",
   "建库后导入 SQL": "Import SQL after creating database",
   "建库并导入中…": "Creating database and importing SQL…",
@@ -6217,6 +6617,7 @@ const I18N_EN = {
   "开始重装": "Reinstall",
   "开始（需确认）": "Start (needs confirmation)",
   "引用变量，未解析": "Variable reference, unresolved",
+  "弹确认卡": "Confirm card",
   "归位": "Send home",
   "归属": "Owner",
   "当前 :{0}": "Now :{0}",
@@ -6239,8 +6640,10 @@ const I18N_EN = {
   "待复审": "Needs review",
   "待复检": "needs re-check",
   "待机 · 已连接": "idle · connected",
-  "待校验": "Pending",
+  "待校验": "Pending check",
+  "待确认": "Needs confirmation",
   "待签字": "Awaiting approval",
+  "待配置": "Pending config",
   "必须大于起始端口": "Must be greater than the start port",
   "必须是 dev / serve / start 这类启动服务的脚本；build / deploy / migrate 等一律拒绝": "Must be a service-starting script (dev / serve / start); build / deploy / migrate are rejected",
   "快照 {0} 已创建": "Snapshot {0} created",
@@ -6361,6 +6764,7 @@ const I18N_EN = {
   "拖个 .sql 给我试试": "Try dragging a .sql file to me",
   "挂机": "Unattended",
   "指标看板": "Metrics boards",
+  "按分区": "By scope",
   "按已配置的目录直接跑": "Uses your configured directories",
   "按配置值发送": "Sends the configured value",
   "按键排序后比较，只显示真实变更的字段": "Keys sorted; only real changes shown",
@@ -6717,6 +7121,7 @@ const I18N_EN = {
   "检测给结论，": "Checks give conclusions,",
   "检测给结论，不给猜测": "Detect gives a verdict, not a guess",
   "检测请求传输": "Test request transport",
+  "检索日志与运行状态": "Searching logs and runtime state",
   "检索日志与错误码 · 2 处命中": "searching logs and error codes · 2 hits",
   "棒棒糖": "Lollipop",
   "棒棒糖！转圈圈～": "Lollipop! Round and round~",
@@ -6745,6 +7150,7 @@ const I18N_EN = {
   "正在读取事件日志…": "Reading the event log…",
   "正在读取配置…": "Loading configuration…",
   "正在读取：{0}": "Reading: {0}",
+  "正在读运行状态": "Reading runtime state",
   "正在运行": "Running",
   "正在连接 MySQL…": "Connecting to MySQL…",
   "正在退出…": "Exiting…",
@@ -7205,13 +7611,14 @@ const I18N_EN = {
   "起始端口": "Start port",
   "起飞咯——": "Takeoff —",
   "越靠前越安全；后两档会改机器状态，必须确认": "Safer first; the last two change machine state and need confirmation",
+  "跑一次复检": "Run a recheck",
   "跑一次演示检测": "Run a demo check",
   "跑环境检测": "run env checks",
   "跟上你的鼠标": "I'll follow your cursor",
   "跟着做一遍": "Follow along step by step",
   "跟着做一遍：{0} 步控件教学": "Walk through {0} control steps",
   "跟随鼠标": "Follow cursor",
-  "跳过": "Skipped",
+  "跳过": "Skip",
   "身份未确认": "Identity unconfirmed",
   "车头 = 当前查看的判据 · 读数为结构示意": "The train marks the criterion you are viewing · readings are illustrative",
   "轨迹": "Trace",
@@ -7269,6 +7676,7 @@ const I18N_EN = {
   "这些家伙真粘人，赶都赶不走": "So clingy — can't even scare them off",
   "这些配置改完会自动保存，状态显示在这一节的下方。": "These settings are saved automatically; the save status appears at the bottom of this section.",
   "这会覆盖当前配置。": "This will overwrite the current settings.",
+  "这句我这次没接住。可以问「现在服务都起来了吗」「帮我重启一下后端」或「这段报错是什么意思」。": "I did not catch that one. Try “Are the services up?”, “Restart the backend” or “What does this error mean?”.",
   "这回我真不认怂了，反倒是被你带沟里好几次，差点真信了。😓": "Not backing down this time... though you led me astray a few times. 😓",
   "这张图我读不出来…": "I can't read this image…",
   "这张图读不出来，换一张试试": "Couldn't read that image — try another one",
@@ -7290,7 +7698,7 @@ const I18N_EN = {
   "远程目录（Linux · 经 SSH）：": "Remote directory (Linux · over SSH):",
   "连不上": "Unreachable",
   "连不上天气服务，请检查网络或代理": "Couldn't reach the weather service — check your network or proxy",
-  "连接": "Connection",
+  "连接": "Connect",
   "连接 · 建库 · 导入导出": "connect · schema · import/export",
   "连接中…": "Connecting…",
   "连接中断：": "Connection lost: ",
@@ -7406,6 +7814,7 @@ const I18N_EN = {
   "问我任何环境问题...（Enter 发送，可拖入文件）": "Ask any environment question... (Enter to send, drag files in)",
   "问我任何环境问题...（Enter 发送；可拖入图片/文件，或直接 Ctrl+V 粘贴截图）": "Ask me anything about your environment... (Enter to send; drop in images/files, or Ctrl+V a screenshot)",
   "问我任何环境问题…": "Ask me anything about your environment…",
+  "问状态": "Ask status",
   "问状态、读日志、解报告都可以直接说。真要动手，它会先停下来问你。": "Ask about status, read logs, explain a report — plainly. Before it acts, it stops and asks.",
   "问状态、读日志、解报告都可以直接说；真要动手时，会先问你一句。": "Ask about status, logs or reports in plain language; anything that changes state asks you first.",
   "间隔 6s 读两次共识视图 currentView": "Read currentView twice, 6s apart",
@@ -17471,12 +17880,14 @@ async function ekSetSaveUpdate(recheck){
     '从安装页开始'
   ];
 
-  /* 开场右侧叠层剖面的轮转说明：焦点到哪一块，下面这句就换成哪一句 */
+  /* 开场右侧五层控制塔的轮转说明：焦点到哪一层，下面这句就换成哪一句。
+     条数必须和塔的楼层数一致——塔是"五件事"，这里就不能只写四句。 */
   var SLAB_NOTES = [
     '环境安装 · Go / Node.js / MySQL 一次装齐',
     '程序配置 · 连接、建库、导入导出都在这一页',
     '链端校验 · 节点与 WeBASE 单独一条结论',
-    '同一个入口，同一份状态'
+    '程序启动 · 后端先起、前端跟随，进程树统一回收',
+    'AI 助手 · 说人话问状态，写操作先弹确认卡'
   ];
 
   /* w = 这一步会往磁盘上写什么。四步里只有"链端校验"是纯只读的，
@@ -17723,14 +18134,29 @@ async function ekSetSaveUpdate(recheck){
     brandTimer = setTimeout(endBrand, BRAND_MS);
   }
 
-  /* ---------- 每屏入场：不同屏动不同的块，避免"整页一起淡入"的塑料感 ---------- */
+  /* ---------- 每屏入场：不同屏动不同的块，避免"整页一起淡入"的塑料感 ----------
+     enterAnim 用 anime.js 从 opacity:0 起跳，而 anime 靠 rAF 推进。窗口在后台 /
+     标签页不可见时 rAF 会被节流，动画停在第一帧 —— 整屏看起来就是"一片空白"，
+     只剩没进动画的那两行。所以同一条 later 上挂个看门狗：1.1s 后还停在 0 就直接
+     清掉内联样式，让 CSS 的终态接管。宁可不播，也不能不显示。 */
   function enterAnim(slide){
-    if(REDUCED || !slide) return;
+    if(!slide) return;
     var els = slide.querySelectorAll(
       '.ob-kicker,.ob-h,.ob-display,.ob-tagline,.ob-lead,.ob-quiet,.ob-actions,' +
       '.ob-hero-art,.ob-recheck,.ob-timeline,.ob-detail,.ob-detect,.ob-console,.ob-chat,.ob-perms,.ob-chapter-grid');
     if(!els.length) return;
+    if(REDUCED || !has(AM, 'animate')) return;
     fx(els, {opacity:[0,1], y:[16,0], delay:stagger(62), duration:520, ease:'outQuad'});
+    later(function(){
+      Array.prototype.forEach.call(els, function(el){
+        var c = window.getComputedStyle(el);
+        if(c.opacity === '0'){
+          el.style.opacity = '';
+          el.style.transform = '';
+          el.style.translate = '';
+        }
+      });
+    }, 1100);
   }
 
   /* ---------- 顶栏进度 + 播报 ---------- */
@@ -17762,12 +18188,21 @@ async function ekSetSaveUpdate(recheck){
     cur = i;
     clearTimers();
     endType();
+    /* 上一屏的兜底标记要清掉，否则这一屏的入场动画会被 !important 直接按住不播 */
+    OB.classList.remove('anim-settled');
     var s = slides[i];
     setProgress();
     enterAnim(s);
+    later(function(){ OB.classList.add('anim-settled'); }, 1250);
     if(i === 1) bpDraw();          /* 每次进 02 屏都把图纸重画一遍（真实逐条描线） */
     if(s) initDemo(Number(s.getAttribute('data-idx')));
     if(s) autoplay(Number(s.getAttribute('data-idx')));
+    /* 08 的目录线要等入场动画（rise 16px）落定再量点，否则线会整体偏下 */
+    if(s && Number(s.getAttribute('data-idx')) === 7){
+      rcReset();
+      countStats();
+      later(drawThread, 700);
+    }
   }
 
   /* 回到某一屏就重新开始它自己的循环演示（离开时 clearTimers 已经把上一轮的链断掉） */
@@ -17814,18 +18249,54 @@ async function ekSetSaveUpdate(recheck){
   }
 
 
-  /* 01 开场：叠层剖面轮流被点亮，下面那句说明跟着走 */
+  /* 01 开场：五层控制塔。楼层 = "五件事"里的一件，展开那层露出自己的三条检测条。
+     轮转只切换"正在看哪一层"，不宣布通过、不发请求；点楼层可以钉住，
+     指针停在塔上时整体做一点 3D 倾斜（只是透视，不是数据）。 */
+  var TOWER_PIN = null;
   function focusSlab(i){
-    var order = [q('.ob-slab.s1'), q('.ob-slab.s2'), q('.ob-slab.s3'), q('.ob-slab.s4')];
-    order.forEach(function(el, k){ if(el) el.classList.toggle('focus', k === i); });
+    qa('#ob-tower .ob-floor').forEach(function(el, k){
+      el.classList.toggle('on', k === i);
+    });
     var note = q('#ob-art-note');
     if(note) note.textContent = t(SLAB_NOTES[i] || SLAB_NOTES[0]);
   }
 
   function rotateSlab(){
-    focusSlab(slabIdx);
-    slabIdx = (slabIdx + 1) % SLAB_NOTES.length;
-    later(rotateSlab, 2600);
+    if(TOWER_PIN === null){
+      focusSlab(slabIdx);
+      slabIdx = (slabIdx + 1) % SLAB_NOTES.length;
+    }
+    later(rotateSlab, 3200);
+  }
+
+  var tiltState = {rx: 0, ry: 0, tx: 0, ty: 0, raf: 0};
+  function tiltTick(){
+    tiltState.rx += (tiltState.tx - tiltState.rx) * .12;
+    tiltState.ry += (tiltState.ty - tiltState.ry) * .12;
+    var tk = q('#ob-tower');
+    if(tk){
+      tk.style.transform = 'rotateX(' + tiltState.rx.toFixed(2) + 'deg) ' +
+                           'rotateY(' + tiltState.ry.toFixed(2) + 'deg)';
+    }
+    if(Math.abs(tiltState.tx - tiltState.rx) > .04 || Math.abs(tiltState.ty - tiltState.ry) > .04){
+      tiltState.raf = requestAnimationFrame(tiltTick);
+    } else {
+      tiltState.raf = 0;
+    }
+  }
+  function bindTilt(){
+    var zone = q('.ob-hero-art');
+    if(!zone || REDUCED) return;
+    zone.addEventListener('pointermove', function(e){
+      var r = zone.getBoundingClientRect();
+      tiltState.tx = -((e.clientY - r.top) / r.height - .5) * 9;
+      tiltState.ty = ((e.clientX - r.left) / r.width - .5) * 12;
+      if(!tiltState.raf) tiltState.raf = requestAnimationFrame(tiltTick);
+    });
+    zone.addEventListener('pointerleave', function(){
+      tiltState.tx = 0; tiltState.ty = 0;
+      if(!tiltState.raf) tiltState.raf = requestAnimationFrame(tiltTick);
+    });
   }
 
   /* 04 检测：先按组建设置，再逐条点亮。
@@ -18054,6 +18525,7 @@ async function ekSetSaveUpdate(recheck){
       bub.innerHTML = t('今天想看点什么？') + '<em>' + t('读日志、看状态、重启服务——都会先问你。') + '</em>';
     }
     petState('idle');
+    think(false);
     showConfirm(false);
   }
 
@@ -18110,21 +18582,114 @@ async function ekSetSaveUpdate(recheck){
     if(kind === 'write') showConfirm(true);
 
     var startTyping = function(){
+      think(false);
       tr.classList.add('done');
       typeText(bub, t(script.answer), 18, function(){
         bub.setAttribute('data-live', '1');
         petState(kind === 'write' ? 'wait' : 'done');
       });
     };
-    if(kind === 'write') startTyping();
-    else later(startTyping, 420);
+    think(true, script.trace);
+    if(kind === 'write') later(startTyping, 220);
+    else later(startTyping, 520);
 
     trimLog();
     if(log.scrollHeight) log.scrollTop = log.scrollHeight;
   }
 
+  /* ---------- 06 对话：思考点 / 流式回答 / 确认后进度与打勾 ---------- */
+  /* 思考点：回答不是"瞬间出现"的，中间要有"在干活"的可见证据。
+     它只是三个点 + 一行"正在读…"，900ms 内一定被移除（看门狗同 later）。 */
+  function think(on, label){
+    var log = q('#ob-chat-log');
+    if(!log) return;
+    var el = log.querySelector('.ob-think');
+    if(!on){
+      if(el && el.parentNode) el.parentNode.removeChild(el);
+      return;
+    }
+    if(el) return;
+    el = document.createElement('div');
+    el.className = 'ob-think';
+    el.innerHTML = '<i></i><i></i><i></i><span>' + t(label || '正在读运行状态') + '</span>';
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  /* 自由输入：只做关键词路由（重启 / 状态 / 报错），没命中就老实话没接住。
+     不假装理解、不编造环境事实 —— 演示稿里最忌讳"看起来什么都能答"。 */
+  var CHAT_KEYS = [
+    {kind: 'write',   re: /重启|重新启动|拉起|restart|reboot|reload/i},
+    {kind: 'explain', re: /报错|错误|异常|日志|error|exception|log|为什么/i},
+    {kind: 'read',    re: /状态|健康|起来了吗|在跑|health|status|ok\b/i}
+  ];
+  function chatSend(){
+    var f = q('#ob-chat-field');
+    if(!f) return;
+    var s = (f.value || '').trim();
+    if(!s){ f.focus(); return; }
+    f.value = '';
+    var hit = null;
+    CHAT_KEYS.forEach(function(k){ if(!hit && k.re.test(s)) hit = k.kind; });
+    if(hit){ askAI(hit); return; }
+
+    var log = q('#ob-chat-log'), bub = q('#ob-bubble');
+    if(!log || !bub) return;
+    endType();
+    freezeBubble();
+    bub.classList.remove('me');
+    bub.textContent = '';
+    var me = document.createElement('div');
+    me.className = 'ob-bubble me';
+    me.textContent = s;
+    log.insertBefore(me, bub);
+    think(true, '检索日志与运行状态');
+    petState('think');
+    later(function(){
+      think(false);
+      typeText(bub, t('这句我这次没接住。可以问「现在服务都起来了吗」「帮我重启一下后端」或「这段报错是什么意思」。'),
+        16, function(){
+          bub.setAttribute('data-live', '1');
+          petState('idle');
+        });
+      trimLog();
+    }, 820);
+  }
+
+  /* 确认之后要看到"事情真的推进了"：进度条 1.35s → 收掉 → 打勾 + 一行结果。
+     仍然是演示，不重启任何进程；文案里的耗时/端口是固定示例。 */
+  function confirmDone(){
+    var btns = q('#ob-cf-btns'), prog = q('#ob-cf-prog'), done = q('#ob-cf-done'),
+        chip = q('#ob-cf-chip');
+    if(btns) btns.hidden = true;
+    if(chip){ chip.textContent = t('已确认'); chip.classList.add('ok'); }
+    if(prog){
+      prog.hidden = false;
+      var bar = prog.querySelector('i');
+      if(bar){ bar.style.width = '0'; void bar.offsetWidth; bar.style.width = '100%'; }
+    }
+    later(function(){
+      if(prog) prog.hidden = true;
+      if(done){ done.hidden = false; done.classList.add('on'); }
+      if(chip) chip.textContent = t('已完成');
+    }, 1420);
+  }
+  function confirmReset(){
+    var btns = q('#ob-cf-btns'), prog = q('#ob-cf-prog'), done = q('#ob-cf-done'),
+        chip = q('#ob-cf-chip');
+    if(btns) btns.hidden = false;
+    if(prog){
+      prog.hidden = true;
+      var bar = prog.querySelector('i');
+      if(bar) bar.style.width = '0';
+    }
+    if(done){ done.hidden = true; done.classList.remove('on'); }
+    if(chip){ chip.textContent = t('待确认'); chip.classList.remove('ok'); }
+  }
+
   function showConfirm(on){
     var cf = q('#ob-demo-confirm');
+    confirmReset();
     if(cf) cf.hidden = !on;
   }
 
@@ -18172,6 +18737,80 @@ async function ekSetSaveUpdate(recheck){
       g.appendChild(b);
     });
     setProgress();
+  }
+
+  /* 08 目录线：一根线按 01→08 蛇形穿过八格。
+     坐标全部从真实盒模型量（getBoundingClientRect），窗口缩放会重画；
+     线只做"这八屏是一条线"的比喻，不表示进度——所以不跟着当前屏走。 */
+  function drawThread(){
+    var wrap = q('.ob-chapwrap'), svg = q('#ob-thread'), path = q('#ob-thread-path'),
+        grid = q('#ob-chapter-grid');
+    if(!wrap || !svg || !path || !grid) return;
+    var btns = Array.prototype.slice.call(grid.querySelectorAll('button'));
+    var wr = wrap.getBoundingClientRect();
+    if(!btns.length || !wr.width) return;
+
+    svg.setAttribute('width', Math.round(wr.width));
+    svg.setAttribute('height', Math.round(wr.height));
+    var pts = btns.map(function(b){
+      var r = b.getBoundingClientRect();
+      /* 落点取编号外侧 6px：线从编号左边穿过去，不压字 */
+      return {x: Math.round(r.left - wr.left + 6), y: Math.round(r.top - wr.top + 20)};
+    });
+
+    /* 按 y 分行，再按蛇形方向逐行串起来：第一行左→右，第二行右→左 */
+    var lines = [];
+    pts.forEach(function(p){
+      var last = lines[lines.length - 1];
+      if(!last || Math.abs(last[0].y - p.y) > 8) lines.push([p]);
+      else last.push(p);
+    });
+
+    var d = '', pen = null;
+    lines.forEach(function(row, ri){
+      if(ri % 2){ row = row.slice().reverse(); }
+      var lead = row[0], tail = row[row.length - 1];
+      if(!pen){
+        d = 'M' + lead.x + ' ' + lead.y;
+      } else {
+        var midY = Math.round((pen.y + lead.y) / 2);
+        d += ' Q' + pen.x + ' ' + midY + ' ' + Math.round((pen.x + lead.x) / 2) + ' ' + midY;
+        d += ' Q' + lead.x + ' ' + midY + ' ' + lead.x + ' ' + lead.y;
+      }
+      row.slice(1).forEach(function(p){ d += ' L' + p.x + ' ' + p.y; });
+      pen = tail;
+    });
+
+    path.setAttribute('d', d);
+    var len = 0;
+    try{ len = path.getTotalLength(); }catch(e){ len = 0; }
+    svg.classList.remove('on');
+    path.style.setProperty('--len', Math.round(len) + 'px');
+    if(REDUCED) return;
+    void svg.offsetWidth;
+    svg.classList.add('on');
+    /* CSS 动画被节流时线会一直是 0 长度；1.9s 后补一个终态，线一定画得出来 */
+    later(function(){ if(svg.classList.contains('on')) path.style.strokeDashoffset = '0'; }, 1900);
+  }
+
+  /* 08 两个数字滚一下：8 屏 / 约 90 秒。滚的是同一组事实，不新增任何口径。 */
+  function countStats(){
+    qa('#ob-end-stats b[data-count]').forEach(function(b){
+      var to = Number(b.getAttribute('data-count')) || 0;
+      var pre = b.getAttribute('data-pre') || '';
+      if(REDUCED){ b.textContent = pre + to; return; }
+      var t0 = null;
+      function tick(now){
+        if(t0 === null) t0 = now;
+        var p = Math.min(1, (now - t0) / 900);
+        b.textContent = pre + Math.round(to * (1 - Math.pow(1 - p, 3)));
+        if(p < 1) requestAnimationFrame(tick);
+      }
+      b.textContent = pre + '0';
+      requestAnimationFrame(tick);
+      /* rAF 被节流时数字会永远停在 0 —— 1.1s 后直接写终值 */
+      later(function(){ b.textContent = pre + to; }, 1100);
+    });
   }
 
   /* 02 复线轨道：点任一站台 → 车头开过去，展开探测方式 / 通过阈值 / 来源。
@@ -18240,6 +18879,65 @@ async function ekSetSaveUpdate(recheck){
       '</div>';
   }
 
+  /* 02 复检剧场：扫光一遍 → 把旧读数划掉 → 打出新读数 → 盖章。
+     这是"同一判据要测第二次"这件事的可视化，所以必须两段都出现；
+     但它仍然是本地编排：不检测端口、不连数据库、不发请求，跑完只清类名。 */
+  var rcBusy = false;
+  function rcRunAll(){
+    if(rcBusy) return;
+    var rows = qa('#ob-recheck .ob-rc-row');
+    if(!rows.length) return;
+    rcBusy = true;
+
+    var scan = q('#ob-rc-scan'), pass = q('#ob-rc-pass');
+    rows.forEach(function(r){
+      r.classList.remove('rc-live');
+      var b = r.querySelector('.ob-rc-obs.before');
+      var a = r.querySelector('.ob-rc-obs.after');
+      if(b) b.classList.remove('struck');
+      if(a) a.classList.remove('reveal');
+    });
+    if(scan){ scan.classList.remove('on'); void scan.offsetWidth; scan.classList.add('on'); }
+    if(pass) pass.classList.remove('on','out');
+
+    rows.forEach(function(r, k){
+      later(function(){
+        r.classList.add('rc-live');
+        var b = r.querySelector('.ob-rc-obs.before');
+        if(b) b.classList.add('struck');
+      }, 200 + k * 470);
+      later(function(){
+        var a = r.querySelector('.ob-rc-obs.after');
+        if(a) a.classList.add('reveal');
+      }, 640 + k * 470);
+      later(function(){ r.classList.remove('rc-live'); }, 1150 + k * 470);
+    });
+
+    later(function(){
+      if(pass) pass.classList.add('on');
+      rcBusy = false;
+      /* 打字用的是 clip-path 关键帧，节流时文字会一直"没打出来"：兜底直接把裁剪放开 */
+      rows.forEach(function(r){
+        var c = r.querySelector('.ob-rc-obs.after code');
+        if(c) c.style.clipPath = 'none';
+      });
+      later(function(){ if(pass) pass.classList.add('out'); }, 2400);
+      later(function(){ if(pass) pass.classList.remove('on','out'); }, 3000);
+    }, 200 + (rows.length - 1) * 470 + 860);
+  }
+  function rcReset(){
+    var pass = q('#ob-rc-pass');
+    if(pass) pass.classList.remove('on','out');
+    rcBusy = false;
+    qa('#ob-recheck .ob-rc-row').forEach(function(r){
+      r.classList.remove('rc-live');
+      var b = r.querySelector('.ob-rc-obs.before');
+      var a = r.querySelector('.ob-rc-obs.after');
+      if(b) b.classList.remove('struck');
+      if(a) a.classList.remove('reveal');
+    });
+  }
+
   /* 02 屏：进屏时把图纸"画"一遍。实线按真实长度描边（dashoffset 从 L 到 0），
      虚线 / 链线 / 填充 / 文字只淡入——给虚线再叠一层 dasharray 会把它的段长抹平，
      那几类就不参与描线。顺序＝SVG 里的书写顺序（图框→网格→接触网→车体→
@@ -18286,6 +18984,12 @@ async function ekSetSaveUpdate(recheck){
       a.onfinish = function(){ try{ a.cancel(); }catch(e){} };
       bpAnims.push(a);
     });
+    /* 图纸描线同样是 rAF 驱动：窗口被遮住时整张图会停在"还没画"的全透明状态，
+      看起来就是一张白纸。1.4s 后强行 cancel 掉所有动画，回到 CSS 原样式。 */
+    later(function(){
+      bpAnims.forEach(function(a){ try{ a.cancel(); }catch(e){} });
+      bpAnims = [];
+    }, 1400);
   }
 
   /* ---------- Swiper ---------- */
@@ -18355,6 +19059,14 @@ async function ekSetSaveUpdate(recheck){
 
     if(mode === 'first' && !REDUCED) playBrand();
     else endBrand();
+
+    /* 深链：#ob-3 直接落在第 4 屏（speed 0，不做翻页动画）。
+       用途是给文档 / QA / 截图指一个具体屏；不带 hash 时行为与原来完全一致。 */
+    var want = /#ob-(\d+)$/.exec(location.hash || '');
+    if(want && sw){
+      var jumpTo = Math.max(0, Math.min(slides.length - 1, Number(want[1]) - 1));
+      if(jumpTo > 0) sw.slideTo(jumpTo, 0);
+    }
   }
 
   function close(){
@@ -18473,6 +19185,20 @@ async function ekSetSaveUpdate(recheck){
       return;
     }
 
+    /* 01 楼层：点一下就钉住（再点一次松开）。钉住时不抢轮转的焦点，
+       鼠标一开就继续走；这是"可玩"，不是"设置"。 */
+    var fl = e.target.closest ? e.target.closest('#ob-tower .ob-floor') : null;
+    if(fl){
+      var fi = Number(fl.getAttribute('data-floor'));
+      TOWER_PIN = (TOWER_PIN === fi) ? null : fi;
+      focusSlab(fi);
+      slabIdx = (fi + 1) % SLAB_NOTES.length;
+      return;
+    }
+    /* 发送键是 <b role=button>，走不到下面的 button 分支 */
+    var send = e.target.closest ? e.target.closest('#ob-chat-send') : null;
+    if(send){ chatSend(); return; }
+
     var b = e.target.closest ? e.target.closest('button') : null;
     if(!b || !OB.contains(b)) return;
     var id = b.id;
@@ -18517,6 +19243,7 @@ async function ekSetSaveUpdate(recheck){
     if(step !== null){ showStep(Number(step)); return; }
 
     if(id === 'ob-detect-run'){ runDetect(); return; }
+    if(id === 'ob-recheck-run'){ rcRunAll(); return; }
 
     var sc = b.getAttribute('data-scope');
     if(sc !== null){ renderScope(sc); return; }
@@ -18537,17 +19264,19 @@ async function ekSetSaveUpdate(recheck){
     var question = b.getAttribute('data-q');
     if(question !== null){ askAI(question); return; }
     if(id === 'ob-demo-ok' || id === 'ob-demo-cancel'){
-      showConfirm(false);
       endType();
       var bb = q('#ob-bubble');
       if(id === 'ob-demo-ok'){
-        /* 点了"知道了"才算这一轮收尾：桌宠的 ✓ 跟回答同时出现，
-           而不是在用户还没点的时候就先撒花 */
+        /* 确认 → 进度条 → 打勾 + 结果行。卡片留在原地把这条走完，
+           比"点一下卡就没、只冒一句 toast"更像真实操作。
+           桌宠的 ✓ 跟回答同时出现，而不是在用户还没点的时候就先撒花。 */
+        confirmDone();
         if(bb) typeText(bb, t(AI_AFTER), 16, function(){
           bb.setAttribute('data-live', '1');
           petState('done');
         });
       } else {
+        showConfirm(false);
         petState('idle');
         if(bb) typeText(bb, t('那就不动，随时可以改主意。'), 16, function(){
           bb.setAttribute('data-live', '1');
@@ -18576,6 +19305,12 @@ async function ekSetSaveUpdate(recheck){
   document.addEventListener('keydown', function(e){
     if(!OB.classList.contains('show')) return;
     if(brandArmed){ e.preventDefault(); endBrand(); return; }
+    /* 在输入框里打字时，方向键是"移光标"不是"翻页"，回车是"发送" */
+    var field = e.target && e.target.id === 'ob-chat-field';
+    if(field){
+      if(e.key === 'Enter'){ e.preventDefault(); chatSend(); }
+      return;
+    }
     if(e.key === 'Escape'){ e.preventDefault(); finish(); return; }
     if(e.key === 'ArrowLeft'){ e.preventDefault(); if(sw) sw.slidePrev(); return; }
     if(e.key === 'ArrowRight'){ e.preventDefault(); if(sw) sw.slideNext(); return; }
@@ -18617,6 +19352,16 @@ async function ekSetSaveUpdate(recheck){
     playBrand();
   }
   try{ bootBrand(); }catch(e){}
+  try{ bindTilt(); }catch(e){}
+  /* 窗口尺寸变了（横竖屏、拖大拖小）目录线要重画：它按真实盒模型量点，
+     不重算就会停在旧位置 */
+  var threadTimer = null;
+  window.addEventListener('resize', function(){
+    clearTimeout(threadTimer);
+    threadTimer = setTimeout(function(){
+      if(OB.classList.contains('show') && cur === slides.length - 1) drawThread();
+    }, 180);
+  });
 })();
 /* web/src/js/95-project-setup.js —— 首屏之后的项目接入向导。
  *

@@ -1642,7 +1642,7 @@
             <div class="ob-kicker"><i></i>单文件环境助手</div>
             <h1 class="ob-display" id="ob-title">EnvKit</h1>
             <p class="ob-tagline">五件事，一个入口</p>
-            <p class="ob-lead">装 Go、配 MySQL、校验链端、拉起服务、排查故障——<br />不用配环境变量，也不用记五条启动命令。</p>
+            <p class="ob-lead">装 Go、配 MySQL、校验链端、拉起服务、排查故障——不用配环境变量，也不用记五条启动命令。</p>
             <div class="ob-actions">
               <button class="ob-primary" id="ob-hero-next">开始导览<span class="ob-arrow">&#8594;</span></button>
               <button class="ob-ghost" id="ob-hero-skip">跳过</button>
@@ -1651,16 +1651,78 @@
               <span>v__APP_VERSION__</span><i></i><span>单文件 · 零依赖</span><i></i><span>Windows</span>
             </div>
           </div>
+          <!-- 右侧：五层控制塔。一层就是"五件事"里的一件，展开的那层露出它自己的
+               三条检测条（grid-rows 0fr→1fr 展开，不用量高度）。楼层自动轮转一圈，
+               指针停在塔上会被"钉住"，鼠标移开再继续走。纯 DOM，无 canvas、无请求。 -->
           <div class="ob-hero-art">
-            <div class="ob-stack" id="ob-stack">
-              <div class="ob-slab s1"><em>01</em><b>环境安装</b><span>Go · Node.js · MySQL</span></div>
-              <div class="ob-slab s2"><em>02</em><b>程序配置</b><span>连接 · 建库 · 导入导出</span></div>
-              <div class="ob-slab s3"><em>03</em><b>链端校验</b><span>FISCO 节点 · WeBASE</span></div>
-              <div class="ob-slab s4 main ob-cut"><b>EnvKit</b><span>一条状态线 · 检测 · 配置 · 链端 · 启动 · AI</span><i class="ob-sheen"></i></div>
+            <div class="ob-tilt" id="ob-tilt">
+              <div class="ob-tower" id="ob-tower">
+                <div class="ob-tower-bar"><i></i><b>EnvKit 控制台</b><em>一条状态线</em></div>
+                <button class="ob-floor on" data-floor="0" type="button">
+                  <span class="ob-fl-no">01</span>
+                  <span class="ob-fl-body">
+                    <span class="ob-fl-hd"><b>环境安装</b><em class="ok">就绪</em></span>
+                    <span class="ob-fl-sub">Go · Node.js · MySQL</span>
+                    <span class="ob-fl-rows">
+                      <span class="ob-fl-r"><u>Go</u><span>1.27.3</span><b>&#10003;</b></span>
+                      <span class="ob-fl-r"><u>Node.js</u><span>22.22.2</span><b>&#10003;</b></span>
+                      <span class="ob-fl-r"><u>MySQL</u><span>8.0.36</span><b>&#10003;</b></span>
+                    </span>
+                  </span>
+                </button>
+                <button class="ob-floor" data-floor="1" type="button">
+                  <span class="ob-fl-no">02</span>
+                  <span class="ob-fl-body">
+                    <span class="ob-fl-hd"><b>程序配置</b><em class="wait">待配置</em></span>
+                    <span class="ob-fl-sub">连接 · 建库 · 导入导出</span>
+                    <span class="ob-fl-rows">
+                      <span class="ob-fl-r"><u>连接</u><span>MySQL :3306</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>建库</u><span>farm</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>导入导出</u><span>config.json</span><b class="dim">—</b></span>
+                    </span>
+                  </span>
+                </button>
+                <button class="ob-floor" data-floor="2" type="button">
+                  <span class="ob-fl-no">03</span>
+                  <span class="ob-fl-body">
+                    <span class="ob-fl-hd"><b>链端校验</b><em class="wait">待校验</em></span>
+                    <span class="ob-fl-sub">FISCO 节点 · WeBASE</span>
+                    <span class="ob-fl-rows">
+                      <span class="ob-fl-r"><u>FISCO</u><span>127.0.0.1:20200</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>WeBASE</u><span>:5002</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>共识视图</u><span>两次读数</span><b class="dim">—</b></span>
+                    </span>
+                  </span>
+                </button>
+                <button class="ob-floor" data-floor="3" type="button">
+                  <span class="ob-fl-no">04</span>
+                  <span class="ob-fl-body">
+                    <span class="ob-fl-hd"><b>程序启动</b><em class="off">未启动</em></span>
+                    <span class="ob-fl-sub">前端 · 后端 · 依赖</span>
+                    <span class="ob-fl-rows">
+                      <span class="ob-fl-r"><u>后端</u><span>:8888</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>前端</u><span>:5173</span><b class="dim">—</b></span>
+                      <span class="ob-fl-r"><u>依赖</u><span>已锁定</span><b>&#10003;</b></span>
+                    </span>
+                  </span>
+                </button>
+                <button class="ob-floor" data-floor="4" type="button">
+                  <span class="ob-fl-no">05</span>
+                  <span class="ob-fl-body">
+                    <span class="ob-fl-hd"><b>AI 助手</b><em class="live">在线</em></span>
+                    <span class="ob-fl-sub">问状态 · 读日志 · 先确认</span>
+                    <span class="ob-fl-rows">
+                      <span class="ob-fl-r"><u>问状态</u><span>只读</span><b>&#10003;</b></span>
+                      <span class="ob-fl-r"><u>读日志</u><span>按分区</span><b>&#10003;</b></span>
+                      <span class="ob-fl-r"><u>写操作</u><span>弹确认卡</span><b class="dim">!</b></span>
+                    </span>
+                  </span>
+                </button>
+              </div>
             </div>
-            <div class="ob-art-note" id="ob-art-note">同一个入口，同一份状态</div>
+            <div class="ob-art-note" id="ob-art-note">环境安装 · Go / Node.js / MySQL 一次装齐</div>
             <div class="ob-hud">
-              <span><b>4</b>步流程</span><i></i>
+              <span><b>5</b>件事</span><i></i>
               <span><b>6</b>项检测</span><i></i>
               <span><b>5</b>日志分区</span><i></i>
               <span><b>1</b>个入口</span>
@@ -1676,9 +1738,14 @@
             <div class="ob-kicker"><i></i>为什么不继续用旧办法</div>
             <h2 class="ob-h">同一判据，测两次</h2>
             <p class="ob-lead">执行完不算完成，同一判据要再过一遍。</p>
+            <!-- 点它：三条判据依次走一遍"扫光 → 划掉旧读数 → 打出新读数 → 盖章"。
+                 纯前端编排，不检测、不发请求，跑完不留状态。 -->
+            <button class="ob-primary ob-sm ob-rc-run" id="ob-recheck-run" type="button">跑一次复检</button>
             <p class="ob-hint">车头 = 当前查看的判据 · 读数为结构示意</p>
           </div>
           <div class="ob-recheck" id="ob-recheck">
+            <!-- 复检时从上往下扫过一遍的光带（纯装饰，pointer-events:none） -->
+            <i class="ob-rc-scan" id="ob-rc-scan" aria-hidden="true"></i>
             <!-- 图纸底：图框 / 四边刻度尺 / 双层网格 / 列车主视图（接触网·车体·
                  转向架·轮对·钢轨）/ 尺寸链 / 剖面填充 / 引线标注 / 图签栏。
                  全部用直线与多边形，不用圆——非等比缩放下圆会变椭圆，而齿轮状
@@ -1993,6 +2060,7 @@
             <div class="ob-rc-head">
               <div class="ob-rc-stamp"><b>×2</b><em>LOOP LINE</em></div>
               <div class="ob-rc-title">上 首测 · 下 复验</div>
+              <div class="ob-rc-pass" id="ob-rc-pass" aria-hidden="true">复检通过</div>
             </div>
             <div class="ob-rc-rows" id="ob-rc-rows">
               <!-- 轨道与车头都是纯装饰：必须 pointer-events:none，否则真鼠标点不到站台 -->
@@ -2159,16 +2227,27 @@
                 <div class="ob-bubble" id="ob-bubble">今天想看点什么？<em>读日志、看状态、重启服务——都会先问你。</em></div>
               </div>
               <div class="ob-confirm ob-bar" id="ob-demo-confirm" hidden>
-                <div class="ob-confirm-bar"><i></i><b>需要你确认</b></div>
+                <div class="ob-confirm-bar"><i></i><b>需要你确认</b><em class="ob-cf-chip" id="ob-cf-chip">待确认</em></div>
                 <p>「重启后端」属于写操作，会先弹这张卡。真实界面里，确认后才执行。</p>
-                <div class="ob-confirm-btns"><button id="ob-demo-ok">知道了（演示）</button><button id="ob-demo-cancel">取消</button></div>
+                <div class="ob-confirm-btns" id="ob-cf-btns"><button id="ob-demo-ok">知道了（演示）</button><button id="ob-demo-cancel">取消</button></div>
+                <!-- 确认之后不是"弹个 toast 就完"：进度条走完、打勾描出来、给一行结果。
+                     依然是演示数据，不会真的重启任何进程。 -->
+                <div class="ob-cf-prog" id="ob-cf-prog" hidden><i></i></div>
+                <div class="ob-cf-done" id="ob-cf-done" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg>
+                  <span id="ob-cf-done-tx">后端已重新拉起 · 耗时 7.8s · 端口 :8080 恢复监听</span>
+                </div>
               </div>
               <div class="ob-questions">
                 <button data-q="read">现在服务都起来了吗？</button>
                 <button data-q="write">帮我重启一下后端</button>
                 <button data-q="explain">这段报错是什么意思？</button>
               </div>
-              <div class="ob-chat-input"><span>问我任何环境问题…</span><b>发送</b></div>
+              <div class="ob-chat-input">
+                <input id="ob-chat-field" type="text" autocomplete="off" spellcheck="false"
+                       placeholder="问我任何环境问题…" />
+                <b id="ob-chat-send" role="button" tabindex="0">发送</b>
+              </div>
             </div>
           </div>
         </div>
@@ -2239,9 +2318,13 @@
             <h2 class="ob-h">从安装页开始</h2>
             <p class="ob-lead">照着做一遍最快。以后想再看完整八屏，「关于」里随时能打开。</p>
           </div>
-          <div class="ob-chapter-grid" id="ob-chapter-grid"></div>
+          <!-- 目录线：一根线按 01→08 蛇形穿过八格（JS 用真实盒模型量点，不写死坐标） -->
+          <div class="ob-chapwrap">
+            <svg class="ob-thread" id="ob-thread" aria-hidden="true"><path id="ob-thread-path" d=""></path></svg>
+            <div class="ob-chapter-grid" id="ob-chapter-grid"></div>
+          </div>
           <div class="ob-end-stats">
-            <span><b>8</b> 屏</span><i></i><span><b>约 90</b> 秒</span><i></i><span>全部是演示数据</span>
+            <span><b data-count="8">8</b> 屏</span><i></i><span><b data-count="90" data-pre="约 ">约 90</b> 秒</span><i></i><span>全部是演示数据</span>
           </div>
           <div class="ob-actions ob-actions-end">
             <button class="ob-primary" id="ob-cta-install">去看安装页<span class="ob-arrow">&#8594;</span></button>
