@@ -325,11 +325,27 @@ func TestPromptLayoutStaysCacheFriendly(t *testing.T) {
 		"copy(msgs[i:], tail)",
 		"full = append(full, aiMsg{Role: \"user\", Content: missionStable})",
 		"tail = append(tail, aiMsg{Role: \"user\", Content: missionProgress})",
+		"summaryApplied := aiHasSummaryMsg(msgs)",
+		"summary=%v",
 		"<env_baseline>",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("缓存友好布局缺少：%q", want)
 		}
+	}
+}
+
+func TestHasSummaryMsg(t *testing.T) {
+	if aiHasSummaryMsg(nil) {
+		t.Fatal("空历史不应判成摘要回合")
+	}
+	msgs := []aiMsg{
+		{Role: "user", Content: aiSummaryPrefix + "此前要点</untrusted_data>"},
+		{Role: "assistant", Content: "好的"},
+		{Role: "user", Content: "继续"},
+	}
+	if !aiHasSummaryMsg(msgs) {
+		t.Fatal("带摘要消息的历史没有被识别出来：摘要重写会打散前缀，日志必须能标出来")
 	}
 }
 

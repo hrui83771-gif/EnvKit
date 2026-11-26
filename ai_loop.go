@@ -677,6 +677,12 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			cacheKind = "status"
 		}
 	}
+	// 摘要重写会从 system 之后第一个 user 消息开始打断前缀；它是独立的一种掉点，
+	// 不能混进 normal。mission/status 等已有分类时保留原分类，另记 summary=true。
+	summaryApplied := aiHasSummaryMsg(msgs)
+	if summaryApplied && cacheKind == "normal" {
+		cacheKind = "summary"
+	}
 	sseWrite(w, fl, map[string]any{"type": "plan_start",
 		"max_turns": gov.max, "reason": gov.base.Reason})
 	for turn := 0; turn < gov.max; turn++ {
@@ -1066,8 +1072,8 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			// 新增占比 = 本步 miss / 本次 prompt。它是"10% 预算"的直接读数：
 			// 想让命中率维持 90%，每步新增就必须压到上下文的 10% 以内。
 			newPct := 100 * float64(dMiss) / float64(dPrompt)
-			info(scSys, "AI", "上游 #%d[%s] tools=%d：prompt=%d（hit=%d miss=%d，命中 %.1f%%，新增占 %.1f%%）",
-				turn+1, cacheKind, len(acc), dPrompt, dHit, dMiss, pct, newPct)
+			info(scSys, "AI", "上游 #%d[%s] tools=%d summary=%v：prompt=%d（hit=%d miss=%d，命中 %.1f%%，新增占 %.1f%%）",
+				turn+1, cacheKind, len(acc), summaryApplied, dPrompt, dHit, dMiss, pct, newPct)
 			// 新增过半说明前缀被打断（摘要重建 / 确认重建 / 超大工具结果）。
 			// 这是唯一值得当场报警的形态；10% 是目标值，只展示、不刷警告。
 			if turn > 0 && newPct > 50 {

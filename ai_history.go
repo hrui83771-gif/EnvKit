@@ -208,6 +208,18 @@ func aiIsSummaryMsg(m aiMsg) bool {
 	return m.Role == "user" && strings.HasPrefix(m.Content, aiSummaryMark)
 }
 
+// aiHasSummaryMsg 本次请求是否带着滚动摘要。摘要消息一旦被重写，它在
+// system 之后的第一个位置就变了，后面的历史会整段未命中；日志必须能把它
+// 和普通“新问题/大工具结果”区分开，否则永远不知道掉点是哪一种。
+func aiHasSummaryMsg(msgs []aiMsg) bool {
+	for _, m := range msgs {
+		if aiIsSummaryMsg(m) {
+			return true
+		}
+	}
+	return false
+}
+
 // aiSummarizeHistory 把历史头部压缩成要点备忘（非流式，一次调用）。
 //
 // 走**杂活模型**（aiUtilityModel）：这是唯一一处"用户看不见、失败也无感"的调用，
