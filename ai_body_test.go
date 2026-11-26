@@ -54,19 +54,22 @@ func TestChatBodyReachesLoopIntact(t *testing.T) {
 		t.Fatal("上游一次都没被调用")
 	}
 	ms := got[0]
-	// 循环把 system 放在最前，并把环境快照插在**真实提问之前**（不能垫最后，
-	// 否则模型最后看到的是一条“这不是用户发言”的机器数据）。
-	if len(ms) < 5 {
+	// 循环把 system 放在最前、基线紧随其后，并把环境快照插在**真实提问之前**
+	// （不能垫最后，否则模型最后看到的是一条“这不是用户发言”的机器数据）。
+	if len(ms) < 6 {
 		t.Fatalf("请求体被吞了：上游只收到 %d 条消息", len(ms))
 	}
 	if ms[0].Role != "system" {
 		t.Fatalf("第 1 条应当是 system，实际 %q", ms[0].Role)
 	}
-	if ms[1].Content != "第一句" || ms[2].Content != "第二句" {
-		t.Fatalf("历史对话被改动：%q / %q", ms[1].Content, ms[2].Content)
+	if !strings.HasPrefix(ms[1].Content, "（系统注入的项目与组件基线") {
+		t.Fatalf("第 2 条应当是固定基线，实际 %q", ms[1].Content)
 	}
-	if !strings.HasPrefix(ms[3].Content, "（系统注入的当前环境快照") {
-		t.Fatalf("快照应在真实提问之前，实际第 4 条：%q", ms[3].Content)
+	if ms[2].Content != "第一句" || ms[3].Content != "第二句" {
+		t.Fatalf("历史对话被改动：%q / %q", ms[2].Content, ms[3].Content)
+	}
+	if !strings.HasPrefix(ms[4].Content, "（系统注入的当前环境快照") {
+		t.Fatalf("快照应在真实提问之前，实际第 5 条：%q", ms[4].Content)
 	}
 	if ms[len(ms)-1].Content != "第三句" {
 		t.Fatalf("最后一条必须是真实提问，实际 %q", ms[len(ms)-1].Content)
@@ -116,10 +119,11 @@ func TestBodyRecoveredFromHeader(t *testing.T) {
 		t.Fatal("上游一次都没被调用（说明空 body 直接把回合掐了）")
 	}
 	ms := got[0]
-	if len(ms) < 5 {
-		t.Fatalf("应当恢复 3 条历史（+system+快照），实际只有 %d 条", len(ms))
+	if len(ms) < 6 {
+		t.Fatalf("应当恢复 3 条历史（+system+基线+快照），实际只有 %d 条", len(ms))
 	}
-	if ms[1].Content != "第一句" || ms[len(ms)-1].Content != "第三句" {
-		t.Fatalf("恢复出来的上下文不对：%q / %q", ms[1].Content, ms[len(ms)-1].Content)
+	if !strings.HasPrefix(ms[1].Content, "（系统注入的项目与组件基线") ||
+		ms[2].Content != "第一句" || ms[len(ms)-1].Content != "第三句" {
+		t.Fatalf("恢复出来的上下文不对：%q / %q / %q", ms[1].Content, ms[2].Content, ms[len(ms)-1].Content)
 	}
 }

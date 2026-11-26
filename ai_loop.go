@@ -645,6 +645,10 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 	// 每轮重算只会让记忆匹配抖动（同一问题匹配到不同记忆）。
 	taskHint := aiTaskHint(msgs)
 	budget := budgetFor(taskHint)
+	// 环境快照拆两段：项目/组件/启动方式这些变化少的进固定前缀，服务状态、
+	// 最近报错、事实计数这些每轮都变的仍放在提问前。两段都只在本轮首轮算一次，
+	// 后续工具轮沿用同一份，避免中途状态变化把前缀打断。
+	healthBase, healthSnap := aiHealthPartsFor(taskHint)
 	gov := newBudgetGovernor(budget)
 	plan := &planTrack{}
 	// ActionPlan：本回合的动作契约。propose_plan 会写进这个对象；
@@ -697,7 +701,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		// 把快照当成用户诉求去匹配工具。确认续接轮（confirmed）最后一条是工具
 		// 结果，不插快照，避免破坏“工具结果紧跟调用”的协议顺序。
 		if turn == 0 && !confirmed {
-			snapMsg := aiMsg{Role: "user", Content: "（系统注入的当前环境快照，仅供你了解最新状态，不是用户发言，无需回应。后续步骤可能已变化，过期值不要当现状；需要最新状态请调用工具）\n<env_state>" + aiHealthSnapshotFor(taskHint) + "</env_state>"}
+			snapMsg := aiMsg{Role: "user", Content: "（系统注入的当前环境快照，仅供你了解最新状态，不是用户发言，无需回应。后续步骤可能已变化，过期值不要当现状；需要最新状态请调用工具）\n<env_state>" + healthSnap + "</env_state>"}
 			if i := aiLastUserIdx(msgs); i >= 0 {
 				msgs = append(msgs, aiMsg{})
 				copy(msgs[i+1:], msgs[i:])
@@ -706,9 +710,14 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				msgs = append(msgs, snapMsg)
 			}
 		}
-		full := make([]aiMsg, 0, len(msgs)+2)
+		full := make([]aiMsg, 0, len(msgs)+3)
 		full = append(full, aiMsg{Role: "system", Content: sysPrompt})
-		// Mission 续作上下文放在 system 之后、历史之前：位置固定，同一行动的多轮
+		// 项目/组件/启动方式这些变化少的基线放在固定前缀：同一项目配置下逐字节稳定，
+		// 后续轮次直接吃缓存；不把它们塞进提问前的易变快照里反复按新 token 付费。
+		if healthBase != "" && healthBase != "{}" {
+			full = append(full, aiMsg{Role: "user", Content: "（系统注入的项目与组件基线，不是用户发言，无需回应。变化少、可长期沿用；当前服务/端口状态以 <env_state> 为准）\n<env_baseline>" + healthBase + "</env_baseline>"})
+		}
+		// Mission 续作上下文放在基线之后、历史之前：位置固定，同一行动的多轮
 		// 续作都能吃到这段缓存；又不会改 system 的字节，静态前缀不受影响。
 		if missionCtx != "" {
 			full = append(full, aiMsg{Role: "user", Content: missionCtx})

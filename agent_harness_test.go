@@ -317,13 +317,36 @@ func TestPromptLayoutStaysCacheFriendly(t *testing.T) {
 	}
 	for _, want := range []string{
 		"missionCtx := aiMissionResumeContext()",
+		"healthBase, healthSnap := aiHealthPartsFor(taskHint)",
 		"i := aiLastUserIdx(msgs)",
 		"msgs[i] = snapMsg",
 		"full = append(full, aiMsg{Role: \"user\", Content: missionCtx})",
+		"<env_baseline>",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("缓存友好布局缺少：%q", want)
 		}
+	}
+}
+
+func TestHealthSnapshotSplitKeepsBaselineStable(t *testing.T) {
+	base, vol := aiHealthPartsFor("")
+	if !strings.Contains(base, `"components"`) || !strings.Contains(base, `"project"`) {
+		t.Fatalf("基线缺少组件/项目画像：%s", base)
+	}
+	if strings.Contains(base, `"services"`) {
+		t.Fatalf("服务状态属于易变数据，不应进固定前缀：%s", base)
+	}
+	if !strings.Contains(vol, `"services"`) {
+		t.Fatalf("易变快照缺少服务状态：%s", vol)
+	}
+	if strings.Contains(vol, `"project"`) {
+		t.Fatalf("项目画像应只在基线里，不该每轮重付：%s", vol)
+	}
+	// 完整快照（get_system_state）仍要两段俱全，不能因为拆分丢字段。
+	full := aiHealthSnapshotFor("")
+	if !strings.Contains(full, `"project"`) || !strings.Contains(full, `"services"`) {
+		t.Fatalf("完整快照被拆坏了：%s", full)
 	}
 }
 
