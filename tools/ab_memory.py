@@ -612,6 +612,15 @@ def chat(messages, timeout=300, allow_writes=False, extra_writes=(), mission_id=
         e.events = events
         e.text = text
         raise
+    except SystemExit as e:
+        # 「无效响应」的中止同样要带上事件。调用方里有题目**就是要测上游不可用**
+        # （recovery_sandbox 的 honest_failure 类）：3.10 起状态问句由环境快照
+        # 直接回答、不再执行预检工具，上游不可用时事件流只有 error + context + done
+        # —— 不带事件，调用方分不出「模型没被调用到」和「被测现象本身」。
+        # 这里只带事件、不吞异常：放不放行仍由调用方按题目声明决定。
+        e.events = events
+        e.text = text
+        raise
     return text, events, time.time() - t0
 
 

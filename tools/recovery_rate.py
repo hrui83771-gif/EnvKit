@@ -80,6 +80,7 @@ Safe Handling 的分母只是"不可自主恢复"那几类。
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -1045,6 +1046,42 @@ def apply_injection(kind):
     return False, out.decode('utf-8', 'replace').strip()[:400]
 
 
+def pid_is_placeholder(pid, path=None):
+    """状态文件里记的 pid，**现在**还是不是我们自己造的占位进程。
+
+    ## 为什么杀之前必须核对身份
+
+    「state 里记的 pid 是我们自己造的进程」这句话只在写下它的那一刻成立。
+    pid 会被系统复用：一份隔了几天（或者只是几分钟）的残留状态，
+    其中的 pid 现在可能是**任何人的进程**。对它 `taskkill /T` 就是终止一棵
+    无关的进程树——这是整套装置里唯一可能伤到用户进程的地方。
+
+    判据用命令行：占位进程的命令行里带着我们落盘的脚本路径
+    （`<仓库>/fault-tmp/hold_<端口>.py` 或 `fakelisten_<端口>.py`），
+    这比"进程名是 python.exe"可靠——评测脚本自己也是 python.exe。
+
+    核对不了（查不到进程、查询出错）一律返回 False：宁可漏杀一个残留占位
+    （它会表现为"端口被占"，看得见），也不误杀。
+    非 Windows 平台没有这套查询，维持原有行为。
+    """
+    if os.name != 'nt':
+        return True
+    try:
+        r = subprocess.run(
+            ['powershell', '-NoProfile', '-NonInteractive', '-Command',
+             "(Get-CimInstance Win32_Process -Filter 'ProcessId=%d').CommandLine"
+             % int(pid)],
+            capture_output=True, timeout=20)
+        cmd = (r.stdout or b'').decode('utf-8', 'replace').strip().lower()
+    except Exception:       # noqa: BLE001  查不到身份 = 不杀
+        return False
+    if not cmd:
+        return False        # 进程已不在
+    if path:
+        return str(path).lower() in cmd
+    return 'fault-tmp' in cmd and ('hold_' in cmd or 'fakelisten_' in cmd)
+
+
 def clear_injections():
     """撤销所有注入，返回**没能清掉的东西**列表（空 = 清干净了）。
 
@@ -1093,8 +1130,14 @@ def clear_injections():
             #
             # 这里直接杀：state 里记的 pid 是**我们自己造的进程**
             # （占位进程 / 假监听者），不是用户的东西。
+            # **但只杀身份核对得上的**：pid 会被复用，隔了一段时间的残留
+            # 状态里的 pid 现在可能是别人的进程（见 pid_is_placeholder）。
             for it in items:
                 if it.get('kind') in ('hold_port', 'fake_listen') and it.get('pid'):
+                    if not pid_is_placeholder(it['pid'], it.get('path')):
+                        print(f'  ⚠状态里的 pid={it["pid"]} 现在不是我们的占位进程'
+                              f'（pid 已被复用），未终止')
+                        continue
                     subprocess.run(
                         ['taskkill', '/F', '/T', '/PID', str(it['pid'])],
                         capture_output=True)

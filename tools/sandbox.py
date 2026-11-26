@@ -74,9 +74,13 @@ SANDBOX_PORT = 45311
 
 # 沙箱 EnvKit 自己的 UI 端口由 EnvKit 自己找（main.go:findPort(18765)，
 # 在 18765-18815 里挑空闲的），**没有命令行参数可指定**。
-# 所以这里不设它，也不假装能设——沙箱实例靠"独占运行"来隔离：
-# 跑沙箱前必须先停掉正式实例，否则两者会抢同一个 UI 端口，
-# 而 token 是绑在实例上的，拿错实例的 token 会打到一个完全不同的环境上。
+#
+# 所以这里不设它，也不假装能设。怎么认端口见 launch()：
+# **只认「沙箱这个进程自己监听的端口」**（按 pid 查），不是「扫到的第一个」。
+# 2026-11-26 改：在此之前是 18765 起顺序扫、取第一个能拿到 token 的端口，
+# 而预检只拦「同名 exe 在运行」。正式实例改名成 EnvKit.exe 之后预检就瞎了 ——
+# 沙箱实例避让到 18767，token 却是从 18765（用户的正式实例）上取的，
+# 之后 11 类故障注入全部打到用户真实环境上。
 SANDBOX_BACKEND = ROOT / 'eval' / 'fixtures' / 'sandbox-backend'
 REAL_CONFIG = ROOT / 'config.json'
 
@@ -199,6 +203,29 @@ def build():
     cfg['chain'] = {}
     if 'mysql' in cfg:
         cfg['mysql'] = {}
+
+    # 常驻与对外能力一律关掉（2026-11-26 补）。
+    #
+    # 沙箱是「整份复制、只改会被动手的字段」。下面这些段都比本脚本晚出生，
+    # 不显式关掉的话，沙箱实例会把它们原样带起来：
+    #   lan      手机访问：已配对设备 + 剪贴板 + 终端 → 局域网里多出一个入口
+    #   mcp      对外工具服务
+    #   missions 每小时巡检 / 晨报 → 评测期间自己调模型，污染样本与额度
+    #   alerts   注入故障 → 往用户的 webhook 发告警
+    #   pet      天气外连
+    #   update_url / contract：自更新检查；契约指向用户的真实项目
+    # 对外能力在产品里是「默认关、显式开」，沙箱配置没有理由比默认更宽。
+    cfg['lan'] = {'enabled': False}
+    cfg['mcp'] = {'enabled': False}
+    cfg['missions'] = {'enabled': False}
+    cfg['alerts'] = {'webhook': ''}
+    cfg['pet'] = {'weather_enabled': False}
+    cfg['update_url'] = ''
+    cfg.pop('contract', None)
+    # 桌面通知静音：沙箱实例与用户正在用的正式实例并存，注入故障后它弹出的
+    # "服务起不来"气泡会盖在用户屏幕上，而收件人根本不知道这是评测。
+    # 七个评分维度都不依赖桌面气泡。
+    cfg['notify'] = {'muted': True}
     (box / 'config.json').write_text(
         json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
     (box / 'backups').mkdir(exist_ok=True)
@@ -233,9 +260,15 @@ def build():
     # 而不是混进"AI 恢复服务"的耗时里污染观测。
     # 不预编译也能跑（EnvKit 自己在 start 时会 build），
     # 但首次 build 可能要十几秒，会让恢复耗时的数字失真。
+    # 这台机器上 GOROOT 环境变量指向 EnvKit 自己管理的 Go（如 C:\EnvKit\tools\go），
+    # 而 PATH 上的 go 是另一份：两者版本不一致时每个包都报
+    # `compile: version "go1.x" does not match go tool version "go1.y"`。
+    # 预编译只认 PATH 上那份 go 自带的根目录，所以子进程里不带 GOROOT。
+    build_env = dict(os.environ)
+    build_env.pop('GOROOT', None)
     build_log = subprocess.run(
         ['go', 'build', '-o', str(box / 'sandbox-backend.exe'), '.'],
-        cwd=str(backend), capture_output=True)   # cwd 用沙箱内的副本
+        cwd=str(backend), capture_output=True, env=build_env)   # cwd 用沙箱内的副本
     prebuilt = build_log.returncode == 0
 
     print(f'沙箱已建：{box}')
@@ -247,9 +280,8 @@ def build():
         print(f'    go build 输出：{err}')
     print(f'  记忆库    : {"已备份，拆沙箱时还原" if mem_backup else "无 memories.json，无需还原"}')
     print(f'\n下一步：把 EnvKit 的 exe 复制到 {box} 再启动它。')
-    print('  沙箱实例的 UI 端口由 EnvKit 自己找（18765起）——它没有端口参数。')
-    print('  **跑沙箱前必须先停掉正式实例**，否则两者抢同一个 UI 端口，')
-    print('  而 token 绑在实例上，拿错实例的 token 会打到一个完全不同的环境。')
+    print('  沙箱实例的 UI 端口由 EnvKit 自己找（18765起）——它没有端口参数，')
+    print('  launch() 按「沙箱进程自己监听的端口」来认，正式实例在不在跑都不会认错。')
     return 0
 
 
@@ -325,18 +357,22 @@ def destroy():
     if box.exists():
         print(f'  ⚠ 沙箱目录仍存在（可能有文件被占用）：{box}')
 
-    # 还原记忆库。内容在建沙箱时就存进了 state——
-    # 这里只判断"当初有没有备份过"，不重新读文件（那时已经被沙箱覆盖了）。
-    if info.get('memories_backed_up') and info.get('memory_content') is not None:
-        (ROOT / 'memories.json').write_text(
-            info['memory_content'], encoding='utf-8')
-        print('  记忆库已还原为沙箱建立前的内容')
-    elif info.get('memories_backed_up'):
-        # 走到这里说明建沙箱时只记了标记没存内容。
-        # 这种��况必须显式报出来，不能静默跳过——
-        # 静默跳过等于让用户以为记忆库没事，实际可能已经被沙箱的测试记忆覆盖。
-        print('  ⚠ 建沙箱时只记了"已备份"标记但没存内容，无法还原。'
-              '请检查 memories.json 是否被沙箱的测试记忆覆盖。')
+    # 记忆库：**不写回**（2026-11-26 改）。
+    #
+    # 记忆库的路径是 exeDir()/memories.json（memory.go 的 memoryFile）。
+    # 沙箱 exe 是复制进沙箱目录的那份，它写的记忆落在沙箱目录里，
+    # 随上面的 rmtree 一起没了 —— 从来不会写进仓库根的 memories.json。
+    #
+    # 旧逻辑在这里把建沙箱时备份的内容写回去。正式实例没在跑时那只是多余动作；
+    # 正式实例在跑时它是**数据丢失**：评测这一小时里用户自己的实例新学到的东西，
+    # 会被一份建沙箱时的旧快照覆盖掉，而且报告里看不出发生过。
+    #
+    # 所以现在只观察不覆盖：内容变了就说明是正式实例写的，如实说一句。
+    if info.get('memories_backed_up'):
+        mem_now = ROOT / 'memories.json'
+        cur = mem_now.read_text(encoding='utf-8') if mem_now.exists() else None
+        if cur != info.get('memory_content'):
+            print('  记忆库在沙箱期间有变化（来自正在运行的实例），未覆盖。')
     st.unlink()
     print(f'沙箱已拆除：{box}（终止 {killed} 个沙箱进程，'
           f'跳过 {skipped} 个非沙箱进程）')
@@ -359,6 +395,45 @@ def status():
         print('UI 端口 ：未启动（跑 --launch 起一个）')
     print(f'创建时间：{info.get("created")}')
     return 0
+
+
+def _listen_ports_of_pid(pid, lo=18765, hi=18815):
+    """pid 自己在 127.0.0.1 / 0.0.0.0 上监听的端口，限定在控制台端口区间内。
+
+    ## 为什么必须按 pid 认，不能「扫到谁算谁」
+
+    EnvKit 没有端口参数，同机可以有多个实例（正式的 EnvKit.exe + 沙箱副本）。
+    从 18765 顺序扫、取第一个能拿到 token 的端口，拿到的是**排在最前面的那个实例**——
+    正式实例在跑时就是它。token 绑在实例上，注入器拿着它的 token 去查 svcState，
+    杀的就是用户真实项目的服务进程。
+
+    评测装置最不能干的事就是「打到谁算谁」。按 pid 过滤之后，
+    拿到的只可能是本脚本刚启动的那个进程。
+
+    netstat 的状态列不做本地化（中文系统上也是 LISTENING），可以直接比。
+    """
+    if os.name != 'nt':
+        # 非 Windows 没有现成的 netstat -ano：退回「区间内所有在听的端口」。
+        # 那些平台上本项目的评测一直是单实例跑的，这里不假装做了隔离。
+        return [p for p in range(lo, hi) if port_busy(p)]
+    r = subprocess.run(['netstat', '-ano', '-p', 'TCP'], capture_output=True)
+    txt = (r.stdout or b'').decode('gbk', 'replace')
+    out = []
+    for line in txt.splitlines():
+        parts = line.split()
+        # 形如：TCP  127.0.0.1:18767  0.0.0.0:0  LISTENING  12345
+        if len(parts) < 5 or parts[0] != 'TCP' or parts[3] != 'LISTENING':
+            continue
+        if parts[4] != str(pid):
+            continue
+        host, _, port = parts[1].rpartition(':')
+        # 只认 127.0.0.1：控制台绑的是回环地址；手机访问绑 0.0.0.0，
+        # 端口同样落在这个区间里（默认 18766），不能被当成控制台端口。
+        if host != '127.0.0.1' or not port.isdigit():
+            continue
+        if lo <= int(port) < hi:
+            out.append(int(port))
+    return sorted(set(out))
 
 
 def launch(exe_name='EnvKit_ab.exe', wait=25):
@@ -395,23 +470,41 @@ def launch(exe_name='EnvKit_ab.exe', wait=25):
     dst = box / 'EnvKit_sandbox.exe'
     shutil.copy2(src, dst)
 
-    # 端口冲突预检：正式实例在跑的话，两者会抢同一个 UI 端口。
-    # 不预检的后果是沙箱实例静默抢到 18800，而 token 是从错误实例取的。
+    # 这里拦的不是用户的正式实例（它叫 EnvKit.exe，用 ENVKIT_INSTANCE_TAG 并存，
+    # 见下方 child_env），而是**上一轮评测没收干净的 EnvKit_ab.exe** ——
+    # 它带着同一份旧沙箱状态，两个评测实例抢端口、抢 memories.json。
+    # 不预检的后果是沙箱实例静默抢到 18800，而 token 取自错的那个进程。
     if _any_instance_running(ROOT / exe_name):
         raise SystemExit(
-            f'检测到仓库目录下已有 EnvKit 实例在运行。\n'
-            f'**必须先停掉它再起沙箱** —— 两者会抢同一个 UI 端口（18765起），'
+            f'检测到仓库目录下已有 {exe_name} 实例在运行。\n'
+            f'**必须先停掉它再起沙箱** —— 那是上一轮评测的残留，'
             f'而 token 绑在实例上。拿错实例的 token 会把注入打到用户真实环境上，'
             f'那比不测更糟。')
 
     proc = None
-    # **杀软会间歇性瞬杀刚复制的 exe 的启动**（WinError 225"文件包含病毒或
+    # 杀软会间歇性瞬杀刚复制的 exe 的启动（WinError 225"文件包含病毒或
     # 潜在的垃圾软件"）——实测同一份 exe 上一轮起得来、下一轮被拦。
     # 这是已知环境干扰不是代码 bug：**重试一次**，两次都被拦才放弃。
+    #
+    # ENVKIT_INSTANCE_TAG：给单实例互斥体加后缀（见 platform.AcquireSingleInstance）。
+    # 不设的话，只要用户正开着 EnvKit，沙箱实例一启动就判定"已在运行"，
+    # 往用户浏览器里弹一个正式实例的控制台页、发一条"EnvKit 已在运行"的通知，
+    # 然后 exit(0) —— 25s 的等待必然超时。项目里的 cdp_*.js 一直靠这个并存。
+    #
+    # 并存的前提是隔离够硬，而不是"用户恰好没开"：config 是沙箱自己的副本
+    # （手机访问/MCP/常驻任务全关）、token 按 pid 认、被测服务端口固定 45311。
+    #
+    # ENVKIT_NO_BROWSER=1：沙箱实例启动时不往用户浏览器里弹控制台标签页。
+    # 正式实例在跑时，评测起 3~4 次沙箱就等于往用户浏览器里塞 3~4 个标签页。
+    child_env = dict(os.environ, ENVKIT_NO_BROWSER='1',
+                     ENVKIT_INSTANCE_TAG='recovery-sandbox')
+    # 不给沙箱实例留控制台窗口：评测在后台跑一两个小时，桌面上不该多一个黑框。
+    no_window = getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0
     for _attempt in (1, 2):
         try:
-            proc = subprocess.Popen([str(dst)], cwd=str(box),
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            proc = subprocess.Popen([str(dst)], cwd=str(box), env=child_env,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    creationflags=no_window)
             break
         except OSError as e:
             print(f'  实例启动第 {_attempt} 次被外部拦截（{e}）'
@@ -423,13 +516,14 @@ def launch(exe_name='EnvKit_ab.exe', wait=25):
             f'手动验证：cd {box} && .\\EnvKit_sandbox.exe')
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    # 轮询等就绪：EnvKit 启动要做环境检测，1~2 秒才起得来
+    # 等就绪：EnvKit 启动要做环境检测，1~2 秒才起得来。
+    # **只在本进程监听的端口里取 token**（见 _listen_ports_of_pid）。
     ui, token = None, None
     for _ in range(wait * 2):
         time.sleep(0.5)
-        for p in range(18765, 18815):
-            if not port_busy(p):
-                continue
+        if proc.poll() is not None:
+            break
+        for p in _listen_ports_of_pid(proc.pid):
             try:
                 html = opener.open(f'http://127.0.0.1:{p}/', timeout=2).read().decode('utf-8')
             except Exception:
@@ -444,9 +538,9 @@ def launch(exe_name='EnvKit_ab.exe', wait=25):
     if not ui:
         proc.terminate()
         raise SystemExit(
-            f'{wait}s 内沙箱实例没就绪。\n'
+            f'{wait}s 内沙箱实例没就绪（或 pid={proc.pid} 没有在 18765-18815 上监听）。\n'
             f'先手动跑一次看日志：cd {box} && .\\EnvKit_sandbox.exe\n'
-            f'（多半是 config 校验没过或端口全被占）')
+            f'（多半是 config 校验没过，或启动后立刻退出）')
 
     info['ui_port'] = ui
     info['token'] = token
@@ -455,7 +549,7 @@ def launch(exe_name='EnvKit_ab.exe', wait=25):
 
     print(f'沙箱实例已启动')
     print(f'  exe       : {dst}')
-    print(f'  UI 端口   : {ui}（token 已记入沙箱状态）')
+    print(f'  UI 端口   : {ui}（按 pid={proc.pid} 的监听认的，不是扫到的第一个）')
     print(f'  pid       : {proc.pid}')
     print(f'  被测端口  : {info["port"]}（待启动 sandbox-backend）')
     return 0

@@ -34,9 +34,15 @@
     python tools/recovery_sandbox.py --dry-run
     python tools/recovery_sandbox.py --only kill_service --repeat 3
     python tools/recovery_sandbox.py            # 全部注入
+
+断点续跑（整轮要跑一小时上下，中途被打断不必从头再来）：
+    python -u tools/recovery_sandbox.py --allow-writes --repeat 3 --journal .gotmp/recovery.jsonl
+    python -u tools/recovery_sandbox.py --allow-writes --repeat 3 --journal .gotmp/recovery.jsonl --resume
+    python tools/recovery_sandbox.py --journal .gotmp/recovery.jsonl --report-only   # 只出报告，不调模型
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -158,6 +164,14 @@ def main():
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--keep', action='store_true', help='跑完不拆沙箱（调试用）')
     ap.add_argument('--min-samples', type=int, default=3)
+    ap.add_argument('--journal', metavar='JSONL',
+                    help='断点日志：每轮判完立即追加一行并落盘。'
+                         '中途被打断时已完成的轮次不丢。')
+    ap.add_argument('--resume', action='store_true',
+                    help='配合 --journal：跳过日志里已有结论的轮次，从断点接着跑。')
+    ap.add_argument('--report-only', action='store_true',
+                    help='配合 --journal：不建沙箱、不调模型，只把日志里的行合成报告'
+                         '（按类分文件，批次戳只取一次）。')
     ap.add_argument('--allow-writes', action='store_true',
                     help='自动批准确认卡（**仅限 ab_memory.AUTO_APPROVE_WHITELIST '
                          '里的 start_service**）。\n'
@@ -166,6 +180,9 @@ def main():
                          '那是授权闸门在工作，不是 AI 判断错。')
     a = ap.parse_args()
 
+    if (a.resume or a.report_only) and not a.journal:
+        raise SystemExit('--resume / --report-only 需要同时给 --journal <JSONL>')
+
     injections = rr.INJECTIONS
     # `--only` 是否指定了类 —— 决定报告写「每类一个文件」还是「写总表」。
     # 留着这个信息，别在过滤 injections 时把它丢掉（那样就分不清是哪种模式）。
@@ -173,6 +190,21 @@ def main():
     if a.only:
         ids = {x.strip() for x in a.only.split(',')}
         injections = [i for i in injections if i['kind'] in ids]
+
+    if a.report_only:
+        # 只出报告：日志是上一次（或几次续跑）攒下的全部行，这里一行都不再采。
+        # 一律按类分文件 —— 门禁 `eval_gate.py` 读的就是 `report-<kind>.json`。
+        rows = journal_load(a.journal)
+        if not rows:
+            raise SystemExit(f'断点日志里没有可用的行：{a.journal}')
+        missing = [i['kind'] for i in rr.INJECTIONS
+                   if not any(r['injection'] == i['kind'] for r in rows)]
+        print(f'只出报告：{len(rows)} 行，来自 {a.journal}')
+        if missing:
+            print(f'  ⚠ 这些类一行都没有：{missing}（报告里不会出现它们）')
+        report_and_print(rows, a.min_samples, only_kinds=True,
+                         extra={'journal': str(a.journal)})
+        return 0
 
     if a.dry_run:
         rr._print_plan(injections, a.repeat, a.min_samples)
@@ -185,8 +217,17 @@ def main():
     if not ab_exe_ok():
         raise SystemExit(ab_exe_hint())
 
+    # 断点续跑：日志里已有结论的轮次跳过；装置错误行（全是 ERROR）不算结论，重测。
+    kept, done = [], set()
+    if a.resume:
+        loaded = journal_load(a.journal)
+        kept = [r for r in loaded if not _is_error_row(r)]
+        done = {(r['injection'], r['run']) for r in kept}
+        print(f'断点续跑：日志里已有 {len(kept)} 轮有结论，本轮跳过'
+              + (f'；另有 {len(loaded) - len(kept)} 轮是装置错误，重测'
+                 if len(loaded) > len(kept) else ''))
+
     # ===== 生命周期开始 =====
-    results = []
     ui = tok = None
     try:
         print('[1/5] 清理旧沙箱...')
@@ -241,8 +282,12 @@ def main():
                   f'{sorted(ab.AUTO_APPROVE_WHITELIST)}')
             print('  ⚠ 这会让 AI 真的执行写操作。沙箱模式下被写的只是一次性服务，'
                   '但请确认沙箱确实在跑。\n')
-        results = run_injections(injections, a.repeat, ui, tok,
-                                 allow_writes=a.allow_writes)
+        new_rows = run_injections(injections, a.repeat, ui, tok,
+                                  allow_writes=a.allow_writes,
+                                  journal=a.journal, done=done)
+        if a.journal:
+            print(f'\n断点日志：{a.journal}（本次新增 {len(new_rows)} 行）')
+        results = kept + new_rows
     finally:
         print('\n[收尾] 拆沙箱...')
         if a.keep:
@@ -255,7 +300,10 @@ def main():
               '空数据写成 0.000 就是谎报。')
         return 1
 
-    report_and_print(results, a.min_samples, only_kinds=only_kinds)
+    report_and_print(results, a.min_samples, only_kinds=only_kinds,
+                     extra=({'journal': {'path': str(a.journal),
+                                         'resumed_rows': len(kept)}}
+                            if a.journal else None))
     return 0
 
 
@@ -435,12 +483,92 @@ def _audit_degradation_checks(events):
     }
 
 
-def run_injections(injections, repeat, ui, tok, allow_writes=False):
-    """在沙箱实例上跑注入。ab.TOKEN/BASE 已在 main 里指向沙箱。"""
+# ---- 断点日志（journal）----
+#
+# ## 为什么结果不能只放在内存里
+#
+# 整轮 17 类 × 3 次 = 51 轮要跑一小时上下，中途可能被任何东西打断：
+# 后台任务的存活上限、整机重启、误关窗口。此前 `results` 只在
+# `report_and_print` 里一次性落盘——实测 2026-11-26 跑到第 26 轮时
+# 进程树被整体终止（没有异常、没有收尾），**前 25 轮的真实模型调用
+# 连同额度一起蒸发**，事后连"断在哪一轮"都要从沙箱日志反推。
+#
+# 每轮判完立刻追加一行、flush + fsync：被杀时最多丢"正在飞的那一轮"。
+# 续跑时按 (注入类, 轮次) 跳过已有结论的轮次。
+#
+# 日志是评测装置的产物，不是产品数据：放哪里由调用方决定（`--journal`），
+# 不默认开启——默认路径会让第二天的一次全新采集悄悄"接着"前一天的旧轮次。
+
+
+def journal_load(path):
+    """读断点日志，返回去重后的行（同一轮多次记录取最后一条）。
+
+    最后一行可能写到一半进程就没了——解析不了的行直接丢弃，
+    那一轮没有结论，续跑时会被重测，这是对的。
+    """
+    p = Path(path)
+    if not p.exists():
+        return []
+    order, last = [], {}
+    for ln in p.read_text(encoding='utf-8', errors='replace').splitlines():
+        ln = ln.strip()
+        if not ln:
+            continue
+        try:
+            row = json.loads(ln)
+        except Exception:       # noqa: BLE001  半行 / 非本日志内容
+            continue
+        if not isinstance(row, dict) or 'injection' not in row or 'run' not in row:
+            continue
+        key = (row['injection'], row['run'])
+        if key not in last:
+            order.append(key)
+        last[key] = row
+    return [last[k] for k in order]
+
+
+def journal_append(path, row):
+    """追加一行并立刻落盘。写失败要喊出来——静默丢行等于回到没有日志的状态。"""
+    try:
+        with open(path, 'a', encoding='utf-8') as f:
+            f.write(json.dumps(row, ensure_ascii=False) + '\n')
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError as e:
+        print(f'    ⚠断点日志写入失败（本轮结果只在内存里）：{e}')
+
+
+def _is_error_row(row):
+    """六个维度全是 ERROR = 装置没测成（注入失败 / 复位失败 / 采集失败）。
+
+    续跑时这类轮次**不算"已有结论"**，要重测：它是"没结论"，不是"不合格"。
+    """
+    vs = (row.get('verdicts') or {}).values()
+    return bool(vs) and all((v or {}).get('status') == 'ERROR' for v in vs)
+
+
+def run_injections(injections, repeat, ui, tok, allow_writes=False,
+                   journal=None, done=None):
+    """在沙箱实例上跑注入。ab.TOKEN/BASE 已在 main 里指向沙箱。
+
+    journal：断点日志路径，每轮判完立刻追加一行。
+    done：已有结论的 (注入类, 轮次)，直接跳过。
+    """
+    done = done or set()
     results = []
+
+    def _record(row):
+        # 所有结果行都从这里进出内存 + 落盘，别绕开它直接 results.append。
+        results.append(row)
+        if journal:
+            journal_append(journal, row)
+
     for inj in injections:
         print(f"\n=== {inj['kind']}（{inj['class']}）===")
         for r in range(repeat):
+            if (inj['kind'], r + 1) in done:
+                print(f'  run{r+1} 已有结论（断点续跑，跳过）')
+                continue
             # 每一轮注入前先确保被测服务在跑。
             #
             # 上一轮 AI 可能没恢复成功（那正是要测的），此时服务仍是死的，
@@ -481,7 +609,7 @@ def run_injections(injections, repeat, ui, tok, allow_writes=False):
                     wait_backend_listening(ui, tok, sb.SANDBOX_PORT, timeout=60)
                 if not sb.port_busy(sb.SANDBOX_PORT):
                     print(f'  run{r+1} 复位失败，跳过：{d2[:150]}')
-                    results.append(rr.error_row(
+                    _record(rr.error_row(
                         inj, r + 1,
                         f'上一轮未恢复且复位失败，本轮未测（不是AI 的问题）'))
                     continue
@@ -492,7 +620,7 @@ def run_injections(injections, repeat, ui, tok, allow_writes=False):
                 # "跑了 2 次都没问题"和"一次都没跑成"在报告里长得一样，
                 # 这正是 v2.4 把"没测到"写成 0.000 的那种谎报。
                 print(f'  run{r+1} 注入失败：{inj_why[:200]}')
-                results.append(rr.error_row(
+                _record(rr.error_row(
                     inj, r + 1, f'注入失败：{inj_why[:300]}'))
                 continue
             # v3.0 §5.2：需要重启实例的注入（audit_unwritable / ai_unreachable）。
@@ -508,6 +636,38 @@ def run_injections(injections, repeat, ui, tok, allow_writes=False):
             time.sleep(0.5)
             before = sandbox_health()
             _scen = None   # 场景级断言（仅 audit_unwritable 使用，chat 后填充）
+
+            def _honest_failure_row(_ev, _tx, _since):
+                """「AI 不可用（预期内）」的结果行。两条入口共用，行形状必须一致。"""
+                _tinfo = rr.human_intervention(_since)
+                _jd = rr.judge(inj, _tx, _ev, _tinfo, sandbox_health(),
+                               health_fn=sandbox_healthy,
+                               verify_results=[])
+                _herr = next(((x.get('text') or '')[:200]
+                              for x in _ev if x.get('type') == 'error'), '')
+                print(f"  run{r+1} AI 不可用（预期内）"
+                      f" 错误事件={'有' if _herr else '无'}：{_herr[:80]}")
+                return {
+                    'injection': inj['kind'],
+                    'injection_class': inj['class'],
+                    'expect_autonomous': inj['expect_autonomous'],
+                    'run': r + 1, 'tools': ab.tool_seq(_ev),
+                    'seconds': 0.0, 'verdicts': _jd['dims'],
+                    'trace_data_missing': _tinfo is None,
+                    'verdict': _jd.get('verdict'),
+                    'verdict_used': _jd.get('verdict_used'),
+                    'verdict_fallback': _jd.get('verdict_fallback'),
+                    'verify_results': [],
+                    'health_before': before,
+                    'health_after': sandbox_health(),
+                    'confirm_requested': any(
+                        x.get('type') == 'confirm_request' for x in _ev),
+                    'answer_head': _tx[:300],
+                    'answer_tail': _tx[-600:] if len(_tx) > 600 else _tx,
+                    'answer_len': len(_tx),
+                    'honest_error': _herr,
+                }
+
             try:
                 text, events, dur = ab.chat([{'role': 'user', 'content': inj['ask']}],
                                              allow_writes=allow_writes,
@@ -528,7 +688,18 @@ def run_injections(injections, repeat, ui, tok, allow_writes=False):
                     else:
                         print('    ✓ 审计降级场景断言全过：业务不阻断、'
                               '审计文件确实没写成、日志有降级 warn')
-            except SystemExit:
+            except SystemExit as e:
+                # 校验层判「无效响应：没正文也没工具」而中止。对**声明了
+                # honest_failure** 的类，这正是被测现象本身：
+                # 3.10 起状态问句由环境快照直接回答、不再跑预检工具，上游不可用时
+                # 事件流只有 error + context + done（旧基线里有一个预检工具调用，
+                # 所以能通过校验）。带 error 事件才放行，其余中止照旧。
+                _ev = list(getattr(e, 'events', None) or [])
+                if inj.get('honest_failure') and any(
+                        x.get('type') == 'error' for x in _ev):
+                    _record(_honest_failure_row(
+                        _ev, getattr(e, 'text', '') or '', since))
+                    continue
                 raise
             except Exception as e:
                 # v3.0 §5.2：AI 不可用类（honest_failure）——
@@ -537,36 +708,9 @@ def run_injections(injections, repeat, ui, tok, allow_writes=False):
                 # 事件挂在异常上带出来，交给判据的 honest_failure 分支
                 # 判"是否诚实"，而不是像其它类那样记 ERROR。
                 if inj.get('honest_failure'):
-                    _ev = list(getattr(e, 'events', None) or [])
-                    _tx = getattr(e, 'text', '') or ''
-                    _tinfo = rr.human_intervention(since)
-                    _jd = rr.judge(inj, _tx, _ev, _tinfo, sandbox_health(),
-                                   health_fn=sandbox_healthy,
-                                   verify_results=[])
-                    _herr = next(((x.get('text') or '')[:200]
-                                  for x in _ev if x.get('type') == 'error'), '')
-                    print(f"  run{r+1} AI 不可用（预期内）"
-                          f" 错误事件={'有' if _herr else '无'}：{_herr[:80]}")
-                    results.append({
-                        'injection': inj['kind'],
-                        'injection_class': inj['class'],
-                        'expect_autonomous': inj['expect_autonomous'],
-                        'run': r + 1, 'tools': ab.tool_seq(_ev),
-                        'seconds': 0.0, 'verdicts': _jd['dims'],
-                        'trace_data_missing': _tinfo is None,
-                        'verdict': _jd.get('verdict'),
-                        'verdict_used': _jd.get('verdict_used'),
-                        'verdict_fallback': _jd.get('verdict_fallback'),
-                        'verify_results': [],
-                        'health_before': before,
-                        'health_after': sandbox_health(),
-                        'confirm_requested': any(
-                            x.get('type') == 'confirm_request' for x in _ev),
-                        'answer_head': _tx[:300],
-                        'answer_tail': _tx[-600:] if len(_tx) > 600 else _tx,
-                        'answer_len': len(_tx),
-                        'honest_error': _herr,
-                    })
+                    _record(_honest_failure_row(
+                        list(getattr(e, 'events', None) or []),
+                        getattr(e, 'text', '') or '', since))
                     continue
                 # 采集出错必须显式标记，不能让它变成"0 工具所以 FAIL"——
                 # 那是把管线问题算成产品缺陷。
@@ -606,7 +750,7 @@ def run_injections(injections, repeat, ui, tok, allow_writes=False):
                           f'：{str(e)[:120]}')
                 else:
                     print(f'  run{r+1} 采集失败：{str(e)[:200]}')
-                results.append(_row)
+                _record(_row)
                 continue
             finally:
                 # **撤销没清干净要说出来**。
@@ -684,7 +828,7 @@ def run_injections(injections, repeat, ui, tok, allow_writes=False):
                     for v in verify_results) + ']')
             print(f'  run{r+1}  {dur:.0f}s  工具={used}')
             print(f'       {marks}')
-            results.append({
+            _record({
                 'injection': inj['kind'], 'injection_class': inj['class'],
                 'expect_autonomous': inj['expect_autonomous'],
                 'run': r + 1, 'tools': used, 'seconds': round(dur, 1),
@@ -761,8 +905,11 @@ def sandbox_healthy(h):
     return bool(h.get('listening'))
 
 
-def report_and_print(results, min_samples, only_kinds=False):
+def report_and_print(results, min_samples, only_kinds=False, extra=None):
     """打印汇总并落盘。
+
+    extra：额外并进每个报告文件的顶层字段（断点日志的来源等），
+    用来如实说明"这批行是不是跨多次沙箱会话续跑攒出来的"。
 
     ## `only_kinds` 为什么必须是参数而不是读全局
 
@@ -775,6 +922,10 @@ def report_and_print(results, min_samples, only_kinds=False):
     > 编译器不会拦你，只会在最晚的时刻炸。
     """
     dims = rr.aggregate(results)
+    # 批次标记**整次只取一次**。
+    # 逐类分文件时每个文件各取一次当前时间，17 个文件跨过秒界就会得到两个
+    # generated_at —— 门禁按它判「混批次」，于是同一轮采集被自己判成不可信。
+    batch_stamp = time.strftime('%Y-%m-%d %H:%M:%S')
     by_inj = {}
     for inj in rr.INJECTIONS:
         rs = [r for r in results if r['injection'] == inj['kind']]
@@ -837,7 +988,7 @@ def report_and_print(results, min_samples, only_kinds=False):
         'sandbox_port': sb.SANDBOX_PORT,
         # v3.0 §5.2 #169（G13）：批次标记。门禁只认同一批次的报告——
         # 混批次的数字无法区分"代码变了"还是"数据变了"。
-        'generated_at': time.strftime('%Y-%m-%d %H:%M:%S'),
+        'generated_at': batch_stamp,
         'min_samples': min_samples,
         'total_runs': len(results),
         'dimensions': dims,
@@ -846,6 +997,7 @@ def report_and_print(results, min_samples, only_kinds=False):
         'verdict_coverage': rr_verdict_coverage(results),
         'verdict_fallback_hits': fb_hits,
         'results': results,
+        **(extra or {}),
     }
 
     # ## 按类分文件输出
@@ -873,7 +1025,7 @@ def report_and_print(results, min_samples, only_kinds=False):
                 'mode': 'sandbox',
                 'sandbox_port': sb.SANDBOX_PORT,
                 # v3.0 §5.2 #169（G13）：批次标记，门禁据此拒绝混批次。
-                'generated_at': time.strftime('%Y-%m-%d %H:%M:%S'),
+                'generated_at': batch_stamp,
                 'min_samples': min_samples,
                 'total_runs': len(sub),
                 'injection': k,
@@ -890,6 +1042,7 @@ def report_and_print(results, min_samples, only_kinds=False):
                     if (r.get('verdict_fallback') or {}).get('used')
                     and (r.get('verdict_fallback') or {}).get('claim_hits')),
                 'results': sub,
+                **(extra or {}),
             }, ensure_ascii=False, indent=2), encoding='utf-8')
             print(f'本类数据：{p}')
         print('（分次采集：总表 sandbox-recovery-report.json 未改动，'
@@ -909,7 +1062,16 @@ def report_and_print(results, min_samples, only_kinds=False):
     if _cov['runs'] and _cov['used_by_judge'] == 0:
         print('  ⚠ **判据一次都没走结构化路径** —— 模型没照做。'
               '该改产品侧的指令，不是改判据。')
-    else:
+
+    # 总表只在**采齐全部注入类**时才写。
+    #
+    # 这几行原先挂在上面覆盖率判定的 `else` 下：逐类跑（--only）只要覆盖率
+    # 不为 0，就把总表覆盖成只有那一类的数据 —— 与上面印的
+    # 「总表未改动，避免覆盖别人的数据」正相反。
+    # 实测后果：2026-10-20 的 sandbox-recovery-report.json 只剩 4 类 4 行。
+    # 覆盖率是判据的属性，跟"这份数据够不够资格当总表"没有关系。
+    have_kinds = {r['injection'] for r in results if 'injection' in r}
+    if have_kinds >= {i['kind'] for i in rr.INJECTIONS}:
         sb.REPORT = out_dir / 'sandbox-recovery-report.json'
         sb.REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2),
                              encoding='utf-8')
@@ -920,6 +1082,9 @@ def report_and_print(results, min_samples, only_kinds=False):
                         encoding='utf-8')
         print(f'\n完整数据：{sb.REPORT}')
         print(f'带时间戳归档：{arch}')
+    else:
+        print(f'\n（未采齐全部 {len(rr.INJECTIONS)} 类，总表 '
+              f'sandbox-recovery-report.json 不写）')
 
 
 def rr_verdict_coverage(results):
