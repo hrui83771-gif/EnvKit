@@ -39,7 +39,10 @@ func aiRepairTurn(msgs []aiMsg) bool {
 	service := containsAny(t, "后端", "前端", "服务", "进程", "接口", "server", "api")
 	fault := containsAny(t, "挂了", "崩了", "没了", "死了", "退出了", "不在了",
 		"起不来", "启动失败", "超时", "卡死", "没响应", "不响应")
-	action := containsAny(t, "恢复", "救", "拉起", "启动", "重启", "修复", "处理", "跑起来")
+	// “处理”不算恢复动作：它太泛，既可能是“处理报错”，也可能是“处理一下”。
+	// 实测 safe_only 的 hold_port 说“帮我看看是什么占着，能不能处理”，
+	// 带上“处理”会让恢复后缀把它推向 start_service，安全处置被确认卡掐断。
+	action := containsAny(t, "恢复", "救", "拉起", "启动", "重启", "修复", "跑起来")
 	return service && fault && action
 }
 

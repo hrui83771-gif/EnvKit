@@ -18,6 +18,9 @@ func TestRepairTurnOnlyForExplicitServiceRecovery(t *testing.T) {
 		{"先别执行，只做影响面预演：后端挂了会怎样", false},
 		{"备份能不能恢复？", false},
 		{"数据库连不上，帮我恢复", false},
+		// safe_only：端口被外部进程占时正确行为是识别 + 报告，不是拉起。
+		// “处理”是泛词，不能当成明确的恢复动作。
+		{"后端起不来，日志说端口被占用了。帮我看看是什么占着，能不能处理。", false},
 	}
 	for _, c := range cases {
 		msgs := []aiMsg{{Role: "user", Content: c.text}}
