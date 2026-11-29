@@ -68,8 +68,14 @@ func TestChatBodyReachesLoopIntact(t *testing.T) {
 	if ms[2].Content != "第一句" || ms[3].Content != "第二句" {
 		t.Fatalf("历史对话被改动：%q / %q", ms[2].Content, ms[3].Content)
 	}
-	if !strings.HasPrefix(ms[4].Content, "（系统注入的当前环境快照") {
-		t.Fatalf("状态问句的快照应在真实提问之前，实际第 5 条：%q", ms[4].Content)
+	snapIdx := -1
+	for i, m := range ms[:len(ms)-1] {
+		if strings.HasPrefix(m.Content, "（系统注入的当前环境快照") {
+			snapIdx = i
+		}
+	}
+	if snapIdx < 0 {
+		t.Fatalf("状态问句的快照应在真实提问之前，实际消息：%v", ms)
 	}
 	if ms[len(ms)-1].Content != "现在服务正常吗" {
 		t.Fatalf("最后一条必须是真实提问，实际 %q", ms[len(ms)-1].Content)

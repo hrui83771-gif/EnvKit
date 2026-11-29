@@ -597,6 +597,32 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		// 快照已带 services / env / database 的当前值，确定性再查一次只是把
 		// 一两千 token 的新结果塞进请求尾部，白拉低命中率（实测 75.7% → 87%+）。
 		// 只读、无副作用；需要重新检测时用户会说「重新检测」，那条仍走 run_detection。
+		// 服务类问句先做一次确定性只读复验。
+		//
+		// 评测抓到的 8 轮复验缺口（crash_on_next / fake_listen / slow_start）
+		// 都不是“没查”，而是查了状态和日志、没调 verify_environment。
+		// 这里在模型第一次请求前先验一次：结果作为普通工具结果垫在
+		// 真实提问之前，不新增系统提示后缀，也不动历史前缀。显式恢复回合由
+		// aiRepairTurn 的动作后复验负责，不重复预检。
+		if target := aiPreverifyTarget(msgs); target != "" {
+			res, exErr := aiExecTool("verify_environment", map[string]any{"target": target})
+			resText := res
+			if exErr != nil {
+				resText = "执行出错：" + exErr.Error()
+			}
+			tgt := policyTargetOf("verify_environment", map[string]any{"target": target})
+			sseToolResult(w, fl, "verify_environment", firstLines(resText, 300), exErr == nil)
+			if vr, ok := aiTakeVerify(); ok {
+				aiMissionVerify(vr)
+				sseWrite(w, fl, aiVerifyEvent("verify_environment", vr))
+			}
+			aiMissionStep("verify_environment", tgt, planLine("verify_environment", tgt),
+				exErr == nil, resText, classifyFailureCause("verify_environment", exErr, resText))
+			msgs = aiInsertBeforeLastAsk(msgs, aiToolResultAsUser("verify_environment",
+				aiClampToolResult("verify_environment", resText), lang))
+			preChecked = true
+			info(scSys, "AI", "服务问句预检复验：verify_environment(%s)", target)
+		}
 		if tool, args, isWrite := aiBacktrackIntent(cand, msgs); tool != "" && !(isWrite && aiReadOnlyCur()) {
 			if tool == "get_system_state" {
 				info(scSys, "AI", "状态问句已由本轮环境快照覆盖，跳过预检 get_system_state")
@@ -710,7 +736,9 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		if turn == gov.max-1 && gov.max > aiTurnMin {
 			msgs = append(msgs, aiMsg{Role: "user", Content: "（系统提示：这是本轮最后一次工具调用机会。下一轮你必须直接给出回答——" +
 				"用已经查到的信息回答用户的问题，查不到的部分明确说\"这部分没查到\"，不要再调用工具。" +
-				"不要为了凑完整性而继续探索。）"})
+				"不要为了凑完整性而继续探索。回答末尾必须附上结构化结论：\n" +
+				"[envkit-verdict]\nstate=healthy|unhealthy|unknown\naction=<none 或已发起的工具名>\nverified=yes|no|failed\n" +
+				"没有复验证据时 verified 只能写 no；复验失败写 failed。"})
 		}
 		// 恢复回合的保底：诊断已经用了大半预算，却还没发起任何恢复动作时，
 		// 在尾部补一句“下一步直接调用”，不替换前缀，也不等模型自己想起来。

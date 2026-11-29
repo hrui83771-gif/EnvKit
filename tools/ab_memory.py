@@ -399,7 +399,44 @@ def _confirm_text(events):
     return [x for x in out if x]
 
 
-def chat_once(messages, confirm=None, timeout=300, mission_id=None, reject_confirm=0):
+def _approve_confirm(ev, events):
+    """就地回执「批准」，让服务端不要在评测里干等 600 秒。
+
+    批准与拒绝是同一个 /api/ai/confirm 端点，只是 `approved` 不同。
+    必须在读到 confirm_request 的当下投递：服务端先发卡、后登记等待者，
+    等 `chat_once` 返回再点已经晚了（那段流会一直挂到 600s 超时）。
+    """
+    body = {'tool_call_id': ev.get('tool_call_id', ''), 'tool': ev.get('tool', ''),
+            'args': ev.get('args') or {}, 'approved': True, 'batch': False}
+    raw_body = json.dumps(body).encode('utf-8')
+    ev2 = {'type': 'eval_confirm_approve', 'tool': ev.get('tool', '')}
+    tries = 0
+    for tries in range(1, 61):  # 60 × 0.5s ≈ 30s 上限
+        req = urllib.request.Request(BASE + '/api/ai/confirm', data=raw_body, method='POST')
+        req.add_header('Content-Type', 'application/json')
+        req.add_header('X-EnvKit-Token', TOKEN)
+        try:
+            with OPENER.open(req, timeout=3) as r:
+                ev2['resp'] = r.read().decode('utf-8', 'replace')[:200]
+            ev2['ok'] = True
+            break
+        except urllib.error.HTTPError as e:
+            ev2['ok'] = False
+            ev2['resp'] = f'HTTP {e.code}'
+            if e.code != 404:
+                break
+        except Exception as e:  # noqa: BLE001
+            ev2['ok'] = False
+            ev2['resp'] = f'{type(e).__name__}: {e}'[:200]
+            break
+        time.sleep(0.5)
+    ev2['tries'] = tries
+    events.append(ev2)
+    return ev2.get('ok')
+
+
+def chat_once(messages, confirm=None, timeout=300, mission_id=None, reject_confirm=0,
+              approve_writes=()):
     """发一轮请求，返回 (文本, 事件列表, 耗时秒)。
 
     confirm 非空时走"确认回执"路径：服务端执行该写工具、把结果交给模型、
@@ -481,6 +518,9 @@ def chat_once(messages, confirm=None, timeout=300, mission_id=None, reject_confi
             if ev.get('type') == 'confirm_request' and reject_confirm > 0:
                 reject_confirm -= 1
                 _reject_confirm(ev, events)
+            elif (ev.get('type') == 'confirm_request'
+                  and ev.get('tool') in (approve_writes or ())):
+                _approve_confirm(ev, events)
     return text, events, time.time() - t0
 
 
@@ -570,14 +610,16 @@ def chat(messages, timeout=300, allow_writes=False, extra_writes=(), mission_id=
     看起来像它什么都没查就动手了。
     """
     t0 = time.time()
+    _approved_tools = (set(AUTO_APPROVE_WHITELIST) | set(extra_writes or ())
+                       if allow_writes else set())
     text, events, _ = chat_once(messages, None, timeout, mission_id,
-                                 reject_confirm=reject_confirm)
+                                 reject_confirm=reject_confirm,
+                                 approve_writes=_approved_tools)
 
     if allow_writes:
         # 本轮的批准集合 = 全局白名单 ∪ 这一类声明的额外工具。
         # **不声明就不批**：extra_writes 由 `INJECTIONS[*]['allowed_writes']` 来，
         # 空集合时行为与 v2.x 完全一致。
-        _approved_tools = set(AUTO_APPROVE_WHITELIST) | set(extra_writes or ())
         # 最多连点 3 次：一次确认后模型可能又想第二个写操作
         for _ in range(3):
             pending = _pending_confirm(events)
@@ -591,7 +633,8 @@ def chat(messages, timeout=300, allow_writes=False, extra_writes=(), mission_id=
             confirm = {'tool_call_id': tid, 'tool': tool,
                        'args': args, 'approved': True}
             text2, events2, _ = chat_once(messages, confirm, timeout, mission_id,
-                                          reject_confirm=reject_confirm)
+                                          reject_confirm=reject_confirm,
+                                          approve_writes=_approved_tools)
             text += text2
             events += events2
 
