@@ -20,7 +20,7 @@ import (
 // configSchemaVersion 当前配置结构版本。
 // 约定：任何"字段改名 / 语义变化 / 默认值变化"都必须 +1，并在 configMigrations 补一条迁移；
 // 否则老配置文件会被静默按新语义解析（这类 bug 不会报错，只会算错）。
-const configSchemaVersion = 2
+const configSchemaVersion = 3
 
 // ---------- 迁移 ----------
 
@@ -55,6 +55,16 @@ var configMigrations = []configMigration{
 		desc: "引入环境契约段（默认关闭，老配置行为不变）",
 		apply: func(c *Config) {
 			c.Contract = nil
+		},
+	},
+	{
+		from: 2,
+		desc: "AI 单轮输出上限旧默认 2048 提至 8192（推理与正文共用预算，2048 实测频繁 finish=length 截断）",
+		apply: func(c *Config) {
+			// 只动旧默认值：用户显式设过的其他值尊重原样。
+			if c.AI != nil && c.AI.MaxTokens == 2048 {
+				c.AI.MaxTokens = 8192
+			}
 		},
 	},
 }

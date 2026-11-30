@@ -58,6 +58,31 @@ func TestMigrateConfigFromNewer(t *testing.T) {
 	}
 }
 
+// TestMigrateMaxTokensLegacyDefault v2→v3 只把旧默认 2048 提至 8192；
+// 用户显式设过的其他值必须原样保留（迁移不是替用户做主）。
+func TestMigrateMaxTokensLegacyDefault(t *testing.T) {
+	c := Config{SchemaVersion: 2, AI: &AIConfig{MaxTokens: 2048}}
+	steps := migrateConfig(&c, 2)
+	if len(steps) == 0 {
+		t.Fatal("v2→v3 应有一条迁移记录")
+	}
+	if c.AI.MaxTokens != 8192 {
+		t.Fatalf("旧默认 2048 应提至 8192，得到 %d", c.AI.MaxTokens)
+	}
+	if c.SchemaVersion != configSchemaVersion {
+		t.Fatalf("版本未推进：%d", c.SchemaVersion)
+	}
+	// 显式自定义值不动
+	c2 := Config{SchemaVersion: 2, AI: &AIConfig{MaxTokens: 4096}}
+	migrateConfig(&c2, 2)
+	if c2.AI.MaxTokens != 4096 {
+		t.Fatalf("用户显式设置的 4096 被改动：%d", c2.AI.MaxTokens)
+	}
+	// AI 段缺失不得 panic
+	c3 := Config{SchemaVersion: 2}
+	migrateConfig(&c3, 2)
+}
+
 func TestNormalizeConfig(t *testing.T) {
 	c := Config{
 		Proxy:    Proxy{HTTP: "127.0.0.1:7890"},

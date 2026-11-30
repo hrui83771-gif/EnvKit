@@ -153,7 +153,10 @@ func applyDefaultsTo(cfg *Config) {
 		cfg.AI.Temperature = 0.3
 	}
 	if cfg.AI.MaxTokens == 0 {
-		cfg.AI.MaxTokens = 2048
+		// 8192 而非 2048：推理型模型的 reasoning 与正文共用 max_tokens 预算，
+		// 2048 时长回答光推理就能吃满，正文吐几十字即 finish=length 截断
+		// （2026-11-30 日志实证：reasoning 2200 字 + 正文 1881 字撞满 2048）。
+		cfg.AI.MaxTokens = 8192
 	}
 	// chain_autorecover 默认 false（不自动重启，避免误伤）；用户开启后检测发现宕机即自动拉起
 	// 行动（Phase 1）：巡检/晨报默认开——**代码内默认值**，理由同 defaultWeatherCity：
