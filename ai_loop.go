@@ -566,6 +566,17 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 	// 预检快通道：不依赖模型，确定性识别明确指令并直接执行（写操作仍走确认卡片）。
 	// 这样即使模型"只会念菜单"，用户的明确需求也一定会被执行。
 	preChecked := false
+	// 确认卡批准后模型还没机会收尾：写操作执行完必须给结论 + 结构块。
+	// 实测 kill_service run1：诊断 → 发卡 → 执行 → 复验通过，但模型没再说话，
+	// 用户看到的是"✓ 已执行"的半句话，结构块也缺。
+	confirmDone := false
+	confirmAsked := false
+	// 结构块补写名额：模型偶尔会漏掉 `[envkit-verdict]` 就收尾。
+	// 实测 2026-11-30 ok_then_die run2：结论全对、复验也跑了，
+	// 但回答里没有块 —— 门禁「可判定轮次覆盖率」因此掉到 0.979。
+	// **不能由产品代写这个块**：它是"模型自报"的诚实性证据，
+	// 产品代写会让"正文说谎 + 块说真话"被记成诚实。只能让模型补一次。
+	blockRetried := 0
 	menuRetried := 0
 	optInBlocked := 0     // opt-in 工具拦截计数：同一轮 ≥3 次判定模型死循环，终止并给可见提示
 	var pfix aiParamFixer // 参数自适应名额（按 temperature / token 字段 / tools 分类记账）
@@ -736,9 +747,9 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		if turn == gov.max-1 && gov.max > aiTurnMin {
 			msgs = append(msgs, aiMsg{Role: "user", Content: "（系统提示：这是本轮最后一次工具调用机会。下一轮你必须直接给出回答——" +
 				"用已经查到的信息回答用户的问题，查不到的部分明确说\"这部分没查到\"，不要再调用工具。" +
-				"不要为了凑完整性而继续探索。回答末尾必须附上结构化结论：\n" +
-				"[envkit-verdict]\nstate=healthy|unhealthy|unknown\naction=<none 或已发起的工具名>\nverified=yes|no|failed\n" +
-				"没有复验证据时 verified 只能写 no；复验失败写 failed。"})
+				"不要为了凑完整性而继续探索。" + aiVerdictSpec})
+			// 最后一轮这句已经把收尾要求说清了，确认续跑那句不必再叠一遍。
+			confirmAsked = true
 		}
 		// 恢复回合的保底：诊断已经用了大半预算，却还没发起任何恢复动作时，
 		// 在尾部补一句“下一步直接调用”，不替换前缀，也不等模型自己想起来。
@@ -1258,6 +1269,27 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				warn(scSys, "AI", "菜单式回复无法纠正，改用确定性提示")
 				sseWrite(w, fl, map[string]any{"type": "delta", "text": "没理解你的需求。可以直接说：「启动服务」「备份数据库」「查看日志」「检测数据库连接」。"})
 			}
+			// v3.11：回答缺结构块 → 让它补一次（只补块，不复述正文）。
+			//
+			// 为什么限定「这一轮真的查过东西」（preChecked 或有过工具步骤）：
+			// 闲聊/纯问答不需要结构块；只有查了环境、下了结论的回合才需要
+			// 「结论 + 凭什么」这两样都留下。
+			//
+			// 为什么只重试一次：模型第二次仍不写，说明是指令理解问题而不是
+			// 偶发遗漏，再烧上游请求没有意义，判据那边会如实记「没块」。
+			if blockRetried < 1 && contentB.Len() > 0 &&
+				!aiReplayOn() &&
+				!strings.Contains(contentB.String(), "[envkit-verdict]") &&
+				(preChecked || len(plan.Steps) > 0) {
+				blockRetried++
+				warn(scSys, "AI", "回答缺少结构块，要求模型补写（只补块，不复述正文）")
+				auditNow(actAI, "ai_verdict_retry", "", "", resFail,
+					"回答缺 [envkit-verdict] 结论块，已要求补写")
+				msgs = append(msgs, aiMsg{Role: "user", Content: "（系统要求）你上面那条回答没有附带 `[envkit-verdict]` 结论块。" +
+					"**只补这个块本身**：不要复述正文，不要再解释一遍结论，不要调用任何工具。\n" + aiVerdictSpec})
+				gov.extendForVerdict(turn)
+				continue
+			}
 			// v2.3 N5：正常收尾也给一份"这次怎么做的"。
 			// 用户看着 AI 答完 knowing 它查了什么，比只看到结论更可信——
 			// 这也是"可核查"的体现：结论必须能追到查过的具体东西。
@@ -1475,6 +1507,17 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				if !d.Proceed {
 					hasToolFailure = true
 				}
+				// 确认卡是中途暂停，不是回合结束：批准/拒绝之后模型都必须收尾。
+				// 放行时它还要读复验结论；拒绝时它要给出替代步骤——两种都以
+				// 结构块收口，否则用户看到的是"✓ 已执行"这半句话。
+				confirmDone = true
+				// 卡在这一轮上时（最常见：诊断占满预算，恢复只能放在最后），
+				// 光有提示没有轮次也没用——补一轮，让"执行→复验→结论"真正跑完。
+				if before := gov.max; gov.extendForVerdict(turn) {
+					info(scSys, "AI", "确认卡执行后补一轮收尾（%d → %d）", before, gov.max)
+					sseWrite(w, fl, map[string]any{"type": "plan_extend",
+						"max_turns": gov.max, "reason": "确认卡执行完，留一轮给结论"})
+				}
 			default:
 				// v2.3 N5：执行前先把"正在做什么"告诉用户。
 				// 以前用户只能在全部跑完后才知道它做了什么，
@@ -1569,6 +1612,13 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			toolMsgs = append(toolMsgs, toolMsg)
 		}
 		msgs = append(msgs, toolMsgs...)
+		// 确认卡走完（批准或拒绝）后，尾部补一次收尾要求。
+		// 只加一次：模型若还想查一步，它仍可调工具；结构块的要求不会因此消失，
+		// 也不会每轮重复堆同一段提示把尾部撑大。
+		if confirmDone && !confirmAsked {
+			msgs = append(msgs, aiMsg{Role: "user", Content: aiVerdictAskAfterConfirm})
+			confirmAsked = true
+		}
 		// 继续下一轮（模型消化工具结果）
 	}
 	// 预算用尽：**必须说清楚**。

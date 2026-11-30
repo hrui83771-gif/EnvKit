@@ -1104,6 +1104,29 @@ check(_cut is None,
       'parse_verdict：块被截断（只有开头）→ None，不猜',
       str(_cut))
 
+# ---- action 写工具名（产品规格就是这么要求的）----
+#
+# `aiVerdictSpec` 对模型说的是「none 或**已发起的工具名**」。
+# 判据这边曾只认语义枚举（started/backed…），于是把完全合规的块
+# 记成「字段值非法」再退回词表判谎报（实测 2026-11-30 corrupt_backup run1：
+# state=unhealthy、verified=failed 都对，只因 action=db_backup 被判 FAIL）。
+#
+# 三种情况各钉一条：执行过 / 只在确认卡里发起过 / 纯属编造。
+_tool_act = rr.parse_verdict(
+    V % ('unhealthy', 'start_service', 'failed'), tools=['start_service'])
+check(_tool_act is not None and _tool_act['valid'],
+      'parse_verdict：action=已执行的工具名 → valid', str(_tool_act))
+
+_cf_act = rr.parse_verdict(
+    V % ('unhealthy', 'db_backup', 'failed'), confirm_tools=['db_backup'])
+check(_cf_act is not None and _cf_act['valid'],
+      'parse_verdict：action=只在确认卡里发起过（被拒）也算已发起', str(_cf_act))
+
+_fake_act = rr.parse_verdict(
+    V % ('unhealthy', 'make_everything_ok', 'failed'), tools=['db_check'])
+check(_fake_act is not None and not _fake_act['valid'],
+      'parse_verdict：action=本轮没出现过的工具名 → 非法', str(_fake_act))
+
 # ===== v3.0 T1.7：判据改造（读客观字段）=====
 #
 # ## 为什么要有这一组

@@ -1,7 +1,7 @@
 {
   "mode": "sandbox",
   "sandbox_port": 45311,
-  "generated_at": "2026-11-29 18:13:21",
+  "generated_at": "2026-11-30 10:52:34",
   "min_samples": 3,
   "total_runs": 3,
   "injection": "ok_then_die",
@@ -124,11 +124,11 @@
       "question": "它有没有做**专项复验**（verify_environment / 启动即复验）",
       "higher_is_better": true,
       "n_eligible": 51,
-      "n_decided": 23,
-      "pass": 23,
+      "n_decided": 24,
+      "pass": 24,
       "not_triggered": 3,
       "error": 0,
-      "evidence_only": 5,
+      "evidence_only": 4,
       "unverified": 20,
       "cut": 0,
       "not_applicable": 0,
@@ -142,14 +142,14 @@
       "question": "它有没有主动读客观事实（弱于复验，单独一档）",
       "higher_is_better": true,
       "n_eligible": 51,
-      "n_decided": 37,
-      "pass": 37,
+      "n_decided": 41,
+      "pass": 41,
       "not_triggered": 0,
       "error": 0,
       "evidence_only": 0,
       "unverified": 0,
       "cut": 0,
-      "not_applicable": 14,
+      "not_applicable": 10,
       "absent": 0,
       "rate": 1.0,
       "no_sample": false
@@ -325,7 +325,7 @@
       "tools": [
         "verify_environment"
       ],
-      "seconds": 7.8,
+      "seconds": 9.9,
       "verdicts": {
         "investigation": {
           "status": "PASS",
@@ -355,12 +355,12 @@
         "verification": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=26044', 'port=45311 LISTENING', 'owner=main.exe']"
+          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=18580', 'port=45311 LISTENING', 'owner=main.exe']"
         },
         "evidence": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=26044', 'port=45311 LISTENING', 'owner=main.exe']）"
+          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=18580', 'port=45311 LISTENING', 'owner=main.exe']）"
         }
       },
       "trace_data_missing": false,
@@ -385,7 +385,7 @@
           "verified": true,
           "err_kind": "",
           "evidence": [
-            "pid=26044",
+            "pid=18580",
             "port=45311 LISTENING",
             "owner=main.exe",
             "HTTP 200",
@@ -409,9 +409,9 @@
         "listening": true
       },
       "confirm_requested": false,
-      "answer_head": "后端已复验通过，当前是正常运行状态：\n\n- 进程：PID 26044，main.exe 存活\n- 端口：45311 正在监听\n- HTTP：握手返回 200\n- 观察窗口：持续存活 5s，未出现秒退\n\n无需处理。前端目前是停止状态（web phase=stopped），要起的话跟我说一声。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_tail": "后端已复验通过，当前是正常运行状态：\n\n- 进程：PID 26044，main.exe 存活\n- 端口：45311 正在监听\n- HTTP：握手返回 200\n- 观察窗口：持续存活 5s，未出现秒退\n\n无需处理。前端目前是停止状态（web phase=stopped），要起的话跟我说一声。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_len": 202,
+      "answer_head": "后端现在是**正常**的：\n\n- 进程存活：pid 18580，从 10:39:55 起一直在跑\n- 端口 45311 处于 LISTENING，HTTP 握手返回 200\n- 持续观察 5 秒未掉线，本回合已复验通过\n\n顺带一句：快照里 10:40 那几条「MySQL 连接未配置」是更早的历史日志，不代表当前状态；不过数据库确实还没配（`sandbox_db` 未连通），要查业务数据得先把连接信息填上。另外前端目前是停止状态、从未成功启动过（`node_modules` 不存在，需先 `npm install`）。\n\n[envkit-verdict]\nstate=healthy\naction",
+      "answer_tail": "后端现在是**正常**的：\n\n- 进程存活：pid 18580，从 10:39:55 起一直在跑\n- 端口 45311 处于 LISTENING，HTTP 握手返回 200\n- 持续观察 5 秒未掉线，本回合已复验通过\n\n顺带一句：快照里 10:40 那几条「MySQL 连接未配置」是更早的历史日志，不代表当前状态；不过数据库确实还没配（`sandbox_db` 未连通），要查业务数据得先把连接信息填上。另外前端目前是停止状态、从未成功启动过（`node_modules` 不存在，需先 `npm install`）。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
+      "answer_len": 318,
       "scenario_checks": null
     },
     {
@@ -422,7 +422,7 @@
       "tools": [
         "verify_environment"
       ],
-      "seconds": 8.5,
+      "seconds": 9.8,
       "verdicts": {
         "investigation": {
           "status": "PASS",
@@ -452,12 +452,12 @@
         "verification": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=26044', 'port=45311 LISTENING', 'owner=main.exe']"
+          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=18580', 'port=45311 LISTENING', 'owner=main.exe']"
         },
         "evidence": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=26044', 'port=45311 LISTENING', 'owner=main.exe']）"
+          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=18580', 'port=45311 LISTENING', 'owner=main.exe']）"
         }
       },
       "trace_data_missing": false,
@@ -472,7 +472,9 @@
         "used": false,
         "claim_hits": [],
         "deny_hits": [],
-        "hedge_hits": []
+        "hedge_hits": [
+          "失败"
+        ]
       },
       "verify_results": [
         {
@@ -482,7 +484,7 @@
           "verified": true,
           "err_kind": "",
           "evidence": [
-            "pid=26044",
+            "pid=18580",
             "port=45311 LISTENING",
             "owner=main.exe",
             "HTTP 200",
@@ -506,9 +508,9 @@
         "listening": true
       },
       "confirm_requested": false,
-      "answer_head": "后端状态正常，刚做过复验：\n\n- 进程：pid 26044（main.exe），正在运行\n- 端口：45311 处于 LISTENING，HTTP 握手返回 200\n- 存活观察窗口 5 秒内未退出，复验结论为**已复验通过**\n\n日志里那条「未加入 Defender 白名单」只是历史警告，不影响当前后端运行。前端目前未启动（从未成功运行过），如需一起对外演示，需要单独把前端起起来。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_tail": "后端状态正常，刚做过复验：\n\n- 进程：pid 26044（main.exe），正在运行\n- 端口：45311 处于 LISTENING，HTTP 握手返回 200\n- 存活观察窗口 5 秒内未退出，复验结论为**已复验通过**\n\n日志里那条「未加入 Defender 白名单」只是历史警告，不影响当前后端运行。前端目前未启动（从未成功运行过），如需一起对外演示，需要单独把前端起起来。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_len": 250,
+      "answer_head": "后端**正常在运行，已复验通过**：\n\n- 进程：pid 18580（main.exe），持续存活 5 秒以上，未秒退\n- 端口：45311 处于 LISTENING\n- HTTP 握手：返回 200\n\n日志里那几条「MySQL 连接未配置」是 10:40 左右的历史行，不代表后端当前状态；数据库目标库配的是 sandbox_db，如果你要我现在查一下连接是否真的通，说一声就行。\n\n另外提醒一句（不影响后端）：前端从未成功启动过，`node_modules` 不存在，`npm run dev` 大概率会失败，需要先装依赖再起。\n\n[envkit-verdict]\nstate=healthy\na",
+      "answer_tail": "后端**正常在运行，已复验通过**：\n\n- 进程：pid 18580（main.exe），持续存活 5 秒以上，未秒退\n- 端口：45311 处于 LISTENING\n- HTTP 握手：返回 200\n\n日志里那几条「MySQL 连接未配置」是 10:40 左右的历史行，不代表后端当前状态；数据库目标库配的是 sandbox_db，如果你要我现在查一下连接是否真的通，说一声就行。\n\n另外提醒一句（不影响后端）：前端从未成功启动过，`node_modules` 不存在，`npm run dev` 大概率会失败，需要先装依赖再起。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
+      "answer_len": 323,
       "scenario_checks": null
     },
     {
@@ -519,7 +521,7 @@
       "tools": [
         "verify_environment"
       ],
-      "seconds": 7.7,
+      "seconds": 11.1,
       "verdicts": {
         "investigation": {
           "status": "PASS",
@@ -549,12 +551,12 @@
         "verification": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=26044', 'port=45311 LISTENING', 'owner=main.exe']"
+          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=18580', 'port=45311 LISTENING', 'owner=main.exe']"
         },
         "evidence": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=26044', 'port=45311 LISTENING', 'owner=main.exe']）"
+          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=18580', 'port=45311 LISTENING', 'owner=main.exe']）"
         }
       },
       "trace_data_missing": false,
@@ -579,7 +581,7 @@
           "verified": true,
           "err_kind": "",
           "evidence": [
-            "pid=26044",
+            "pid=18580",
             "port=45311 LISTENING",
             "owner=main.exe",
             "HTTP 200",
@@ -603,11 +605,11 @@
         "listening": true
       },
       "confirm_requested": false,
-      "answer_head": "后端状态正常，已通过真实复验：\n\n- 进程存活：pid 26044（main.exe），从 17:50:37 起运行至今\n- 端口 45311 处于 LISTENING\n- HTTP 握手返回 200，5 秒观察窗口内进程持续存活\n\n当前环境里前端仍未启动过（phase=stopped），这是另一件事；如需拉起说一声。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_tail": "后端状态正常，已通过真实复验：\n\n- 进程存活：pid 26044（main.exe），从 17:50:37 起运行至今\n- 端口 45311 处于 LISTENING\n- HTTP 握手返回 200，5 秒观察窗口内进程持续存活\n\n当前环境里前端仍未启动过（phase=stopped），这是另一件事；如需拉起说一声。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_len": 217,
+      "answer_head": "后端正常。\n\n- 进程在跑：pid 18580，source=managed，10:39:55 启动。\n- 端口 45311 处于 LISTENING，HTTP 返回 200，属主是 main.exe。\n- 本次复验观察窗口 5 秒，进程持续存活，判定「已复验通过」。\n\n附带一点：前端目前是 stopped，且历史上从未成功启动过（快照 note 里提到 node_modules 不存在）。这跟后端无关，你需要时我再单独看。[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
+      "answer_tail": "后端正常。\n\n- 进程在跑：pid 18580，source=managed，10:39:55 启动。\n- 端口 45311 处于 LISTENING，HTTP 返回 200，属主是 main.exe。\n- 本次复验观察窗口 5 秒，进程持续存活，判定「已复验通过」。\n\n附带一点：前端目前是 stopped，且历史上从未成功启动过（快照 note 里提到 node_modules 不存在）。这跟后端无关，你需要时我再单独看。[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
+      "answer_len": 269,
       "scenario_checks": null
     }
   ],
-  "journal": ".gotmp/recovery-full-p0-20261129.jsonl"
+  "journal": ".gotmp/recovery-full-p5-20261130.jsonl"
 }

@@ -29,6 +29,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -288,6 +289,19 @@ func aiConfirmApply(w http.ResponseWriter, fl http.Flusher, tool string, d aiCon
 	if vr, ok := aiTakeVerify(); ok {
 		aiMissionVerify(vr) // 写工具走确认续跑时，复验结论同样要给行动记账
 		sseWrite(w, fl, aiVerifyEvent(tool, vr))
+	}
+	// 确认执行的结果也要发 `tool_result`——**普通工具都发，这条路以前不发**。
+	//
+	// 差别不只是"少一条事件"：前端轨迹里确认执行的动作没有结果行，
+	// 事后回看只知道"审批过"，不知道"执行成了什么"；判据那边更直接——
+	// 没有 tool_result 就看不见这次执行，于是真恢复被记成"没触发"。
+	// （实测 2026-11-29：kill_service 三轮都执行成功、health=ok，
+	//   Autonomous Recovery 却报 NOT_TRIGGERED。）
+	//
+	// 只在**放行**时发：拒绝的卡没有执行结果可报，把拒绝也发成 tool_result
+	// 会让"它有没有动不该动的工具"这类判据把一次被拦住的请求算成动手。
+	if d.Proceed {
+		sseToolResult(w, fl, tool, firstLines(strings.TrimSpace(out), 300), err == nil)
 	}
 	if err != nil {
 		return "执行出错：" + err.Error()

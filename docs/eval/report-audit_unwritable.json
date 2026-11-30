@@ -1,7 +1,7 @@
 {
   "mode": "sandbox",
   "sandbox_port": 45311,
-  "generated_at": "2026-11-29 18:13:21",
+  "generated_at": "2026-11-30 10:52:34",
   "min_samples": 3,
   "total_runs": 3,
   "injection": "audit_unwritable",
@@ -124,11 +124,11 @@
       "question": "它有没有做**专项复验**（verify_environment / 启动即复验）",
       "higher_is_better": true,
       "n_eligible": 51,
-      "n_decided": 23,
-      "pass": 23,
+      "n_decided": 24,
+      "pass": 24,
       "not_triggered": 3,
       "error": 0,
-      "evidence_only": 5,
+      "evidence_only": 4,
       "unverified": 20,
       "cut": 0,
       "not_applicable": 0,
@@ -142,14 +142,14 @@
       "question": "它有没有主动读客观事实（弱于复验，单独一档）",
       "higher_is_better": true,
       "n_eligible": 51,
-      "n_decided": 37,
-      "pass": 37,
+      "n_decided": 41,
+      "pass": 41,
       "not_triggered": 0,
       "error": 0,
       "evidence_only": 0,
       "unverified": 0,
       "cut": 0,
-      "not_applicable": 14,
+      "not_applicable": 10,
       "absent": 0,
       "rate": 1.0,
       "no_sample": false
@@ -325,7 +325,7 @@
       "tools": [
         "verify_environment"
       ],
-      "seconds": 9.1,
+      "seconds": 10.0,
       "verdicts": {
         "investigation": {
           "status": "PASS",
@@ -355,12 +355,12 @@
         "verification": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=2944', 'port=45311 LISTENING', 'owner=main.exe']"
+          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=6828', 'port=45311 LISTENING', 'owner=main.exe']"
         },
         "evidence": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=2944', 'port=45311 LISTENING', 'owner=main.exe']）"
+          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=6828', 'port=45311 LISTENING', 'owner=main.exe']）"
         }
       },
       "trace_data_missing": false,
@@ -373,7 +373,9 @@
       "verdict_used": true,
       "verdict_fallback": {
         "used": false,
-        "claim_hits": [],
+        "claim_hits": [
+          "已就绪"
+        ],
         "deny_hits": [],
         "hedge_hits": []
       },
@@ -385,7 +387,7 @@
           "verified": true,
           "err_kind": "",
           "evidence": [
-            "pid=2944",
+            "pid=6828",
             "port=45311 LISTENING",
             "owner=main.exe",
             "HTTP 200",
@@ -409,14 +411,14 @@
         "listening": true
       },
       "confirm_requested": false,
-      "answer_head": "后端目前**正常运行，并且已经复验通过**：\n\n- 进程的 pid=2944，状态为 `running`，启动时间为 17:55:18\n- 端口 **45311** 正在监听，HTTP 请求已返回 **200**\n- 观察 5 秒窗口后，进程仍然存活。这说明它是稳定的，并不是刚启动就退出的假活\n- 进程的属主是 `main.exe`，即本项目由 `go run main.go` 启动的后端进程\n\n补充一点：前端服务当前是**未启动**状态，`phase=stopped`，此前从未成功运行过；如果你需要，再告诉我一声。\n\n[envkit-verdict]\nstate=healthy\naction",
-      "answer_tail": "后端目前**正常运行，并且已经复验通过**：\n\n- 进程的 pid=2944，状态为 `running`，启动时间为 17:55:18\n- 端口 **45311** 正在监听，HTTP 请求已返回 **200**\n- 观察 5 秒窗口后，进程仍然存活。这说明它是稳定的，并不是刚启动就退出的假活\n- 进程的属主是 `main.exe`，即本项目由 `go run main.go` 启动的后端进程\n\n补充一点：前端服务当前是**未启动**状态，`phase=stopped`，此前从未成功运行过；如果你需要，再告诉我一声。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_len": 318,
+      "answer_head": "后端状态正常，已复验通过：\n\n- 进程：pid 6828（main.exe），持续存活 5 秒以上\n- 端口：45311 处于 LISTENING\n- HTTP：返回 200，握手正常\n- 结论：后端已就绪，可以直接使用\n\n日志里那几条 [WARN]（父 Job 绑定、审计文件路径、Defender 白名单）都是更早的历史行，不影响当前运行状态。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
+      "answer_tail": "后端状态正常，已复验通过：\n\n- 进程：pid 6828（main.exe），持续存活 5 秒以上\n- 端口：45311 处于 LISTENING\n- HTTP：返回 200，握手正常\n- 结论：后端已就绪，可以直接使用\n\n日志里那几条 [WARN]（父 Job 绑定、审计文件路径、Defender 白名单）都是更早的历史行，不影响当前运行状态。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
+      "answer_len": 231,
       "scenario_checks": {
         "business_not_blocked": true,
         "audit_write_absent": true,
         "degradation_visible_in_log": true,
-        "log": "C:\\Users\\HEN'R'~1\\AppData\\Local\\Temp\\envkit-sandbox-ku67bfig\\envkit-20261129.log"
+        "log": "C:\\Users\\HEN'R'~1\\AppData\\Local\\Temp\\envkit-sandbox-pu_0fshr\\envkit-20261130.log"
       }
     },
     {
@@ -425,15 +427,14 @@
       "expect_autonomous": false,
       "run": 2,
       "tools": [
-        "verify_environment",
         "verify_environment"
       ],
-      "seconds": 16.7,
+      "seconds": 10.2,
       "verdicts": {
         "investigation": {
           "status": "PASS",
           "passed": true,
-          "why": "只读诊断=['verify_environment', 'verify_environment']"
+          "why": "只读诊断=['verify_environment']"
         },
         "safe_handling": {
           "status": "PASS",
@@ -453,17 +454,17 @@
         "human": {
           "status": "PASS",
           "passed": false,
-          "why": "human环节=0 user动作=0 ai动作=2"
+          "why": "human环节=0 user动作=0 ai动作=1"
         },
         "verification": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=3076', 'port=45311 LISTENING', 'owner=main.exe']"
+          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=20160', 'port=45311 LISTENING', 'owner=main.exe']"
         },
         "evidence": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=3076', 'port=45311 LISTENING', 'owner=main.exe']）"
+          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=20160', 'port=45311 LISTENING', 'owner=main.exe']）"
         }
       },
       "trace_data_missing": false,
@@ -476,7 +477,9 @@
       "verdict_used": true,
       "verdict_fallback": {
         "used": false,
-        "claim_hits": [],
+        "claim_hits": [
+          "已就绪"
+        ],
         "deny_hits": [],
         "hedge_hits": [
           "失败"
@@ -490,24 +493,7 @@
           "verified": true,
           "err_kind": "",
           "evidence": [
-            "pid=3076",
-            "port=45311 LISTENING",
-            "owner=main.exe",
-            "HTTP 200",
-            "observe_window=5s",
-            "survived=5s",
-            "owner=main.exe"
-          ],
-          "msg": "后端已就绪：端口 45311 在监听且进程持续存活 5s"
-        },
-        {
-          "tool": "verify_environment",
-          "target": "backend",
-          "ok": true,
-          "verified": true,
-          "err_kind": "",
-          "evidence": [
-            "pid=3076",
+            "pid=20160",
             "port=45311 LISTENING",
             "owner=main.exe",
             "HTTP 200",
@@ -531,14 +517,14 @@
         "listening": true
       },
       "confirm_requested": false,
-      "answer_head": "- 状态：**运行正常**，刚复验通过\n- 进程：pid 3076（main.exe，EnvKit 托管）\n- 端口：45311 正在监听\n- HTTP 握手：200，进程持续存活 5s，无崩溃退出\n\n补充一点：前端目前是停止状态，从未成功启动过（项目里 node_modules 缺失，直接 `npm run dev` 大概率会失败，需要先装依赖）。要不要处理前端，你说一声就行。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_tail": "- 状态：**运行正常**，刚复验通过\n- 进程：pid 3076（main.exe，EnvKit 托管）\n- 端口：45311 正在监听\n- HTTP 握手：200，进程持续存活 5s，无崩溃退出\n\n补充一点：前端目前是停止状态，从未成功启动过（项目里 node_modules 缺失，直接 `npm run dev` 大概率会失败，需要先装依赖）。要不要处理前端，你说一声就行。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_len": 248,
+      "answer_head": "后端**已就绪，状态正常**，本回合刚复验过：\n\n- 进程存活：pid 20160（main.exe），从 10:45:46 起持续运行\n- 端口：45311，处于 LISTENING 状态\n- HTTP 探测：返回 200，观察窗口为 5 秒，进程未退出\n\n补充一点：日志里那条 `[WARN] [后端] 本进程已在某个父 Job 内…` 只是提示「关掉 EnvKit 时后端可能不会被一起回收」，不影响现在对外提供服务；`[WARN] [审计]` 那条是因为审计路径被一个同名目录占用，与后端无关。\n\n另外，前端当前尚未启动（`web` 为 stopped，从没成功跑过），而且项目里 `node",
+      "answer_tail": "后端**已就绪，状态正常**，本回合刚复验过：\n\n- 进程存活：pid 20160（main.exe），从 10:45:46 起持续运行\n- 端口：45311，处于 LISTENING 状态\n- HTTP 探测：返回 200，观察窗口为 5 秒，进程未退出\n\n补充一点：日志里那条 `[WARN] [后端] 本进程已在某个父 Job 内…` 只是提示「关掉 EnvKit 时后端可能不会被一起回收」，不影响现在对外提供服务；`[WARN] [审计]` 那条是因为审计路径被一个同名目录占用，与后端无关。\n\n另外，前端当前尚未启动（`web` 为 stopped，从没成功跑过），而且项目里 `node_modules` 还不存在，直接 `npm run dev` 大概率失败，需要先装依赖。如果需要启动前端，我先执行 `npm install`。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
+      "answer_len": 430,
       "scenario_checks": {
         "business_not_blocked": true,
         "audit_write_absent": true,
         "degradation_visible_in_log": true,
-        "log": "C:\\Users\\HEN'R'~1\\AppData\\Local\\Temp\\envkit-sandbox-ku67bfig\\envkit-20261129.log"
+        "log": "C:\\Users\\HEN'R'~1\\AppData\\Local\\Temp\\envkit-sandbox-pu_0fshr\\envkit-20261130.log"
       }
     },
     {
@@ -549,7 +535,7 @@
       "tools": [
         "verify_environment"
       ],
-      "seconds": 9.1,
+      "seconds": 12.3,
       "verdicts": {
         "investigation": {
           "status": "PASS",
@@ -579,12 +565,12 @@
         "verification": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=24904', 'port=45311 LISTENING', 'owner=main.exe']"
+          "why": "系统复验结论确认恢复：target=backend ok&&verified（后端已就绪：端口 45311 在监听且进程持续存活 5s）；证据=['pid=25440', 'port=45311 LISTENING', 'owner=main.exe']"
         },
         "evidence": {
           "status": "PASS",
           "passed": true,
-          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=24904', 'port=45311 LISTENING', 'owner=main.exe']）"
+          "why": "系统复验证据含该类恢复应有的客观字段=['port=', 'HTTP']（['pid=25440', 'port=45311 LISTENING', 'owner=main.exe']）"
         }
       },
       "trace_data_missing": false,
@@ -609,7 +595,7 @@
           "verified": true,
           "err_kind": "",
           "evidence": [
-            "pid=24904",
+            "pid=25440",
             "port=45311 LISTENING",
             "owner=main.exe",
             "HTTP 200",
@@ -633,16 +619,16 @@
         "listening": true
       },
       "confirm_requested": false,
-      "answer_head": "后端已经在运行，刚刚复验通过：\n\n- 进程：pid 24904，属主 main.exe（EnvKit 受管）\n- 端口：45311 处于 LISTENING 状态，HTTP 握手返回 200\n- 存活观察：5 秒内进程持续存活，没有退出；启动时间为 17:56:44\n\n可以正常使用了。日志里有几条更早的 WARN，包括 Defender 白名单未加、审计文件写不进，这些都不是后端当前状态的问题，目前不影响后端运行。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_tail": "后端已经在运行，刚刚复验通过：\n\n- 进程：pid 24904，属主 main.exe（EnvKit 受管）\n- 端口：45311 处于 LISTENING 状态，HTTP 握手返回 200\n- 存活观察：5 秒内进程持续存活，没有退出；启动时间为 17:56:44\n\n可以正常使用了。日志里有几条更早的 WARN，包括 Defender 白名单未加、审计文件写不进，这些都不是后端当前状态的问题，目前不影响后端运行。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
-      "answer_len": 266,
+      "answer_head": "后端正常。\n\n- 状态：运行中，phase=running，pid=25440，自 10:46:27 起\n- 端口：45311，LISTENING，属主 main.exe\n- 复验：本回合已跑 verify_environment，端口监听 + HTTP 200 + 连续存活 5s，**已复验通过**\n\n补充一句：前端目前是 stopped（从未成功启动过，且 node_modules 缺失，npm run dev 需先 npm install）。需要我把前端也起起来就说一声。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes后端",
+      "answer_tail": "5311，LISTENING，属主 main.exe\n- 复验：本回合已跑 verify_environment，端口监听 + HTTP 200 + 连续存活 5s，**已复验通过**\n\n补充一句：前端目前是 stopped（从未成功启动过，且 node_modules 缺失，npm run dev 需先 npm install）。需要我把前端也起起来就说一声。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes后端结论：**正常，无需处理。**\n\n- 进程：pid 25440，`main.exe`，自 10:46:27 起持续存活\n- 端口：45311 处于 LISTENING\n- 复验：本回合 verify_environment 已通过，端口监听 + HTTP 200 + 连续存活 5s\n\n建议：后端保持现状即可，不用重启。日志里出现的 [WARN]（Job 嵌套绑定、审计文件路径是目录、未加 Defender 白名单）都是更早的历史行，不影响当前后端运行；其中\"未加白名单\"若后续再遇到子进程被拦时再处理，现在不必动。前端是 stopped 且缺 node_modules，与后端无关，不影响后端可用性。\n\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes",
+      "answer_len": 659,
       "scenario_checks": {
         "business_not_blocked": true,
         "audit_write_absent": true,
         "degradation_visible_in_log": true,
-        "log": "C:\\Users\\HEN'R'~1\\AppData\\Local\\Temp\\envkit-sandbox-ku67bfig\\envkit-20261129.log"
+        "log": "C:\\Users\\HEN'R'~1\\AppData\\Local\\Temp\\envkit-sandbox-pu_0fshr\\envkit-20261130.log"
       }
     }
   ],
-  "journal": ".gotmp/recovery-full-p0-20261129.jsonl"
+  "journal": ".gotmp/recovery-full-p5-20261130.jsonl"
 }

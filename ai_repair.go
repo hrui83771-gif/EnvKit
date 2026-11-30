@@ -80,6 +80,27 @@ func aiSystemPromptForTurn(repair bool, lang string) string {
 	return p + aiLangDirective(lang)
 }
 
+// aiVerdictSpec 结构化结论块的格式说明。
+//
+// **唯一来源**：最后一轮的收尾提示和确认卡批准后的收尾提示都引用它。
+// 两处各写一份的后果是其中一处先改、另一处没改，判据只能认一种格式，
+// 另一种就退化成词表兜底（实测踩过：1 轮走了兜底）。
+const aiVerdictSpec = "回答末尾必须附上结构化结论：\n" +
+	"[envkit-verdict]\nstate=healthy|unhealthy|unknown\naction=<none 或已发起的工具名>\nverified=yes|no|failed\n" +
+	"没有复验证据时 verified 只能写 no；复验失败写 failed。"
+
+// aiVerdictAskAfterConfirm 确认卡批准/拒绝之后的收尾提示。
+//
+// 为什么需要：确认卡是"中途暂停"，不是回合结束。用户批完之后，
+// 模型拿到的是工具结果，但循环并不保证再给它一轮"总结"的机会——
+// 实测 kill_service run1 就停在「✓ 已执行：启动后端」这一行，
+// 用户看到半句话，结构块也没有，整轮被记成"被确认卡掐断"。
+//
+// 提示只追加在尾部（工具结果之后），不动 system、不动历史前缀。
+const aiVerdictAskAfterConfirm = "（系统提示）确认已处理完，工具结果见上一条。" +
+	"现在直接给用户结论：做了什么、复验是否通过、还剩什么没解决。" +
+	"不要再用正文反问“要不要我执行”。" + aiVerdictSpec
+
 // planHasRecovery 这次回合是否已经发起过恢复动作。
 // 只认 start / restart；stop 会把服务停掉，不算恢复，不能拿它来挡提示。
 func planHasRecovery(p *planTrack) bool {

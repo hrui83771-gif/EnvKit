@@ -206,6 +206,31 @@ const (
 	budgetMaxEscalations = 1
 )
 
+// extendForVerdict 确认卡执行完之后，至少再留一轮让模型把结论说出来。
+//
+// ## 为什么单独开这个口子
+//
+// 确认卡本身就是"在最后一轮里暂停一下"：模型在第 N 轮请求写操作，服务端等用户
+// 点按、执行、把工具结果放回去，然后循环条件一判——**第 N 轮已经是最后一轮，
+// 模型没有机会再说话**。用户看到的是「✓ 已执行：启动后端…」这半句话，
+// 结构块也不可能出现（实测 kill_service run1 就是这样被记成"被确认卡掐断"）。
+//
+// 只在"确认后确实没剩轮次"时补 1 轮，且仍受 aiTurnDeep 封顶：
+// 上限必须始终可达，否则"服务端决定停"就成了死代码（与 observe 同一个理由）。
+func (g *budgetGovernor) extendForVerdict(used int) bool {
+	if g == nil || g.max >= aiTurnDeep {
+		return false
+	}
+	if g.max > used+1 {
+		return false // 后面本来就还有轮次，不必动预算
+	}
+	g.max = used + 2
+	if g.max > aiTurnDeep {
+		g.max = aiTurnDeep
+	}
+	return true
+}
+
 // 各档预算。名称带数字是为了让 grep 一步看到全部。
 const (
 	aiTurnNormal  = 4  // 状态查询、单点排查

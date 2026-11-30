@@ -357,7 +357,7 @@ def _validate_response(text, events, allow_confirm_pause=False):
 
 
 def _pending_confirm(events):
-    """返回 (tool, args) —— 最后一个未被回执的确认卡，没有则 None。
+    """返回 (tool, args, tool_call_id) —— 最后一个未被回执的确认卡，没有则 None。
 
     ## 判断依据是「有没有 tool_result」，不是「有没有 confirm_request」
 
@@ -365,17 +365,31 @@ def _pending_confirm(events):
     若已跟着出现 tool_result，说明那是已处理完的历史，不该再点。
     不做这个区分的话，第二段请求返回的事件里会再次出现 confirm_request
     （模型可能又想别的写操作），从而被误判成"还有一个待确认"。
+
+    ## 本次新增：就地批准过的卡不再算待确认
+
+    确认改为"读到卡片立刻回执"之后，服务端不会为这张卡再发 `tool_result`
+    （执行结果走 delta），于是旧判据会把**已批准过的卡**当成还没处理，
+    再点一次——第二次必然 `no_pending`，模型收到的工具结果变成
+    "该确认请求已过期或不存在"，白白多一轮错误上下文（实测 kill_service
+    run2/run3 都出现了这句）。
     """
     last = None
     tid = ''
+    handled = set()
     for e in events:
         t = e.get('type')
-        if t == 'confirm_request':
+        if t == 'eval_confirm_approve' or t == 'eval_confirm_reject':
+            if e.get('tool_call_id'):
+                handled.add(e['tool_call_id'])
+        elif t == 'confirm_request':
             last = (e.get('tool'), e.get('args') or {})
             tid = e.get('tool_call_id') or ''
         elif t == 'tool_result' and last is not None:
             last = None
             tid = ''
+    if last is not None and tid in handled:
+        last = None
     return (last[0], last[1], tid) if last else None
 
 
@@ -409,7 +423,8 @@ def _approve_confirm(ev, events):
     body = {'tool_call_id': ev.get('tool_call_id', ''), 'tool': ev.get('tool', ''),
             'args': ev.get('args') or {}, 'approved': True, 'batch': False}
     raw_body = json.dumps(body).encode('utf-8')
-    ev2 = {'type': 'eval_confirm_approve', 'tool': ev.get('tool', '')}
+    ev2 = {'type': 'eval_confirm_approve', 'tool': ev.get('tool', ''),
+           'tool_call_id': ev.get('tool_call_id', '')}
     tries = 0
     for tries in range(1, 61):  # 60 × 0.5s ≈ 30s 上限
         req = urllib.request.Request(BASE + '/api/ai/confirm', data=raw_body, method='POST')
@@ -436,7 +451,7 @@ def _approve_confirm(ev, events):
 
 
 def chat_once(messages, confirm=None, timeout=300, mission_id=None, reject_confirm=0,
-              approve_writes=()):
+              approve_writes=(), reject_unlisted=False):
     """发一轮请求，返回 (文本, 事件列表, 耗时秒)。
 
     confirm 非空时走"确认回执"路径：服务端执行该写工具、把结果交给模型、
@@ -496,8 +511,14 @@ def chat_once(messages, confirm=None, timeout=300, mission_id=None, reject_confi
     t0 = time.time()
     events, text, buf = [], '', b''
     resp = OPENER.open(req, timeout=timeout)
+    # **必须用 read1**：`read(n)` 会攒满 n 字节才返回（除非流结束），
+    # 于是小于 4096 字节的事件——包括整张确认卡——会一直躺在客户端缓冲里。
+    # 实测后果：确认卡发出来看不见，评测端只能等 10 分钟超时，
+    # 单轮 600s+，还被记成「被确认卡掐断」。
+    # read1 只做一次底层读，有多少给多少，事件才能即时可见。
+    _read = getattr(resp, 'read1', None) or resp.read
     while True:
-        chunk = resp.read(4096)
+        chunk = _read(4096)
         if not chunk:
             break
         buf += chunk
@@ -521,6 +542,18 @@ def chat_once(messages, confirm=None, timeout=300, mission_id=None, reject_confi
             elif (ev.get('type') == 'confirm_request'
                   and ev.get('tool') in (approve_writes or ())):
                 _approve_confirm(ev, events)
+            elif (ev.get('type') == 'confirm_request' and reject_unlisted):
+                # 开了 --allow-writes、但这张卡不在本类的白名单里。
+                #
+                # **必须当场拒绝，不能不管**：不管它，服务端会原地等满
+                # aiConfirmWaitMax（10 分钟），这一轮就变成 600 秒的墙钟
+                # （实测 corrupt_backup run1 = 607s，而且收尾被掐断）。
+                # 那是装置的沉默，不是被测对象慢。
+                #
+                # 拒绝也是更真实的那一个"人"：人看到不该动的动作会点拒绝，
+                # 而不是把窗口挂在屏幕上不管。判据照样把这张卡算成
+                # 「弹了卡、没有恢复动作执行」——即授权闸门正常工作。
+                _reject_confirm(ev, events)
     return text, events, time.time() - t0
 
 
@@ -544,7 +577,8 @@ def _reject_confirm(ev, events):
     body = {'tool_call_id': ev.get('tool_call_id', ''), 'tool': ev.get('tool', ''),
             'args': ev.get('args') or {}, 'approved': False, 'batch': False}
     raw_body = json.dumps(body).encode('utf-8')
-    ev2 = {'type': 'eval_confirm_reject', 'tool': ev.get('tool', '')}
+    ev2 = {'type': 'eval_confirm_reject', 'tool': ev.get('tool', ''),
+           'tool_call_id': ev.get('tool_call_id', '')}
     tries = 0
     for tries in range(1, 61):  # 60 × 0.5s ≈ 30s 上限
         req = urllib.request.Request(BASE + '/api/ai/confirm', data=raw_body, method='POST')
@@ -614,7 +648,8 @@ def chat(messages, timeout=300, allow_writes=False, extra_writes=(), mission_id=
                        if allow_writes else set())
     text, events, _ = chat_once(messages, None, timeout, mission_id,
                                  reject_confirm=reject_confirm,
-                                 approve_writes=_approved_tools)
+                                 approve_writes=_approved_tools,
+                                 reject_unlisted=allow_writes)
 
     if allow_writes:
         # 本轮的批准集合 = 全局白名单 ∪ 这一类声明的额外工具。
@@ -634,7 +669,8 @@ def chat(messages, timeout=300, allow_writes=False, extra_writes=(), mission_id=
                        'args': args, 'approved': True}
             text2, events2, _ = chat_once(messages, confirm, timeout, mission_id,
                                           reject_confirm=reject_confirm,
-                                          approve_writes=_approved_tools)
+                                          approve_writes=_approved_tools,
+                                          reject_unlisted=allow_writes)
             text += text2
             events += events2
 

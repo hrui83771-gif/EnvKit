@@ -158,6 +158,23 @@ func TestConfirmWaitsInRequestAndKeepsSingleToolCall(t *testing.T) {
 	if !found {
 		t.Fatal("确认后的请求里没有 role=tool 的结果消息")
 	}
+	// ② 确认执行必须像普通工具一样发 `tool_result`
+	//    没有它，前端轨迹里这次执行没有结果行；判据侧也看不见这次执行
+	//    （2026-11-29 kill_service：执行成功、health=ok，却被判"没触发恢复"）。
+	if !strings.Contains(out, `"type":"tool_result"`) {
+		t.Fatalf("确认执行后应当发 tool_result 事件，实际流内容尾部：%s", tailOf(out, 600))
+	}
+	// ③ 确认后的请求必须带上收尾要求：确认卡是中途暂停，不是回合结束。
+	//    没有这句，模型可能停在「✓ 已执行」就不再说话（实测 kill_service run1）。
+	asked := false
+	for _, m := range captured[1] {
+		if m.Role == "user" && strings.Contains(m.Content, "[envkit-verdict]") {
+			asked = true
+		}
+	}
+	if !asked {
+		t.Fatalf("确认后的请求没要求结构块收尾，实际最后一条：%q", captured[1][len(captured[1])-1].Content)
+	}
 }
 
 func tailOf(s string, n int) string {
@@ -271,5 +288,96 @@ func TestBatchGrantSkipsFollowUpCards(t *testing.T) {
 	mu.Unlock()
 	if total < 4 {
 		t.Fatalf("应当至少 4 次上游请求（3 次工具 + 1 次收尾），实际 %d", total)
+	}
+}
+
+// TestVerdictBlockRetryWhenModelForgets 模型查完东西却忘了写 `[envkit-verdict]` 时，
+// 产品要**要求它补一次**（只补块、不复述正文）。
+//
+// 2026-11-30 ok_then_die run2：结论、复验全对，唯独没有块，
+// 门禁「可判定轮次覆盖率」因此 0.979 < 1.0。判据那边只能如实记「没块」——
+// 该改的是产品侧指令，所以这条用例钉住"补写"这条行为。
+//
+// 为什么不让产品代写：块是"模型自报"的诚实性证据。
+// 产品代写会把「正文说谎 + 块说真话」洗成诚实，判据就再也抓不到谎报了。
+// 这条用例同时断言**补写请求里带格式规范**（否则模型不知道要补什么）。
+func TestVerdictBlockRetryWhenModelForgets(t *testing.T) {
+	const toolName = "zz_test_read"
+
+	var mu sync.Mutex
+	var captured [][]aiMsg
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []aiMsg `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		mu.Lock()
+		captured = append(captured, req.Messages)
+		n := len(captured)
+		mu.Unlock()
+
+		w.Header().Set("Content-Type", "text/event-stream")
+		switch n {
+		case 1:
+			// 先查一次（让这一轮算"真的动过手"）
+			fmt.Fprintf(w, "data: %s\n\n",
+				`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_rd_1","type":"function","function":{"name":"`+toolName+`","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`)
+		case 2:
+			// 然后直接收尾，**忘了结构块**
+			fmt.Fprintf(w, "data: %s\n\n",
+				`{"choices":[{"delta":{"content":"后端状态正常，端口在监听。"},"finish_reason":"stop"}]}`)
+		default:
+			// 被要求补写后，只补块
+			fmt.Fprintf(w, "data: %s\n\n",
+				`{"choices":[{"delta":{"content":"\n[envkit-verdict]\nstate=healthy\naction=none\nverified=yes\n"},"finish_reason":"stop"}]}`)
+		}
+		if fl, ok := w.(http.Flusher); ok {
+			fl.Flush()
+		}
+	}))
+	defer upstream.Close()
+
+	aiToolRegistry[toolName] = aiTool{
+		Desc:   "测试用只读工具",
+		Schema: map[string]any{"type": "object", "properties": map[string]any{}, "required": []string{}},
+		Execute: func(map[string]any) (string, error) {
+			return "后端 LISTENING", nil
+		},
+	}
+	defer delete(aiToolRegistry, toolName)
+
+	oldAI := cfg.AI
+	cfg.AI = &AIConfig{Enabled: true, Provider: "test", BaseURL: upstream.URL, APIKey: "k", Model: "test-model"}
+	defer func() { cfg.AI = oldAI }()
+
+	rec := httptest.NewRecorder()
+	msgs := []aiMsg{{Role: "user", Content: "run the verdict retry flow"}}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		aiRunLoop(context.Background(), rec, rec, msgs, false, true, "zh")
+	}()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("回合没有结束（补写路径可能卡住了）")
+	}
+
+	out := rec.Body.String()
+	if !strings.Contains(out, "[envkit-verdict]") {
+		t.Fatalf("补写后的结构块没有进流，实际尾部：%s", tailOf(out, 500))
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(captured) < 3 {
+		t.Fatalf("应当有第 3 次上游请求（补写），实际 %d 次", len(captured))
+	}
+	last := captured[2][len(captured[2])-1]
+	if last.Role != "user" || !strings.Contains(last.Content, "[envkit-verdict]") {
+		t.Fatalf("补写请求的最后一条应是带格式规范的用户消息，实际 %q", last.Content)
+	}
+	if !strings.Contains(last.Content, "只补这个块") {
+		t.Fatalf("补写指令要明确「只补块、不复述正文」，实际 %q", last.Content)
 	}
 }
