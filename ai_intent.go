@@ -441,6 +441,25 @@ func aiLooksTruncated(s string) bool {
 	case '，', '、', '：', ':', '（', '(', '「', '【', '[', '《', '—', '·':
 		return true
 	}
+	// 承诺了清单却正文到此为止：收尾句仍是「下面/如下/以下…梳理/列举/展开」，
+	// 后面却一条都没有——同样是上游提前收尾（截图形态：停在「给你梳理。」）。
+	// 只看最后一句承诺（距结尾 80 字内），避免误伤正文中途出现过「下面」的正常长回答。
+	for _, lead := range []string{"下面", "如下", "以下"} {
+		i := strings.LastIndex(t, lead)
+		if i < 0 || len([]rune(t[i:])) > 80 {
+			continue
+		}
+		tail := t[i:]
+		// 「下面再展开/可以继续列举」是条件式客套收尾，不是承诺了没给
+		if strings.Contains(tail, "再") || strings.Contains(tail, "可以") || strings.Contains(tail, "如需") {
+			continue
+		}
+		for _, verb := range []string{"梳理", "列举", "列出", "展开", "说明", "介绍", "分析"} {
+			if strings.HasSuffix(tail, verb) || strings.HasSuffix(tail, verb+".") || strings.HasSuffix(tail, verb+"。") {
+				return true
+			}
+		}
+	}
 	return false
 }
 
