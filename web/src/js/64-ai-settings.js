@@ -18,6 +18,9 @@ function aiCollectPayload(){
     // 不传等于"保留旧值"，用户就再也删不掉了。后端按指针处理：
     // 传空串 = 清空（回到跟主模型一样），不传 = 不动。
     utility_model:$ai('ai_utility_model').value.trim(),
+    // 思考强度：总是带上（含空串）。空串 = 不发送该参数、跟随模型默认，
+    // 是按指针处理的"可清空"选项；不传就再也退不回默认档。
+    reasoning_effort:$ai('ai_effort').value,
     temperature: ($ai('ai_temp').value.trim() === '' ? null : Number($ai('ai_temp').value))};
 }
 

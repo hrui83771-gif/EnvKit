@@ -108,3 +108,72 @@ func TestParamFixChainCoversTripleFix(t *testing.T) {
 		t.Errorf("token 字段应学成 max_completion_tokens，实际 %q", q.MaxTokensField)
 	}
 }
+
+// TestReasoningEffortPayload 思考强度：只发显式档位；空串不发；学到"不支持"后停发。
+func TestReasoningEffortPayload(t *testing.T) {
+	// 空 = 不发送（升级前行为）
+	restore := withTempConfig(t, AIConfig{Model: "m", MaxTokens: 8192})
+	defer restore()
+	if _, ok := aiPayload(nil, nil, AIQuirk{}, -1, false)["reasoning_effort"]; ok {
+		t.Fatal("未配置思考强度时不应发送 reasoning_effort")
+	}
+
+	// 显式档位 = 顶层发送，取值原样
+	aiMutate(func(a *AIConfig) { a.ReasoningEffort = "max" })
+	p := aiPayload(nil, nil, AIQuirk{}, -1, false)
+	if got := p["reasoning_effort"]; got != "max" {
+		t.Fatalf("reasoning_effort = %v, want max", got)
+	}
+
+	// 学到"不支持"后停发，但配置值保留（换回支持的模型即恢复）
+	if _, ok := aiPayload(nil, nil, AIQuirk{NoReasoningEffort: true}, -1, false)["reasoning_effort"]; ok {
+		t.Fatal("模型报过不认识 reasoning_effort 后不应再发送")
+	}
+	if aiSnap().ReasoningEffort != "max" {
+		t.Fatal("停发不应抹掉用户配置的档位")
+	}
+}
+
+// TestReasoningEffortNormalize 归一化：三档合法；同义折叠；非法值退回"不发送"。
+func TestReasoningEffortNormalize(t *testing.T) {
+	cases := map[string]string{
+		"":         "",
+		" default": "",
+		"auto":     "",
+		"LOW":      "low",
+		"high":     "high",
+		" Max ":    "max",
+		"minimal":  "low",
+		"medium":   "high",
+		"xhigh":    "high",
+		"ultra":    "", // 非法值不能发出去，否则每个请求都 400
+	}
+	for in, want := range cases {
+		if got := normalizeReasoningEffort(in); got != want {
+			t.Errorf("normalizeReasoningEffort(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestReasoningEffortErrorLearns 上游报不认识该参数时报错要能学进 quirk。
+func TestReasoningEffortErrorLearns(t *testing.T) {
+	restore := withTempConfig(t, AIConfig{Model: "old-model", ReasoningEffort: "high"})
+	defer restore()
+	for _, msg := range []string{
+		"Unrecognized request argument supplied: reasoning_effort",
+		"reasoning_effort is not supported for this model",
+	} {
+		aiMutate(func(a *AIConfig) { a.setQuirk(AIQuirk{}) }) // 每轮从干净怪癖开始
+		before := aiSnap().quirkRead()
+		q, changed, note := aiFixParamError(msg)
+		if !changed || !q.NoReasoningEffort {
+			t.Fatalf("%q 应学成 NoReasoningEffort，changed=%v q=%+v", msg, changed, q)
+		}
+		if aiQuirkFixKind(before, q) != "effort" {
+			t.Fatalf("%q 的修正类型应为 effort", msg)
+		}
+		if note == "" {
+			t.Fatal("应给用户一句可读的提示")
+		}
+	}
+}

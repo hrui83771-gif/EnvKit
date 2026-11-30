@@ -1305,6 +1305,9 @@ async function aiLoadConfig(){
     aiKeySet = !!c.key_set;   // 自动拉取要用：后端已存 Key 才值得发 /models 请求
     $ai('ai_key').placeholder = c.key_set ? t('已保存（{0}），留空保留', c.key_masked||'****') : 'sk-...';
     $ai('ai_temp').value = (c.temperature === undefined || c.temperature === null) ? '' : (Math.round(Number(c.temperature)*100)/100);
+    // 思考强度：空串就是「跟随模型默认」，不要替换成 high——那是服务端默认，
+    // 显示成 high 会让用户以为"我设过"，也就再也分不清自己有没有动过这个选项。
+    $ai('ai_effort').value = c.reasoning_effort || '';
     // 内部调用模型：显示"配置值"本身（空串即占位符提示的"与主模型相同"），
     // 不在这里把它替换成主模型名——那会让用户分不清自己到底配没配。
     $ai('ai_utility_model').value = c.utility_model || '';
@@ -1314,6 +1317,9 @@ async function aiLoadConfig(){
     if(q.temp_mode === 'none') notes.push(t('不发送 temperature（上游不接受）'));
     if(q.max_tokens_field === 'max_completion_tokens') notes.push(t('使用 max_completion_tokens'));
     if(q.no_tools) notes.push(t('该模型不支持工具调用（已降级为纯问答）'));
+    // 思考强度被上游拒绝：配置还留着，只是不再发送——必须写出来，
+    // 否则用户会以为"选了 max 却不生效"是 bug（其实是这个模型不认这参数）。
+    if(q.no_reasoning_effort) notes.push(t('该模型不接受思考强度参数（已停止发送，换回支持的模型自动恢复）'));
     $ai('ai_quirk').textContent = notes.join('；');
     $ai('ai_quirk_row').style.display = notes.length ? '' : 'none';
   }catch(e){}

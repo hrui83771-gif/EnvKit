@@ -24,6 +24,17 @@ type AIConfig struct {
 	Model       string  `json:"model"`
 	Temperature float64 `json:"temperature"`
 	MaxTokens   int     `json:"max_tokens"`
+	// ReasoningEffort 思考强度。取 DeepSeek V4 官方语义的三档（顶层参数，非 OpenAI 标准）：
+	//
+	//	low  轻度推理：简单任务、快速响应
+	//	high 标准推理：服务端默认值，日常与代码场景
+	//	max  深度推理：复杂推理、长程 Agent 任务
+	//
+	// 空串 = 不发送该字段，完全交给模型自身默认——这是升级前的行为，
+	// 新能力不该在升级后立刻改变既有请求形状（与 MemoryEnabled 同一原则）。
+	// medium / xhigh 在服务端会被映射成 high；这里归一化时就折成 high，
+	// 避免"配了却看不出区别"。
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 	// UtilityModel 「杂活」用的模型（滚动摘要这类用户看不见的内部调用）。
 	//
 	// 摘要一次最长 60s、一个长对话要跑 3~4 次，用旗舰模型纯属浪费：
@@ -62,6 +73,42 @@ type AIQuirk struct {
 	TempMode       string `json:"temp_mode,omitempty"`        // "" 用配置值 | "one" 固定 1 | "none" 不发送
 	MaxTokensField string `json:"max_tokens_field,omitempty"` // "" 用 max_tokens | "max_completion_tokens"
 	NoTools        bool   `json:"no_tools,omitempty"`         // 模型不支持 function calling
+	// NoReasoningEffort 上游不认识 reasoning_effort（非 DeepSeek 官方、或老模型）。
+	// 学到后停止发送，避免每次都 400；配置值保留，换回支持的模型时自动恢复。
+	NoReasoningEffort bool `json:"no_reasoning_effort,omitempty"`
+}
+
+// aiReasoningEffortLevels 思考强度的三档合法值（DeepSeek V4 官方语义）。
+// 不采用 OpenAI 的 minimal/medium/xhigh 命名：本项目以 DeepSeek 适配为先，
+// 多出来的档位在服务端也会被折成 high，留三种更不容易配出"看起来不同其实相同"的档。
+var aiReasoningEffortLevels = []string{"low", "high", "max"}
+
+// normalizeReasoningEffort 归一化思考强度：
+//   - 空 / default / auto → 空（不发送，服务端默认）
+//   - minimal → low，medium / xhigh → high（同义折叠，服务端本来就如此映射）
+//   - 其余非法值 → 空，不让一个手滑的字符串把每个请求都变成 400
+func normalizeReasoningEffort(v string) string {
+	switch s := strings.ToLower(strings.TrimSpace(v)); s {
+	case "", "default", "auto":
+		return ""
+	case "minimal":
+		return "low"
+	case "medium", "xhigh", "extra_high", "extrahigh":
+		return "high"
+	case "low", "high", "max":
+		return s
+	}
+	return ""
+}
+
+// aiReasoningEffortSent 本次请求实际发出的思考强度（"off" = 未发送）。
+// 日志专用：配置里有档位、但被 quirk 停发时，两者必须能区分——
+// 否则用户看到"设了 max 没效果"无法判断是模型不认还是根本没发。
+func aiReasoningEffortSent() string {
+	if v := aiSnap().ReasoningEffort; v != "" && !aiSnap().quirkRead().NoReasoningEffort {
+		return v
+	}
+	return "off"
 }
 
 // quirkRead 只读版本（值接收者，供快照使用，不会并发写 map）
@@ -119,6 +166,12 @@ func aiPayload(msgs []aiMsg, tools []aiUpstreamTool, q AIQuirk, tempOverride flo
 	} else {
 		p["max_tokens"] = ac.MaxTokens
 	}
+	// 思考强度：只发用户显式选过的档位，且该模型没有报过"不认识"。
+	// 与 temperature 不同，这里没有"厂商拒绝后换一种写法"的第二跳——
+	// DeepSeek 官方就是顶层 reasoning_effort（low/high/max），学不会就关掉。
+	if ac.ReasoningEffort != "" && !q.NoReasoningEffort {
+		p["reasoning_effort"] = ac.ReasoningEffort
+	}
 	if tools != nil && !q.NoTools {
 		p["tools"] = tools
 	}
@@ -151,6 +204,15 @@ func aiFixParamErrorFor(model, msg string) (AIQuirk, bool, string) {
 	low := strings.ToLower(msg)
 	q := aiSnap().quirkReadFor(model)
 	switch {
+	// reasoning_effort 必须排在 temperature 之前判：部分厂商的报错文案
+	// 会把它描述成「未知的思考参数」，不含 temperature 字样，但反过来
+	// 有的实现会写 "reasoning_effort is not supported"，两者不冲突。
+	case strings.Contains(low, "reasoning_effort") || strings.Contains(low, "reasoning effort"):
+		if !q.NoReasoningEffort {
+			q.NoReasoningEffort = true
+			return q, true, "该模型不接受思考强度参数，已改为不发送（其余配置不变）"
+		}
+		return q, false, ""
 	case strings.Contains(low, "temperature"):
 		if q.TempMode == "" {
 			q.TempMode = "one"
@@ -202,7 +264,7 @@ const aiParamFixMaxPerKind = 2
 // aiQuirkFixKind 这一次自适应动的是哪个参数槽位。
 //
 // 判据取**快照差异**而不是错误文案：文案是各家厂商自己写的、措辞千变万化，
-// 而 AIQuirk 只有三个字段，改了哪个一目了然（aiFixParamError 每次只改一个）。
+// 而 AIQuirk 只有四个槽位，改了哪个一目了然（aiFixParamError 每次只改一个）。
 func aiQuirkFixKind(before, after AIQuirk) string {
 	switch {
 	case before.TempMode != after.TempMode:
@@ -211,6 +273,8 @@ func aiQuirkFixKind(before, after AIQuirk) string {
 		return "tokens"
 	case before.NoTools != after.NoTools:
 		return "tools"
+	case before.NoReasoningEffort != after.NoReasoningEffort:
+		return "effort"
 	}
 	return ""
 }
@@ -535,6 +599,9 @@ func handleAIConfig(w http.ResponseWriter, r *http.Request) {
 		APIKey      string   `json:"api_key"`
 		Model       string   `json:"model"`
 		Temperature *float64 `json:"temperature"`
+		// ReasoningEffort 用指针：空串是合法提交（= 不发送、回到模型默认），
+		// 按其它字符串字段的"空值不覆盖"处理会让这个选项一旦选过就再也退不回去。
+		ReasoningEffort *string `json:"reasoning_effort"`
 		// MemoryEnabled 同样用指针：记忆层开关被误关掉和 Enabled 是同一类事故
 		// （局部保存把总开关抹成 false），必须显式传才改。
 		MemoryEnabled *bool `json:"memory_enabled"`
@@ -549,7 +616,7 @@ func handleAIConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Provider == "" && body.BaseURL == "" && body.APIKey == "" &&
 		body.Model == "" && body.Temperature == nil && body.Enabled == nil &&
-		body.MemoryEnabled == nil && body.UtilityModel == nil {
+		body.MemoryEnabled == nil && body.UtilityModel == nil && body.ReasoningEffort == nil {
 		// 空提交直接当读操作处理：绝不允许"什么都没传"覆盖掉已存配置。
 		writeAIConfig(w)
 		return
@@ -564,6 +631,10 @@ func handleAIConfig(w http.ResponseWriter, r *http.Request) {
 		if body.UtilityModel != nil {
 			// 传了就以传入值为准（空串 = 清空，回到"跟主模型一样"）
 			a.UtilityModel = strings.TrimSpace(*body.UtilityModel)
+		}
+		if body.ReasoningEffort != nil {
+			// 传了就以传入值为准（空串 = 不发送），归一化与配置加载同一入口
+			a.ReasoningEffort = normalizeReasoningEffort(*body.ReasoningEffort)
 		}
 		if strings.TrimSpace(body.Provider) != "" {
 			a.Provider = strings.TrimSpace(body.Provider)
@@ -602,6 +673,7 @@ func writeAIConfig(w http.ResponseWriter) {
 		"enabled": ac.Enabled, "provider": ac.Provider, "base_url": ac.BaseURL,
 		"model": ac.Model, "key_set": ac.APIKey != "", "key_masked": masked,
 		"temperature": ac.Temperature, "max_tokens": ac.MaxTokens,
+		"reasoning_effort": ac.ReasoningEffort,
 		"memory_enabled": ac.MemoryEnabled,
 		// utility_model 是"配置值"而不是"生效值"：空串在界面上表示
 		// "留空 = 用主模型"，让前端自己按同一条规则展示，别在两处各算一遍。

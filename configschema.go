@@ -159,6 +159,7 @@ func normalizeConfig(c *Config) {
 		c.AI.BaseURL = strings.TrimRight(strings.TrimSpace(c.AI.BaseURL), "/")
 		c.AI.APIKey = strings.TrimSpace(c.AI.APIKey)
 		c.AI.Model = strings.TrimSpace(c.AI.Model)
+		c.AI.ReasoningEffort = normalizeReasoningEffort(c.AI.ReasoningEffort)
 		if c.AI.Temperature < 0 {
 			c.AI.Temperature = 0
 		}

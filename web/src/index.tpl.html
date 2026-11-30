@@ -587,6 +587,16 @@
         <div class="frow" id="ai_model_row" style="display:none"><label>模型名</label><input id="ai_model" placeholder="输入模型名，如 deepseek-flash"></div>
         <div class="frow"><label>API Key</label><input id="ai_key" type="password" placeholder="sk-...（留空保留已存值）"></div>
         <div class="frow"><label>温度</label><input id="ai_temp" type="number" step="0.1" min="0" max="2" placeholder="留空 = 0.3（部分模型只接受 1，会自动适配）"></div>
+        <!-- 思考强度：DeepSeek V4 官方三档（顶层 reasoning_effort，low/high/max）。
+             留空 = 不发送该参数，完全跟随模型自身默认（升级前的请求形状）。
+             不做 medium/xhigh 选项：服务端会折成 high，两个看着不同的档行为一样，
+             只会让人以为设错了。非 DeepSeek 模型若不认，会自动停发并在这行下面说明。 -->
+        <div class="frow"><label>思考强度</label><select id="ai_effort">
+          <option value="">跟随模型默认</option>
+          <option value="low">轻度 low：简单任务，响应最快</option>
+          <option value="high">标准 high：日常与代码</option>
+          <option value="max">深度 max：复杂推理、长程任务</option>
+        </select></div>
         <!-- 内部调用模型（utility_model）：只影响「压缩历史」这类用户看不见的后台调用。
              文案必须说清"不影响你看到的回答"，否则用户会以为换了它就换了助手水平。
              占位别写具体型号名：默认主模型就是 deepseek-flash，举例举它等于让用户

@@ -1145,9 +1145,9 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			// finish_reason 必须留痕：撞输出上限（length）与正常收尾（stop）在用量账目上
 			// 长得一样，只有这个字段能区分「回答被截断」和「模型说完了」。推理型模型的
 			// reasoning 也占输出预算，正文可能只吐了几十字就被掐——不留痕就永远查不到。
-			info(scSys, "AI", "上游 #%d[%s] tools=%d summary=%v：prompt=%d（hit=%d miss=%d，命中 %.1f%%，新增占 %.1f%%）finish=%s content=%d字 reasoning=%d字",
+			info(scSys, "AI", "上游 #%d[%s] tools=%d summary=%v：prompt=%d（hit=%d miss=%d，命中 %.1f%%，新增占 %.1f%%）finish=%s content=%d字 reasoning=%d字 effort=%s",
 				turn+1, cacheKind, len(acc), summaryApplied, dPrompt, dHit, dMiss, pct, newPct,
-				finish, len([]rune(contentB.String())), len([]rune(reasonB.String())))
+				finish, len([]rune(contentB.String())), len([]rune(reasonB.String())), aiReasoningEffortSent())
 			if finish == "length" {
 				warn(scSys, "AI", "上游 #%d 撞单轮输出上限（max_tokens=%d），回答被截断", turn+1, aiSnap().MaxTokens)
 			}
