@@ -305,3 +305,33 @@ func TestPreverifySkipsRecall(t *testing.T) {
 		t.Errorf("aiPreverifyTarget(服务问句) = %q, want backend", tgt)
 	}
 }
+
+// TestLooksTruncated 截断强信号：停在格式中间算截断；正常收尾（含无句末标点的
+// 列表行/表格行）不得误报——误报会给正常回答贴「被截断」说明，比漏报更扰民。
+func TestLooksTruncated(t *testing.T) {
+	truncated := []string{
+		"老板，版本为 MySQL 8.0.40，目标库 `tc",   // 半个反引号（2026-11-30 截图形态）
+		"数据库当前是健康的：\n- **连接：localhost", // 半个加粗（只有开标记）
+		"三个组件的检测结果如下：",                // 冒号收尾，正文没了
+		"目标库（",                        // 开括号收尾
+		"已连接，",                        // 逗号收尾
+	}
+	for _, s := range truncated {
+		if !aiLooksTruncated(s) {
+			t.Errorf("aiLooksTruncated(%q) = false, want true", s)
+		}
+	}
+	complete := []string{
+		"老板，MySQL 版本 **8.0.40**，端口 **3306**，目标库 `tcm_inventory`。",
+		"- 当前状态：后端与前端均为 stopped", // 列表行无句末标点，正常
+		"| Go | 已安装 | go1.27.3 |",   // 表格行
+		"没理解你的需求。可以直接说：「启动服务」「备份数据库」。",
+		"",
+		"   \n",
+	}
+	for _, s := range complete {
+		if aiLooksTruncated(s) {
+			t.Errorf("aiLooksTruncated(%q) = true, want false（误报正常收尾）", s)
+		}
+	}
+}

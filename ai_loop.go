@@ -1142,8 +1142,15 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			// 新增占比 = 本步 miss / 本次 prompt。它是"10% 预算"的直接读数：
 			// 想让命中率维持 90%，每步新增就必须压到上下文的 10% 以内。
 			newPct := 100 * float64(dMiss) / float64(dPrompt)
-			info(scSys, "AI", "上游 #%d[%s] tools=%d summary=%v：prompt=%d（hit=%d miss=%d，命中 %.1f%%，新增占 %.1f%%）",
-				turn+1, cacheKind, len(acc), summaryApplied, dPrompt, dHit, dMiss, pct, newPct)
+			// finish_reason 必须留痕：撞输出上限（length）与正常收尾（stop）在用量账目上
+			// 长得一样，只有这个字段能区分「回答被截断」和「模型说完了」。推理型模型的
+			// reasoning 也占输出预算，正文可能只吐了几十字就被掐——不留痕就永远查不到。
+			info(scSys, "AI", "上游 #%d[%s] tools=%d summary=%v：prompt=%d（hit=%d miss=%d，命中 %.1f%%，新增占 %.1f%%）finish=%s content=%d字 reasoning=%d字",
+				turn+1, cacheKind, len(acc), summaryApplied, dPrompt, dHit, dMiss, pct, newPct,
+				finish, len([]rune(contentB.String())), len([]rune(reasonB.String())))
+			if finish == "length" {
+				warn(scSys, "AI", "上游 #%d 撞单轮输出上限（max_tokens=%d），回答被截断", turn+1, aiSnap().MaxTokens)
+			}
 			// 新增过半说明前缀被打断（摘要重建 / 确认重建 / 超大工具结果）。
 			// 这是唯一值得当场报警的形态；10% 是目标值，只展示、不刷警告。
 			if turn > 0 && newPct > 50 {
@@ -1199,6 +1206,18 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			streamOpen = true
 			sseWrite(w, fl, map[string]any{"type": "delta", "text": holdB.String()})
 			holdB.Reset()
+		}
+
+		// 截断留痕 + 可见说明：上游偶发提前结束生成（finish=stop 但正文停在格式中间），
+		// 或明确撞输出上限（finish=length）、或收尾帧缺失（finish 空）。以前这三种都
+		// 静默收尾：用户看到半句话，只能重发一条试探（2026-11-30 截图实证）。
+		// 说明追加进正文并写入历史：下一轮模型能看到自己上次被截断，用户说「继续」即可补全。
+		if !holdMenu && contentB.Len() > 0 &&
+			(finish == "length" || finish == "" || (len(acc) == 0 && aiLooksTruncated(contentB.String()))) {
+			warn(scSys, "AI", "上游 #%d 回答被截断（finish=%q，尾部=%s）", turn+1, finish, aiTailRunes(contentB.String(), 40))
+			note := "\n\n（本轮输出在上游被截断，回答不完整；说「继续」我可以接着补全。）"
+			contentB.WriteString(note)
+			sseWrite(w, fl, map[string]any{"type": "delta", "text": note})
 		}
 
 		// 无工具调用：先做确定性意图兜底（模型不发起调用时保证"说了就执行"），否则正常结束

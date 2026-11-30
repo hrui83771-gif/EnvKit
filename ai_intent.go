@@ -421,6 +421,38 @@ func aiLooksLikeMenuPrefix(s string) bool {
 	return false
 }
 
+// aiLooksTruncated 正文是否「被拦腰切断」的强信号判定。
+// 上游偶发提前结束生成：finish 仍报 stop，但正文停在格式中间（半个反引号、
+// 半个加粗、逗号/开括号收尾）。只认这些确定性信号，不猜句子完不完整——
+// 否则「- 已安装」这类无句末标点的正常收尾会被误报。
+func aiLooksTruncated(s string) bool {
+	t := strings.TrimRight(s, " \t\r\n")
+	if t == "" {
+		return false
+	}
+	if strings.Count(t, "`")%2 == 1 {
+		return true
+	}
+	if strings.Count(t, "**")%2 == 1 {
+		return true
+	}
+	r := []rune(t)
+	switch r[len(r)-1] {
+	case '，', '、', '：', ':', '（', '(', '「', '【', '[', '《', '—', '·':
+		return true
+	}
+	return false
+}
+
+// aiTailRunes 取末尾 n 个字符（日志留痕用，避免整段正文刷进日志）。
+func aiTailRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[len(r)-n:])
+}
+
 // aiToolCnName 工具名中文说明（用于确认卡片与提示语）
 func aiToolCnName(tool string, args map[string]any) string {
 	switch tool {
