@@ -23,7 +23,7 @@ import "strings"
 // 那里已经要求动作后复验；这里不重复预检。
 func aiPreverifyTarget(msgs []aiMsg) string {
 	t := strings.ToLower(aiRepairUserText(msgs))
-	if t == "" || aiInquiryOnly(t) || aiRepairTurn(msgs) {
+	if t == "" || aiInquiryOnly(t) || aiRepairTurn(msgs) || aiRecallQuestion(t) {
 		return ""
 	}
 	// 预检结果要垫在真实提问之前：模型仍以用户问题收尾，

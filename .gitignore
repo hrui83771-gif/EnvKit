@@ -124,3 +124,9 @@ eval/incidents/shadow-report.md
 # 重跑一次 --run 即可重得，不入库也不影响结论复核。
 docs/eval/real-eval/*/upstream.jsonl
 
+# ---------- 请求侧录像（ENVKIT_AI_RECORD_REQ，3.11 缓存攻坚）----------
+# 请求体含环境快照与对话历史，只在本机临时区做前缀 diff 用，绝不入库。
+# 默认输出就在 .gotmp/（已被上面整目录忽略），这两条是防御性的。
+.gotmp/ai-req-*.jsonl
+docs/eval/**/ai-req-*.jsonl
+

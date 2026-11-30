@@ -180,6 +180,8 @@ API Key 与数据库密码经 Windows DPAPI 加密，只在本机可解密。
 
 方法和原始数据在 [`docs/eval/`](docs/eval/)。README 里的数字只标日期，以归档报告为准。
 
+3.11 装置已接线（2026-11-30，未跑模型批）：`recovery_sandbox.py --repeat-map "kind=N"` 按类扩样本 + `tools/journal_merge.py` 合并里程碑批；新增两个可修复故障类目 `die_once_restart` / `clean_stop`（带 `stage='3.11'`，默认全量不采，冻结基线 17 类分母不动）；缓存攻坚定位并修掉「复述问句被误注入新鲜状态」（`aiRecallQuestion` 守卫），三次探针普通轮稳定 **≥98%**；`tools/accept.py` 一键验收（`go test` 全量 + 判据自检 + 评测门禁，`--build` 先规范重建）。进展与待办见 [`docs/eval/v3.10.0-recovery-summary.md`](docs/eval/v3.10.0-recovery-summary.md) 第六节。
+
 ## 项目结构
 
 Go 代码在模块根（`package main`），Windows 平台相关代码在 `internal/platform`。前端源码在 `web/src/`，构建时拼成单文件 `web/index.html`，再用 `go:embed` 打进 exe。

@@ -93,6 +93,7 @@ var aiUpstreamDo = func(c *http.Client, req *http.Request) (*http.Response, erro
 	if resp, ok := aiReplayNext(req); ok {
 		return resp, nil
 	}
+	aiRecordReq(req)
 	resp, err := c.Do(req)
 	if err != nil {
 		return resp, err

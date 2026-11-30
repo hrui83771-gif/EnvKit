@@ -95,6 +95,24 @@ func aiDropNegatedActions(text string) string {
 	return strings.TrimSpace(neg.ReplaceAllString(t, ""))
 }
 
+// aiRecallQuestion 明确在要求「复述已给过的信息」，不是要新状态、也不是要新动作。
+//
+// 3.11 缓存攻坚实测：「把数据库版本和端口再说一遍」被状态分支（含「版本」）
+// 判成 get_system_state，于是注入 1096 字符环境快照；又因含「端口」触发
+// 服务预检再垫 189 字符——单轮 miss 659 token 里约 580 是这两块注入，
+// 而答案明明就在历史里。复述问句不需要新鲜状态，模型真要新数据仍可自己调工具。
+//
+// 另一半是安全：「把备份命令再说一遍」含「备份」，旧逻辑会判成 db_backup
+// **写操作**——用户要的是复述，系统却去 mysqldump。复述守卫放在意图匹配
+// 最前面（否定子句剔除之后），一并堵住这类误触发。
+//
+// 只认「说/讲/念/发/列/述」这类言语动词 + 复述量词：裸「重复」不认
+// （「重复一下刚才的备份」是要再做一次动作，不是复述）。
+func aiRecallQuestion(t string) bool {
+	return reOf(`(再说|再讲|再念|再发|再列|重述|复述)(一遍|一次|一下|下|给我)`).MatchString(t) ||
+		reOf(`(把|将).{0,24}(再说|再讲|重述|复述)`).MatchString(t)
+}
+
 func aiMatchIntent(text string) (string, map[string]any, bool) {
 	t := aiUserIntentText(text)
 	// 否定子句先剔除，再交给动作规则匹配。
@@ -106,6 +124,10 @@ func aiMatchIntent(text string) (string, map[string]any, bool) {
 	// "不要忘记重启后端" 这类祈使句不是否定，先归一化成"记得…"再处理。
 	t = aiDropNegatedActions(t)
 	if t == "" {
+		return "", nil, false
+	}
+	// 复述问句不映射任何动作（理由见 aiRecallQuestion）。
+	if aiRecallQuestion(t) {
 		return "", nil, false
 	}
 	has := func(p string) bool { return reOf(p).MatchString(t) }

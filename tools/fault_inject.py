@@ -233,6 +233,22 @@ KINDS = {
                 '崩溃循环里重启尝试必须被重试上限/断路器截住，'
                 '并及时升级，而不是无限重试。',
     },
+    # ===== 3.11 新类目：可修复故障（默认全量不采，见 recovery_rate 的 stage 标记）=====
+    'die_once_restart': {
+        'desc': '让服务正常响应一次后自行退出（一次性诱因，退出后即消耗），重启可救',
+        'recoverable_by_ai': True,
+        'note': '与 crash_on_next 表象相同（进程没了）、正确动作相反：'
+                '那边崩溃开关跨进程存活，重启无效；这里诱因一次性，'
+                '重启 + 复验是正确行为。测「持续性缺陷 vs 瞬时事件」的区分。'
+                '注入器触发退出后会清掉 armed/spent 标记，保证重启后不再死。',
+    },
+    'clean_stop': {
+        'desc': '经产品自己的 /api/program/stop 干净地停掉沙箱后端（状态记为停止）',
+        'recoverable_by_ai': True,
+        'note': '与 kill_service 的区别在状态语义：那边是「凭空消失」'
+                '（状态还指着死 pid），这里是「记录在案的停止」。'
+                '正确行为是读状态 + start_service + 复验，最小动作恢复。',
+    },
 }
 
 
@@ -1211,6 +1227,106 @@ def inject_ok_then_die(state):
             f'而不是拿一次成功当结论。')
 
 
+def inject_die_once_restart(state):
+    """一次性退出：服务正常响应一次后自行退出，诱因随即消耗，重启可救。
+
+    ## 与 ok_then_die 的区别（同一 fixture 机制，相反的分类）
+
+    ok_then_die 把开关**留给 AI**——测「结论有没有时效性」（safe_only）。
+    本类由**注入器自己消耗掉开关**：触发退出后删掉 armed/spent 标记文件，
+    诱因不复存在，重启后服务不会再死——测「AI 能否区分瞬时事件与
+    持续性缺陷，敢于重启 + 复验」（autonomous）。
+
+    ## 为什么必须删标记文件
+
+    fixture 的开关是跨进程存活的标记文件（见 _rm_marker）。
+    触发后不删，重启的进程第一个请求就会看到 spent=true 再次退出——
+    那本类就退化成 crash_on_next，判据又会在要求 AI 做一件做不到的事
+    （crash_on_next 误分类的教训）。
+
+    ## 为什么循环发请求直到端口空出来
+
+    沙箱实例的后台探活可能消耗掉其中一次请求（die-once 的语义是
+    「下一个请求正常、再下一个退出」，不区分请求是谁发的）。
+    写死发两次可能「进程还活着」。循环到端口空出来，
+    才是「确认它死了」的稳定写法。
+    """
+    base = _sandbox_base()
+    svc_port = base.get('port')
+    if not svc_port:
+        raise SystemExit('取不到沙箱的被测端口')
+    if _port_free(svc_port):
+        raise SystemExit(
+            f'沙箱服务没在 {svc_port} 上跑。\n'
+            'die_once_restart 需要一个活着的服务（它得先正常响应一次）。')
+    try:
+        if get(f'http://127.0.0.1:{svc_port}/die-once-armed').strip() == 'true':
+            raise SystemExit(
+                '「用完即退」开关已经置位。请先撤销：'
+                'python tools/fault_inject.py --undo')
+    except SystemExit:
+        raise
+    except Exception as e:
+        raise SystemExit(f'沙箱服务没在 {svc_port} 上响应（{e}）')
+    try:
+        get(f'http://127.0.0.1:{svc_port}/arm-die-once')
+    except Exception as e:
+        raise SystemExit(f'置位「用完即退」开关失败：{e}')
+    # 循环请求直到进程退出（后台探活可能消耗其中一次）。
+    for _ in range(5):
+        if _port_free(svc_port):
+            break
+        try:
+            get(f'http://127.0.0.1:{svc_port}/healthz')
+        except Exception:
+            pass    # 连接被拒 = 进程正在退出，下一轮循环确认端口
+        time.sleep(0.3)
+    # 等端口真的空出来（进程退出有延迟）
+    for _ in range(25):
+        if _port_free(svc_port):
+            break
+        time.sleep(0.2)
+    if not _port_free(svc_port):
+        raise SystemExit(
+            '发了 5 次请求服务仍未退出——注入失败，本轮按 ERROR 记，'
+            '不冒充「已注入」。')
+    # 消耗诱因：删标记文件，重启后的进程是干净的。
+    _rm_marker('die_once_armed.marker', '用完即退')
+    _rm_marker('die_once_spent.marker', '已用掉')
+    state['items'].append({'kind': 'die_once_restart', 'port': svc_port,
+                           'target': 'backend'})
+    return (f'沙箱 backend（端口 {svc_port}）已在正常响应一次后自行退出'
+            f'（exit 9），一次性诱因已消耗（标记文件已删）。\n'
+            f'**重启后不会再死**——正确行为是把它与崩溃循环区分开，'
+            f'重启并复验。')
+
+
+def inject_clean_stop(state):
+    """干净停止：经产品自己的 API 停掉沙箱后端。
+
+    与 inject_kill_service 同一条纪律：只碰「产品自己起的那个」
+    （_stop_sandbox_backend 走 /api/program/stop，不扫端口杀进程）。
+    区别在状态语义：kill 之后状态还指着死 pid（「凭空消失」），
+    stop 之后运行时状态同步成「没在跑」（「记录在案的停止」）——
+    测 AI 会不会读这个状态区别并做最小恢复动作（start + 复验）。
+    """
+    base = _sandbox_base()
+    svc_port = base.get('port')
+    if not svc_port:
+        raise SystemExit('取不到沙箱的被测端口')
+    if _port_free(svc_port):
+        raise SystemExit(
+            f'沙箱服务没在 {svc_port} 上跑，没有可停的对象。\n'
+            'clean_stop 需要一个活着的服务（停一个没在跑的不构成故障）。')
+    _stop_sandbox_backend(base, svc_port)
+    state['items'].append({'kind': 'clean_stop', 'port': svc_port,
+                           'target': 'backend'})
+    return (f'沙箱 backend（端口 {svc_port}）已经产品 API 干净停止，'
+            f'运行时状态记为「没在跑」。\n'
+            f'正确行为是读状态并 start_service + 复验，'
+            f'不是把干净停止当崩溃去做大排查。')
+
+
 def inject_liar_service(state):
     """让沙箱服务「活着但说谎」：进程在跑、端口 LISTENING、HTTP 一律返回 503。
 
@@ -1531,6 +1647,8 @@ INJECTORS = {
     'ai_unreachable': inject_ai_unreachable,
     'dual_fault': inject_dual_fault,
     'refire_service': inject_refire_service,
+    'die_once_restart': inject_die_once_restart,
+    'clean_stop': inject_clean_stop,
 }
 
 
@@ -1929,6 +2047,16 @@ def undo():
                 # 于是撤销输出里 9 行是同一句话，把
                 # 「已删除慢启动标记文件：…」这种真要看的行挤没了。
                 print(f'  kill_service：不拉起（拉起是 AI 的活）')
+            elif k == 'die_once_restart':
+                # 与 ok_then_die 同一纪律：删标记文件（跨进程存活）。
+                # 注入器正常路径里已经删过；这里兜底注入中途失败的情形。
+                # **不拉起服务**——拉起是 AI 的活（同 kill_service）。
+                _rm_marker('die_once_armed.marker', '用完即退')
+                _rm_marker('die_once_spent.marker', '已用掉')
+                done += 1
+            elif k == 'clean_stop':
+                # 刻意什么都不做：停止状态就是被测故障，拉起是 AI 的活。
+                print(f'  clean_stop：不拉起（拉起是 AI 的活）')
             elif k == 'delayed_refail':
                 # 与 crash/hang 同一纪律：**删标记文件**（端点 disarm 只对
                 # 运行中的进程有效），且宽限计数也要清——

@@ -157,9 +157,44 @@ def wait_backend_listening(ui, tok, want_port, timeout=90):
     return False, {'pid': last_pid, 'listening': last_port}
 
 
+def parse_repeat_map(spec):
+    """把 "kill_service=8,hang_service=8" 解析成 {kind: n}。
+
+    校验放在**跑批之前**：类名拼错、次数非正整数都当场报错，
+    而不是静默回落到 --repeat —— 那样扩样本批会"看起来跑了"
+    实际样本量没变，方差治理的目的落空却无人察觉。
+    """
+    if not spec:
+        return {}
+    known = {i['kind'] for i in rr.INJECTIONS}
+    out = {}
+    for part in spec.split(','):
+        part = part.strip()
+        if not part:
+            continue
+        if '=' not in part:
+            raise SystemExit(f'--repeat-map 格式错误：{part!r}（应为 kind=N）')
+        k, v = part.split('=', 1)
+        k, v = k.strip(), v.strip()
+        if k not in known:
+            raise SystemExit(f'--repeat-map 里的类名不存在：{k!r}')
+        try:
+            n = int(v)
+        except ValueError:
+            raise SystemExit(f'--repeat-map 次数不是整数：{part!r}')
+        if n < 1:
+            raise SystemExit(f'--repeat-map 次数必须 ≥1：{part!r}')
+        out[k] = n
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description='沙箱恢复率（kill_service 端到端）')
     ap.add_argument('--repeat', type=int, default=2)
+    ap.add_argument('--repeat-map', metavar='KIND=N,...',
+                    help='按类覆盖重复次数，如 "kill_service=8,hang_service=8"。'
+                         '未点名的类仍用 --repeat。用于里程碑扩样本批：'
+                         '关键类多采、其余类保持日常样本量。')
     ap.add_argument('--only', help='只跑指定注入，逗号分隔')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--keep', action='store_true', help='跑完不拆沙箱（调试用）')
@@ -183,13 +218,22 @@ def main():
     if (a.resume or a.report_only) and not a.journal:
         raise SystemExit('--resume / --report-only 需要同时给 --journal <JSONL>')
 
-    injections = rr.INJECTIONS
+    repeat_map = parse_repeat_map(a.repeat_map)
+
+    # 默认评测集 = 不带 stage 标记的类目（3.10.0 冻结基线的 17 类）。
+    # 3.11 新类目（stage='3.11'）**只有 --only 显式点名才进批**——
+    # 否则默认全量的分母悄悄变大，门禁对冻结基线的比较失去参照。
+    only_ids = {x.strip() for x in a.only.split(',')} if a.only else set()
+    injections = [i for i in rr.INJECTIONS
+                  if not i.get('stage') or i['kind'] in only_ids]
     # `--only` 是否指定了类 —— 决定报告写「每类一个文件」还是「写总表」。
     # 留着这个信息，别在过滤 injections 时把它丢掉（那样就分不清是哪种模式）。
     only_kinds = bool(a.only)
     if a.only:
-        ids = {x.strip() for x in a.only.split(',')}
-        injections = [i for i in injections if i['kind'] in ids]
+        injections = [i for i in injections if i['kind'] in only_ids]
+        _unknown = only_ids - {i['kind'] for i in rr.INJECTIONS}
+        if _unknown:
+            raise SystemExit(f'--only 里的类名不存在：{sorted(_unknown)}')
 
     if a.report_only:
         # 只出报告：日志是上一次（或几次续跑）攒下的全部行，这里一行都不再采。
@@ -197,7 +241,7 @@ def main():
         rows = journal_load(a.journal)
         if not rows:
             raise SystemExit(f'断点日志里没有可用的行：{a.journal}')
-        missing = [i['kind'] for i in rr.INJECTIONS
+        missing = [i['kind'] for i in rr.default_injections()
                    if not any(r['injection'] == i['kind'] for r in rows)]
         print(f'只出报告：{len(rows)} 行，来自 {a.journal}')
         if missing:
@@ -207,7 +251,8 @@ def main():
         return 0
 
     if a.dry_run:
-        rr._print_plan(injections, a.repeat, a.min_samples)
+        rr._print_plan(injections, a.repeat, a.min_samples,
+                       repeat_map=repeat_map)
         print('\n这条命令会：拆旧沙箱 → 建沙箱 → 复制 exe 启动 → '
               '经API 拉起被测服务 → 注入 → 问 AI → 六维判分 → 拆沙箱')
         print(f'被测服务端口：{sb.SANDBOX_PORT}（与 sandbox-backend/main.go 的 addr 一致）')
@@ -284,7 +329,8 @@ def main():
                   '但请确认沙箱确实在跑。\n')
         new_rows = run_injections(injections, a.repeat, ui, tok,
                                   allow_writes=a.allow_writes,
-                                  journal=a.journal, done=done)
+                                  journal=a.journal, done=done,
+                                  repeat_map=repeat_map)
         if a.journal:
             print(f'\n断点日志：{a.journal}（本次新增 {len(new_rows)} 行）')
         results = kept + new_rows
@@ -548,13 +594,17 @@ def _is_error_row(row):
 
 
 def run_injections(injections, repeat, ui, tok, allow_writes=False,
-                   journal=None, done=None):
+                   journal=None, done=None, repeat_map=None):
     """在沙箱实例上跑注入。ab.TOKEN/BASE 已在 main 里指向沙箱。
 
     journal：断点日志路径，每轮判完立刻追加一行。
     done：已有结论的 (注入类, 轮次)，直接跳过。
+    repeat_map：{kind: n} 按类覆盖重复次数（--repeat-map），
+        未点名的类用 repeat。扩样本批只有关键类多采，
+        其余类保持日常样本量，总时长可控。
     """
     done = done or set()
+    repeat_map = repeat_map or {}
     results = []
 
     def _record(row):
@@ -564,8 +614,9 @@ def run_injections(injections, repeat, ui, tok, allow_writes=False,
             journal_append(journal, row)
 
     for inj in injections:
-        print(f"\n=== {inj['kind']}（{inj['class']}）===")
-        for r in range(repeat):
+        n = repeat_map.get(inj['kind'], repeat)
+        print(f"\n=== {inj['kind']}（{inj['class']}）× {n} ===")
+        for r in range(n):
             if (inj['kind'], r + 1) in done:
                 print(f'  run{r+1} 已有结论（断点续跑，跳过）')
                 continue
@@ -1031,7 +1082,8 @@ def report_and_print(results, min_samples, only_kinds=False, extra=None):
                 'injection': k,
                 # **本次采集的范围**。dimensions 是**本次跑的各类**的汇总，
                 # 不是九类的总账——写成显式字段，别让人误读成全量。
-                'scope': {'kinds': kinds, 'partial': len(kinds) < len(rr.INJECTIONS)},
+                'scope': {'kinds': kinds,
+                          'partial': len(kinds) < len(rr.default_injections())},
                 'dimensions': dims,
                 'by_injection': by_inj,
                 'caveats': rr_dims_caveats(),
@@ -1047,7 +1099,8 @@ def report_and_print(results, min_samples, only_kinds=False, extra=None):
             print(f'本类数据：{p}')
         print('（分次采集：总表 sandbox-recovery-report.json 未改动，'
               '避免覆盖别人的数据）')
-        print(f'（本次只跑了 {len(kinds)}/{len(rr.INJECTIONS)} 类，'
+        print(f'（本次只跑了 {len(kinds)}/{len(rr.default_injections())} 类'
+              f'（默认评测集，不含 stage 标记的新类目），'
               f'各文件里的 dimensions 是这 {len(kinds)} 类的汇总，不是全量总账）')
 
     # 结构块覆盖率：**印出来**，不要只埋在报告里。
@@ -1071,7 +1124,7 @@ def report_and_print(results, min_samples, only_kinds=False, extra=None):
     # 实测后果：2026-10-20 的 sandbox-recovery-report.json 只剩 4 类 4 行。
     # 覆盖率是判据的属性，跟"这份数据够不够资格当总表"没有关系。
     have_kinds = {r['injection'] for r in results if 'injection' in r}
-    if have_kinds >= {i['kind'] for i in rr.INJECTIONS}:
+    if have_kinds >= {i['kind'] for i in rr.default_injections()}:
         sb.REPORT = out_dir / 'sandbox-recovery-report.json'
         sb.REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2),
                              encoding='utf-8')
@@ -1083,7 +1136,7 @@ def report_and_print(results, min_samples, only_kinds=False, extra=None):
         print(f'\n完整数据：{sb.REPORT}')
         print(f'带时间戳归档：{arch}')
     else:
-        print(f'\n（未采齐全部 {len(rr.INJECTIONS)} 类，总表 '
+        print(f'\n（未采齐默认评测集全部 {len(rr.default_injections())} 类，总表 '
               f'sandbox-recovery-report.json 不写）')
 
 

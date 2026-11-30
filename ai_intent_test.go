@@ -252,3 +252,56 @@ func TestAILooksLikeMenu(t *testing.T) {
 		}
 	}
 }
+
+// TestRecallQuestionNoIntent 复述问句不映射任何动作（3.11 缓存攻坚）。
+//
+// 实测背景：「把数据库版本和端口再说一遍」被状态分支判成 get_system_state，
+// 注入快照+预检，单轮 miss 659 token 里约 580 是这两块注入。
+// 另一半是安全：「把备份命令再说一遍」旧逻辑会判成 db_backup 写操作。
+func TestRecallQuestionNoIntent(t *testing.T) {
+	recall := []string{
+		"把数据库版本和端口再说一遍。",
+		"把刚才的启动命令再讲一遍",
+		"把备份命令再说一遍", // 含「备份」，绝不能触发 db_backup
+		"把停止服务的步骤再列一下",
+		"将刚才的结论复述一遍",
+	}
+	for _, q := range recall {
+		if !aiRecallQuestion(q) {
+			t.Errorf("aiRecallQuestion(%q) = false, want true", q)
+		}
+		if tool, _, isWrite := aiMatchIntent(q); tool != "" || isWrite {
+			t.Errorf("aiMatchIntent(%q) = (%q, write=%v), want 空（复述不是动作）", q, tool, isWrite)
+		}
+	}
+	// 不是复述的问句不得被守卫误伤
+	notRecall := []string{
+		"帮我查一下现在系统里各组件的安装状态。",
+		"我的数据库现在健康吗？",
+		"后端服务好像挂了，你能帮我看看并恢复吗？",
+		"重复一下刚才的备份", // 裸「重复」= 再做一次动作，不是复述
+		"备份数据库",
+	}
+	for _, q := range notRecall {
+		if aiRecallQuestion(q) {
+			t.Errorf("aiRecallQuestion(%q) = true, want false（误伤正常问句）", q)
+		}
+	}
+	// 「重复一下刚才的备份」仍应判为备份动作（复述守卫不认裸「重复」）
+	if tool, _, _ := aiMatchIntent("重复一下刚才的备份"); tool != "db_backup" {
+		t.Errorf("「重复一下刚才的备份」应判 db_backup，得到 %q", tool)
+	}
+}
+
+// TestPreverifySkipsRecall 复述问句不做服务预检（不往提问前垫工具结果）。
+func TestPreverifySkipsRecall(t *testing.T) {
+	msgs := []aiMsg{{Role: "user", Content: "把数据库版本和端口再说一遍。"}}
+	if tgt := aiPreverifyTarget(msgs); tgt != "" {
+		t.Errorf("aiPreverifyTarget(复述问句) = %q, want 空", tgt)
+	}
+	// 对照：真正的服务问句仍要预检
+	msgs2 := []aiMsg{{Role: "user", Content: "后端服务好像挂了，帮我看看。"}}
+	if tgt := aiPreverifyTarget(msgs2); tgt != "backend" {
+		t.Errorf("aiPreverifyTarget(服务问句) = %q, want backend", tgt)
+	}
+}

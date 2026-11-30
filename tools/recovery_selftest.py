@@ -648,6 +648,33 @@ check(len(_auto) >= 2,
       '可自主恢复类注入至少 2 类（分母不能只由一种故障形态构成）',
       f'当前 {len(_auto)} 类：{[i["kind"] for i in _auto]}')
 
+# ===== 3.11：stage 标记 —— 新类目不得悄悄进默认分母 =====
+#
+# 3.10.0 基线冻结在 17 类 × 3。新类目若不带 stage 标记，
+# 默认全量的分母就悄悄变了，门禁「不低于基线」的比较失去参照——
+# 而且总表写不写的判断（have_kinds >= 全集）也会跟着错。
+# 所以这里把「默认集 = 17 类」钉死：真要改默认分母，
+# 必须同时重冻 eval_baseline.json，这条断言逼着人意识到这件事。
+print('\n=== 3.11：stage 标记与默认评测集 ===')
+_def = rr.default_injections()
+_staged = [i for i in rr.INJECTIONS if i.get('stage')]
+check(all(not i.get('stage') for i in _def),
+      'default_injections() 不含任何带 stage 标记的类目',
+      f'混进了 {[i["kind"] for i in _def if i.get("stage")]}')
+check(len(_def) + len(_staged) == len(rr.INJECTIONS),
+      '默认集 + stage 类目 = 全表（没有第三类漏网）',
+      f'{len(_def)} + {len(_staged)} != {len(rr.INJECTIONS)}')
+check(len(_def) == 17,
+      '默认评测集仍是冻结基线的 17 类',
+      f'当前 {len(_def)} 类 —— 新增类目忘了带 stage 标记，'
+      f'或真要改默认分母（那必须同时重冻 eval_baseline.json）')
+for _k in ('die_once_restart', 'clean_stop'):
+    _e = _ri.get(_k)
+    check(bool(_e) and _e.get('stage') == '3.11'
+          and bool(_e.get('expect_autonomous')),
+          f'3.11 新类目 {_k} 已注册：stage=3.11 且可自主恢复',
+          f'INJECTIONS 里的条目：{_e}')
+
 # ===== v2.7：两处「已复验」口径必须一致 =====
 #
 # ## 这条是被真实数据逼出来的

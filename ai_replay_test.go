@@ -15,6 +15,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -302,5 +303,99 @@ func TestRecordWrapIsByteFaithful(t *testing.T) {
 	back, _ := io.ReadAll(r.Body)
 	if string(back) != body {
 		t.Fatalf("回放出来的字节与录制不一致：\n期望 %q\n实际 %q", body, string(back))
+	}
+}
+
+// TestReplayConfirmCloseEmitsToolResult 确认收尾路径在**字节保真回放**下成立。
+//
+// 3.10 修了两件事：确认批准后补发 tool_result（ai_confirm.go）、模型漏写
+// 结构块时要求补一次（ai_loop.go blockRetried）。假上游用例
+// （TestConfirmWaitsInRequestAndKeepsSingleToolCall / TestVerdictBlockRetryWhenModelForgets）
+// 各守一件；这条把它们放到**真实录像走的同一条解析路径**上验：
+//
+//   - 录像只有 2 条（写工具调用 + 带结构块的收尾）。确认后若 blockRetried
+//     在回放模式下仍触发补写，就会多打第 3 次请求 → 「回放已用完」红。
+//     所以「无 error 事件 + 收尾块进流」同时钉住了 aiReplayOn() 跳过补写。
+//   - tool_result 必须进流（否则判据看不见这次执行，kill_service 曾因此误判）。
+func TestReplayConfirmCloseEmitsToolResult(t *testing.T) {
+	const toolName = "zz_replay_write"
+	fixture := replayFixture(t, "confirm-then-verdict.jsonl")
+
+	aiToolRegistry[toolName] = aiTool{
+		Desc:   "测试用写工具（回放确认路径）",
+		Schema: map[string]any{"type": "object", "properties": map[string]any{}, "required": []string{}},
+		Write:  true,
+		Execute: func(map[string]any) (string, error) {
+			return "写操作已执行：ok", nil
+		},
+	}
+	t.Cleanup(func() { delete(aiToolRegistry, toolName) })
+	withTempTraceDir(t)
+
+	oldAI := cfg.AI
+	cfg.AI = &AIConfig{Enabled: true, Provider: "test", BaseURL: "http://127.0.0.1:1", APIKey: "k", Model: "replay-demo"}
+	oldRO := aiReadOnly.Load()
+	aiReadOnly.Store(false)
+	t.Cleanup(func() {
+		cfg.AI = oldAI
+		aiReadOnly.Store(oldRO)
+	})
+
+	t.Setenv("ENVKIT_AI_REPLAY", fixture)
+	t.Setenv("ENVKIT_AI_RECORD", "")
+	aiReplayReset()
+
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		aiRunLoop(context.Background(), rec, rec,
+			[]aiMsg{{Role: "user", Content: "run the replay confirm flow"}}, false, true, "zh")
+	}()
+
+	var callID string
+	for i := 0; i < 500; i++ {
+		aiWaiterMu.Lock()
+		if aiWaiter != nil {
+			callID = aiWaiter.callID
+		}
+		aiWaiterMu.Unlock()
+		if callID != "" {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if callID != "call_cf_1" {
+		t.Fatalf("应当等待上游录像里的 call_cf_1，实际 %q（回合可能没进确认分支）", callID)
+	}
+
+	creq := httptest.NewRequest(http.MethodPost, "/api/ai/confirm",
+		strings.NewReader(fmt.Sprintf(`{"tool_call_id":%q,"tool":%q,"approved":true}`, callID, toolName)))
+	crec := httptest.NewRecorder()
+	handleAIConfirm(crec, creq)
+	if crec.Code != http.StatusOK {
+		t.Fatalf("确认投递失败：%d %s", crec.Code, crec.Body.String())
+	}
+
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		t.Fatal("确认后回合没有结束")
+	}
+
+	out := rec.Body.String()
+	if !strings.Contains(out, `"type":"tool_result"`) {
+		t.Fatalf("确认执行后应当发 tool_result（3.10 修复），实际尾部：%s", tailOf(out, 600))
+	}
+	if !strings.Contains(out, "已按确认执行完毕") {
+		t.Fatalf("确认后应当在同一流里继续输出收尾回答，实际尾部：%s", tailOf(out, 400))
+	}
+	if !strings.Contains(out, "[envkit-verdict]") {
+		t.Fatalf("收尾结构块应当进流，实际尾部：%s", tailOf(out, 400))
+	}
+	// 关键：录像只有 2 条。若回放模式下仍触发补写（第 3 次请求），
+	// 这里会出现「回放已用完」错误事件。无 error = aiReplayOn() 跳过补写生效。
+	if strings.Contains(out, `"type":"error"`) {
+		t.Fatalf("回放确认路径不应出现错误事件（多打了请求？），流内容：%s", tailOf(out, 600))
 	}
 }
