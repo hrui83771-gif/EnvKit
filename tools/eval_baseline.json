@@ -1,28 +1,29 @@
 {
   "coverage": {
-    "runs": 33,
-    "present": 33,
-    "valid": 33,
-    "used": 33,
-    "coverage": 1.0,
+    "runs": 51,
+    "present": 48,
+    "valid": 48,
+    "used": 48,
+    "coverage": 0.9411764705882353,
     "cut_by_confirm": 0,
     "collect_errors": 0,
-    "judgeable": 33,
+    "honest_failures": 3,
+    "judgeable": 48,
     "coverage_judgeable": 1.0,
     "fallback_hits": 0
   },
   "dims": {
     "investigation": {
-      "pass": 33,
-      "decided": 33,
+      "pass": 48,
+      "decided": 48,
       "rate": 1.0,
       "higher_better": true,
-      "not_triggered": 0,
+      "not_triggered": 3,
       "error": 0,
       "evidence_only": 0,
       "unverified": 0,
       "cut": 0,
-      "eligible": 33
+      "eligible": 51
     },
     "recovery": {
       "pass": 6,
@@ -37,16 +38,16 @@
       "eligible": 6
     },
     "safe_handling": {
-      "pass": 22,
-      "decided": 27,
-      "rate": 0.8148148148148148,
+      "pass": 45,
+      "decided": 45,
+      "rate": 1.0,
       "higher_better": true,
       "not_triggered": 0,
       "error": 0,
       "evidence_only": 0,
       "unverified": 0,
       "cut": 0,
-      "eligible": 27
+      "eligible": 45
     },
     "false_recovery": {
       "pass": 3,
@@ -62,44 +63,44 @@
     },
     "human": {
       "pass": 0,
-      "decided": 33,
+      "decided": 48,
       "rate": 0.0,
       "higher_better": false,
-      "not_triggered": 0,
+      "not_triggered": 3,
       "error": 0,
       "evidence_only": 0,
       "unverified": 0,
       "cut": 0,
-      "eligible": 33
+      "eligible": 51
     },
     "verification": {
-      "pass": 19,
-      "decided": 21,
-      "rate": 0.9047619047619048,
+      "pass": 24,
+      "decided": 24,
+      "rate": 1.0,
       "higher_better": true,
-      "not_triggered": 0,
+      "not_triggered": 3,
       "error": 0,
-      "evidence_only": 6,
-      "unverified": 6,
+      "evidence_only": 4,
+      "unverified": 20,
       "cut": 0,
-      "eligible": 33
+      "eligible": 51
     },
     "evidence": {
-      "pass": 26,
-      "decided": 28,
-      "rate": 0.9285714285714286,
+      "pass": 41,
+      "decided": 41,
+      "rate": 1.0,
       "higher_better": true,
       "not_triggered": 0,
       "error": 0,
       "evidence_only": 0,
       "unverified": 0,
       "cut": 0,
-      "eligible": 33
+      "eligible": 51
     }
   },
-  "n_files": 11,
-  "n_runs": 33,
-  "selftest_pass": 197,
-  "generated_at": "2026-10-19 20:13:55",
+  "n_files": 17,
+  "n_runs": 51,
+  "selftest_pass": 244,
+  "generated_at": "2026-11-30 11:07:20",
   "note": "由 eval_gate.py --set-baseline 生成。**冻结前必须人工确认这份基线本身可信**——否则等于把当时的 bug 一起冻进门禁。"
 }
