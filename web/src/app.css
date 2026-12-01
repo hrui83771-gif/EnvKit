@@ -582,9 +582,19 @@
   #pet[data-form="whale"] #pet-whale{opacity:1}
   /* 二形态人物头顶几乎贴到容器顶，气泡沿用一形态的 -14px 会压在脸上 */
   #pet[data-form="whale"] .pet-bubble{top:-34px}
-  /* 行走：快摇摆+上下起伏（原版 sway=sin(9t)*3.5deg / bob=-abs(sin(4.5t))*7px） */
-  #pet.walking #pet-float{animation:petWalk .42s ease-in-out infinite}
-  @keyframes petWalk{0%,100%{transform:translateY(0) rotate(-3.5deg)}25%{transform:translateY(-7px) rotate(0deg)}50%{transform:translateY(0) rotate(3.5deg)}75%{transform:translateY(-7px) rotate(0deg)}}
+  /* 行走：快摇摆+上下起伏（原版 sway=sin(9t)*3.5deg / bob=-abs(sin(4.5t))*7px）
+     周期由 --step-dur 交给速度控制（JS 每 100ms 更新），--sway 用于低速时收摆幅：
+     速度掉下来脚步却还按固定节奏迈，就是"轮子在转、车没动"的来源。 */
+  #pet.walking #pet-float{animation:petWalk var(--step-dur,.42s) ease-in-out infinite}
+  @keyframes petWalk{
+    0%,100%{transform:translateY(0) rotate(calc(-3.5deg * var(--sway,1)))}
+    25%{transform:translateY(calc(-7px * var(--sway,1))) rotate(0deg)}
+    50%{transform:translateY(0) rotate(calc(3.5deg * var(--sway,1)))}
+    75%{transform:translateY(calc(-7px * var(--sway,1))) rotate(0deg)}
+  }
+  /* 站稳的那一下：轻微压缩再回弹，替掉原来"全速冲到点、直接切正面"的急停 */
+  #pet.land #pet-float{animation:petLand .2s cubic-bezier(.3,1.4,.5,1) 1}
+  @keyframes petLand{0%{transform:scale(1,1)}38%{transform:scale(1.07,.93)}100%{transform:scale(1,1)}}
   /* 蹦跳 / 伸懒腰 / 摇摆一下 / 进食咀嚼（原版 jump/stretch/sway/eat 动作） */
   #pet.hop #pet-float{animation:petJump .65s cubic-bezier(.3,1.6,.5,1) 1}
   #pet.stretch #pet-float{animation:petStretch .9s ease-in-out 1}

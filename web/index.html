@@ -588,9 +588,19 @@
   #pet[data-form="whale"] #pet-whale{opacity:1}
   /* 二形态人物头顶几乎贴到容器顶，气泡沿用一形态的 -14px 会压在脸上 */
   #pet[data-form="whale"] .pet-bubble{top:-34px}
-  /* 行走：快摇摆+上下起伏（原版 sway=sin(9t)*3.5deg / bob=-abs(sin(4.5t))*7px） */
-  #pet.walking #pet-float{animation:petWalk .42s ease-in-out infinite}
-  @keyframes petWalk{0%,100%{transform:translateY(0) rotate(-3.5deg)}25%{transform:translateY(-7px) rotate(0deg)}50%{transform:translateY(0) rotate(3.5deg)}75%{transform:translateY(-7px) rotate(0deg)}}
+  /* 行走：快摇摆+上下起伏（原版 sway=sin(9t)*3.5deg / bob=-abs(sin(4.5t))*7px）
+     周期由 --step-dur 交给速度控制（JS 每 100ms 更新），--sway 用于低速时收摆幅：
+     速度掉下来脚步却还按固定节奏迈，就是"轮子在转、车没动"的来源。 */
+  #pet.walking #pet-float{animation:petWalk var(--step-dur,.42s) ease-in-out infinite}
+  @keyframes petWalk{
+    0%,100%{transform:translateY(0) rotate(calc(-3.5deg * var(--sway,1)))}
+    25%{transform:translateY(calc(-7px * var(--sway,1))) rotate(0deg)}
+    50%{transform:translateY(0) rotate(calc(3.5deg * var(--sway,1)))}
+    75%{transform:translateY(calc(-7px * var(--sway,1))) rotate(0deg)}
+  }
+  /* 站稳的那一下：轻微压缩再回弹，替掉原来"全速冲到点、直接切正面"的急停 */
+  #pet.land #pet-float{animation:petLand .2s cubic-bezier(.3,1.4,.5,1) 1}
+  @keyframes petLand{0%{transform:scale(1,1)}38%{transform:scale(1.07,.93)}100%{transform:scale(1,1)}}
   /* 蹦跳 / 伸懒腰 / 摇摆一下 / 进食咀嚼（原版 jump/stretch/sway/eat 动作） */
   #pet.hop #pet-float{animation:petJump .65s cubic-bezier(.3,1.6,.5,1) 1}
   #pet.stretch #pet-float{animation:petStretch .9s ease-in-out 1}
@@ -11482,9 +11492,15 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     pet.classList.toggle('view-side', v === 'side');
     pet.classList.toggle('view-back', v === 'back');
   }
+  let petFacingRight = false;
   function setFacing(right){
     const g = el('pet-flip');
     if(!g) return;
+    /* 行走循环里每帧都会调一次，同向就不要再写 attribute —— 目标点附近速度来回抖时，
+       不去重会让镜像反复重建，看起来像"抖着翻面"。 */
+    right = !!right;
+    if(right === petFacingRight) return;
+    petFacingRight = right;
     if(right) g.setAttribute('transform', 'translate(140,0) scale(-1,1)');
     else g.removeAttribute('transform');
   }
@@ -11690,21 +11706,42 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     }
     if(petTargetX === null){ if(petWalking){ petWalking = false; pet.classList.remove('walking'); setView('front'); } return; }
     const dx = petTargetX - petX;
-    if(Math.abs(dx) < 6){
+    const adx = Math.abs(dx);
+    /* 到点：原来看距离 <6 就直接切正面，而此刻速度还接近 380 —— 等于全速撞点急停。
+       现在要求「距离到了 且 速度也降下来」才算站稳，站定时补一记落地压缩。 */
+    if(adx < 3 && Math.abs(petVX) < 45){
       petTargetX = null;
+      petVX = 0;
       petRestUntil = performance.now() + 8000 + Math.random() * 10000;
-      if(petWalking){ petWalking = false; pet.classList.remove('walking'); setView('front'); setFacing(false); petIdleAction(); }
+      if(petWalking){
+        petWalking = false; pet.classList.remove('walking');
+        setView('front'); setFacing(false);
+        pet.classList.add('land');
+        setTimeout(()=>pet.classList.remove('land'), 240);
+        petIdleAction();
+      }
       return;
     }
-    petVX += (Math.sign(dx) * PET_SPEED - petVX) * Math.min(1, dt * 6);
+    /* 90px 减速带：离目标越近，允许的极速越低 */
+    const vmax = Math.min(PET_SPEED, adx * 4.2);
+    petVX += (Math.sign(dx) * vmax - petVX) * Math.min(1, dt * (adx < 90 ? 11 : 6));
     petX = petClampX(petX + petVX * dt);
     petY = Math.max(4, Math.min(petY, innerHeight - PET_H - 4));
     petWritePos();
-    if(!petWalking){ petWalking = true; pet.classList.add('walking'); }
+    if(!petWalking){ petWalking = true; pet.classList.add('walking'); petWalkFrom = petX; petHopped = false; }
     setView('side'); setFacing(petVX < 0 ? false : true);
-    if(Math.random() < dt * 0.35) petHop();   // 走路时随机小蹦（原版 jump_t 随机触发）
+    /* 步频跟速度走：每 100ms 写一次变量就够，不必每帧触发样式重算 */
+    if(now - lastStepAt > 100){
+      lastStepAt = now;
+      const sp = Math.abs(petVX);
+      const stepDur = Math.min(.62, Math.max(.30, .42 * PET_SPEED / Math.max(sp, 70)));
+      pet.style.setProperty('--step-dur', stepDur.toFixed(3) + 's');
+      pet.style.setProperty('--sway', sp < 130 ? '.55' : '1');
+    }
+    /* 蹦一下只给长距离行走一次，原来是 dt*0.35 —— 每秒三成概率，太吵 */
+    if(!petHopped && Math.abs(petX - petWalkFrom) > 300){ petHopped = true; petHop(); }
   }
-  let lastFrame = performance.now();
+  let lastFrame = performance.now(), lastStepAt = 0, petWalkFrom = 0, petHopped = false;
   requestAnimationFrame(petMotion);
   document.addEventListener('mousemove', e=>{ mouseX = e.clientX; });
   /* 抽屉在右侧打开：走动后的鱼别被盖住（默认锚点交给 #pet.shifted CSS） */
@@ -11968,7 +12005,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   });
 
   /* ---------- 拖拽挪位（位置记忆） ---------- */
-  let drag=null, lastX=0, lastT=0;
+  let drag=null, lastX=0, lastT=0, dragVX=0;
   pet.addEventListener('pointerdown', e=>{
     if(pet.classList.contains('min')) return;
     if(e.button!==0) return;
@@ -12002,7 +12039,10 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       const now = performance.now(), vx=(e.clientX-lastX)/Math.max(now-lastT,1);
       lastX=e.clientX; lastT=now;
       svg.style.transition='none';
-      svg.style.transform = `rotate(${Math.max(-16, Math.min(16, vx*36))}deg)`;
+      /* 系数 36/上限 16° 太冲：vx 单位是 px/ms，甩到 1600px/s 就顶格，正常一甩就满。
+         压到 22/12° 之后倾斜只在大幅甩动时出现，小范围挪位几乎不歪。 */
+      svg.style.transform = `rotate(${Math.max(-12, Math.min(12, vx*22))}deg)`;
+      dragVX = vx * 1000;   // px/s，松手后当惯性初速
       if(!REDUCED){
         if(Math.abs(vx) > 1.6) wobble += Math.abs(vx)*3; else wobble = Math.max(0, wobble-0.6);
         if(wobble > 26 && !pet.classList.contains('dizzy')) enterDizzy();
@@ -12017,10 +12057,21 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     clearTimeout(patT);
     if(drag && drag.moved){
       pet.dataset.dragged='1';
-      svg.style.transition=''; svg.style.transform='';
-      setView('front'); setFacing(false); petReadPos();   // 松手回正面；同步位置给行走控制器
+      /* 先把过渡恢复、下一帧再清倾角。原来在同一帧里 transition='' 紧接着 transform=''，
+         浏览器视为瞬回，松手那一下的"顿"就是这么来的。 */
+      svg.style.transition='';
+      requestAnimationFrame(()=>{ svg.style.transform=''; });
+      setView('front'); setFacing(false); petReadPos();
+      /* 惯性滑行：把松手速度交给行走控制器，它自己会减速停稳，不用另写一套 */
+      const ax = Math.max(-600, Math.min(600, dragVX));
+      if(Math.abs(ax) > 160 && st === 'idle'){
+        petVX = ax;
+        petTargetX = petClampX(petX + ax * 0.28);
+        petRestUntil = 0;
+      }
       if(Math.random() < .5) say(fishLine(FISH_DRAG));     // 原版：松手 50% 概率说一句
       try{ localStorage.setItem('ek-pet-pos', JSON.stringify({x:pet.style.left, y:pet.style.top})); }catch(_){}
+      dragVX = 0;
     }
     pet.classList.remove('dragging');
     drag=null;
