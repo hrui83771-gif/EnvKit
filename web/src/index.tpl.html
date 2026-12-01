@@ -597,6 +597,9 @@
           <option value="high">标准 high：日常与代码</option>
           <option value="max">深度 max：复杂推理、长程任务</option>
         </select></div>
+        <!-- 集中适配落点：一个开关，各家模型的字段/取值不同，由后端翻译。
+             显示"实际发的是什么"，否则用户换模型后只能靠猜为什么效果变了。 -->
+        <div class="frow" id="ai_effort_plan_row" style="display:none"><label>实际发送</label><span class="muted" id="ai_effort_plan"></span></div>
         <!-- 内部调用模型（utility_model）：只影响「压缩历史」这类用户看不见的后台调用。
              文案必须说清"不影响你看到的回答"，否则用户会以为换了它就换了助手水平。
              占位别写具体型号名：默认主模型就是 deepseek-flash，举例举它等于让用户

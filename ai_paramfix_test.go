@@ -155,7 +155,10 @@ func TestReasoningEffortNormalize(t *testing.T) {
 	}
 }
 
-// TestReasoningEffortErrorLearns 上游报不认识该参数时报错要能学进 quirk。
+// TestReasoningEffortErrorLearns 上游报不认识该参数时先换字段、再停发。
+//
+// **行为在集中适配层落地后变了**：老实现一律置 NoReasoningEffort=true，
+// 对「只认 thinking_level 的兼容层」等于直接判死刑；现在第一跳是换字段。
 func TestReasoningEffortErrorLearns(t *testing.T) {
 	restore := withTempConfig(t, AIConfig{Model: "old-model", ReasoningEffort: "high"})
 	defer restore()
@@ -166,14 +169,21 @@ func TestReasoningEffortErrorLearns(t *testing.T) {
 		aiMutate(func(a *AIConfig) { a.setQuirk(AIQuirk{}) }) // 每轮从干净怪癖开始
 		before := aiSnap().quirkRead()
 		q, changed, note := aiFixParamError(msg)
-		if !changed || !q.NoReasoningEffort {
-			t.Fatalf("%q 应学成 NoReasoningEffort，changed=%v q=%+v", msg, changed, q)
+		if !changed || q.NoReasoningEffort || q.EffortField != "thinking_level" {
+			t.Fatalf("%q 应先换字段 thinking_level（而不是停发），changed=%v q=%+v", msg, changed, q)
 		}
 		if aiQuirkFixKind(before, q) != "effort" {
 			t.Fatalf("%q 的修正类型应为 effort", msg)
 		}
 		if note == "" {
 			t.Fatal("应给用户一句可读的提示")
+		}
+		// 换过字段还报同一个字段不认识 → 才停发。
+		// 注意要先落盘：aiFixParamError 只返回新怪癖，不负责保存。
+		aiMutate(func(a *AIConfig) { a.setQuirk(q) })
+		q2, changed2, _ := aiFixParamError(msg)
+		if !changed2 || !q2.NoReasoningEffort {
+			t.Fatalf("%q 第二次仍失败应停发，得到 %+v", msg, q2)
 		}
 	}
 }

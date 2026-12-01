@@ -1308,6 +1308,10 @@ async function aiLoadConfig(){
     // 思考强度：空串就是「跟随模型默认」，不要替换成 high——那是服务端默认，
     // 显示成 high 会让用户以为"我设过"，也就再也分不清自己有没有动过这个选项。
     $ai('ai_effort').value = c.reasoning_effort || '';
+    // 集中适配落点：同一个档位在不同模型上会变成不同参数（DeepSeek 原样、
+    // OpenAI 的 max 折成 high、Gemini 换 thinking_level、GLM 只有开关）。
+    // 后端已经算好了，这里只负责显示——用户不该自己记这些差异。
+    aiRenderEffortPlan(c.effort_plan || {});
     // 内部调用模型：显示"配置值"本身（空串即占位符提示的"与主模型相同"），
     // 不在这里把它替换成主模型名——那会让用户分不清自己到底配没配。
     $ai('ai_utility_model').value = c.utility_model || '';

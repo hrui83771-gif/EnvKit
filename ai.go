@@ -73,9 +73,15 @@ type AIQuirk struct {
 	TempMode       string `json:"temp_mode,omitempty"`        // "" 用配置值 | "one" 固定 1 | "none" 不发送
 	MaxTokensField string `json:"max_tokens_field,omitempty"` // "" 用 max_tokens | "max_completion_tokens"
 	NoTools        bool   `json:"no_tools,omitempty"`         // 模型不支持 function calling
-	// NoReasoningEffort 上游不认识 reasoning_effort（非 DeepSeek 官方、或老模型）。
+	// NoReasoningEffort 上游不认识思考强度参数（换字段也救不回来时）。
 	// 学到后停止发送，避免每次都 400；配置值保留，换回支持的模型时自动恢复。
 	NoReasoningEffort bool `json:"no_reasoning_effort,omitempty"`
+	// EffortField 错误收敛学到的字段名（如 thinking_level）。
+	// 非空时压过 aiEffortPlanFor 的家族映射表——上游亲口说的比文档可信。
+	EffortField string `json:"effort_field,omitempty"`
+	// EffortCap 该模型实际接受的最高档（如只到 high）。
+	// 学到后低档照常发、超出的档自动封顶，而不是整个关掉思考强度。
+	EffortCap string `json:"effort_cap,omitempty"`
 }
 
 // aiReasoningEffortLevels 思考强度的三档合法值（DeepSeek V4 官方语义）。
@@ -102,13 +108,19 @@ func normalizeReasoningEffort(v string) string {
 }
 
 // aiReasoningEffortSent 本次请求实际发出的思考强度（"off" = 未发送）。
-// 日志专用：配置里有档位、但被 quirk 停发时，两者必须能区分——
-// 否则用户看到"设了 max 没效果"无法判断是模型不认还是根本没发。
+// 日志专用：配置里有档位、但被适配层封顶/换字段/停发时，两者必须能区分——
+// 否则用户看到"设了 max 没效果"无法判断是模型不认、还是被折成了别的落点。
+// 形如 "reasoning_effort:max" / "thinking_level:high" / "thinking:on" / "off"。
 func aiReasoningEffortSent() string {
-	if v := aiSnap().ReasoningEffort; v != "" && !aiSnap().quirkRead().NoReasoningEffort {
-		return v
+	ac := aiSnap()
+	plan := aiEffortPlanFor(ac.Provider, ac.Model, ac.BaseURL, ac.ReasoningEffort, ac.quirkRead())
+	if plan.Field == "" {
+		if len(plan.Extra) > 0 {
+			return "thinking:on" // 开关型（GLM），没有强度取值
+		}
+		return "off"
 	}
-	return "off"
+	return plan.Field + ":" + plan.Value
 }
 
 // quirkRead 只读版本（值接收者，供快照使用，不会并发写 map）
@@ -166,11 +178,13 @@ func aiPayload(msgs []aiMsg, tools []aiUpstreamTool, q AIQuirk, tempOverride flo
 	} else {
 		p["max_tokens"] = ac.MaxTokens
 	}
-	// 思考强度：只发用户显式选过的档位，且该模型没有报过"不认识"。
-	// 与 temperature 不同，这里没有"厂商拒绝后换一种写法"的第二跳——
-	// DeepSeek 官方就是顶层 reasoning_effort（low/high/max），学不会就关掉。
-	if ac.ReasoningEffort != "" && !q.NoReasoningEffort {
-		p["reasoning_effort"] = ac.ReasoningEffort
+	// 思考强度：走集中适配层（ai_effort.go）。
+	//
+	// 老实现直接把配置值写成 reasoning_effort —— 对 DeepSeek 正确，
+	// 对 OpenAI 的 max 档会 400、对 Gemini 兼容层字段名就不对、对 GLM 更是没有这个概念。
+	// 现在由 aiEffortPlanFor 决定字段名、取值与配套字段，模型差异不再摊给用户。
+	if plan := aiEffortPlanFor(ac.Provider, ac.Model, ac.BaseURL, ac.ReasoningEffort, q); plan.Field != "" || len(plan.Extra) > 0 {
+		aiApplyEffort(p, plan)
 	}
 	if tools != nil && !q.NoTools {
 		p["tools"] = tools
@@ -204,15 +218,18 @@ func aiFixParamErrorFor(model, msg string) (AIQuirk, bool, string) {
 	low := strings.ToLower(msg)
 	q := aiSnap().quirkReadFor(model)
 	switch {
-	// reasoning_effort 必须排在 temperature 之前判：部分厂商的报错文案
-	// 会把它描述成「未知的思考参数」，不含 temperature 字样，但反过来
-	// 有的实现会写 "reasoning_effort is not supported"，两者不冲突。
-	case strings.Contains(low, "reasoning_effort") || strings.Contains(low, "reasoning effort"):
-		if !q.NoReasoningEffort {
-			q.NoReasoningEffort = true
-			return q, true, "该模型不接受思考强度参数，已改为不发送（其余配置不变）"
-		}
-		return q, false, ""
+	// 思考强度的报错要排在最前面判：部分厂商的文案会把它描述成
+	// 「未知的思考参数」，不含 temperature 字样；反过来有的实现写
+	// "reasoning_effort is not supported"，两者不冲突。
+	//
+	// **老实现一刀切置 NoReasoningEffort=true，这是错的**：
+	// OpenAI/中转网关只认到 high 时，用户选 max 会 400 —— 这种情况下
+	// 正确的处置是把 max 降成 high，而不是把整个思考强度关掉。
+	// 于是分三步：降档 → 换字段 → 停发，每步都记进 quirk。
+	case strings.Contains(low, "reasoning_effort") || strings.Contains(low, "reasoning effort") ||
+		strings.Contains(low, "thinking_level") || strings.Contains(low, "thinking level") ||
+		strings.Contains(low, "thinking.type"):
+		return aiFixEffort(q, low)
 	case strings.Contains(low, "temperature"):
 		if q.TempMode == "" {
 			q.TempMode = "one"
@@ -245,6 +262,73 @@ func aiFixParamErrorFor(model, msg string) (AIQuirk, bool, string) {
 	return q, false, ""
 }
 
+// aiFixEffort 思考强度参数的三跳收敛：降档 → 换字段 → 停发。
+//
+// ## 为什么必须分三步，而不是直接停发
+//
+// 同一条「400」背后是三种完全不同的原因，处置方式也不同：
+//
+//	值不合法    OpenAI 系常见：支持到 high，用户设了 max
+//	            → 该降到 high 继续用，关掉等于把一个可用能力掐了
+//	字段不认识  兼容层常见：只认 thinking_level，不认 reasoning_effort
+//	            → 换个字段名还能用
+//	整个不支持  小模型/老模型：没有思考这个概念
+//	            → 只能停发
+//
+// 判据取报错文案里的关键词而不是状态码：三家都回 400，文案却是各自写的。
+// 判不准时**先降档**（破坏性最小，且验证过的厂商大多在值上有边界）。
+func aiFixEffort(q AIQuirk, low string) (AIQuirk, bool, string) {
+	// 已经是「完全不吃」：不再折腾
+	if q.NoReasoningEffort {
+		return q, false, ""
+	}
+	// 值非法：降到该家族的上一个可用档
+	//
+	// 「invalid」单独出现不算值问题——"invalid parameter: reasoning_effort"
+	// 说的是字段本身不合法，属于换字段那一类。所以要 value 与 invalid 同时出现，
+	// 或者文案里直接列了允许取值。
+	hasValueHint := strings.Contains(low, "value") || strings.Contains(low, "取值")
+	hasValueErr := strings.Contains(low, "invalid") || strings.Contains(low, "not a valid") ||
+		strings.Contains(low, "unrecognized value") || strings.Contains(low, "不合法")
+	valueProblem := (hasValueHint && hasValueErr) ||
+		strings.Contains(low, "supported values") ||
+		strings.Contains(low, "must be one of") ||
+		strings.Contains(low, "one of the following")
+	if valueProblem {
+		switch q.EffortCap {
+		case "":
+			q.EffortCap = "high"
+			return q, true, "该模型不支持所选档位，已按 high 重试（配置值保留）"
+		case "high":
+			q.EffortCap = "low"
+			return q, true, "该模型只接受 low，已按 low 重试"
+		}
+		q.NoReasoningEffort = true
+		return q, true, "该模型不接受任何思考强度取值，已改为不发送"
+	}
+
+	fieldProblem := strings.Contains(low, "unrecognized") ||
+		strings.Contains(low, "unknown") ||
+		strings.Contains(low, "extra") ||
+		strings.Contains(low, "not allowed") ||
+		strings.Contains(low, "additional") ||
+		strings.Contains(low, "unknown field") ||
+		strings.Contains(low, "未知")
+	if fieldProblem && q.EffortField == "" {
+		q.EffortField = "thinking_level"
+		return q, true, "该模型不认原字段名，已改用 thinking_level 重试"
+	}
+
+	// 剩下的「not supported」类文案：先试换字段，再停发
+	if q.EffortField == "" {
+		q.EffortField = "thinking_level"
+		return q, true, "该模型可能不认原字段名，已改用 thinking_level 重试"
+	}
+	q.NoReasoningEffort = true
+	q.EffortField = ""
+	return q, true, "该模型不接受思考强度参数，已改为不发送（其余配置不变）"
+}
+
 // 参数自适应的名额上限：**按"修的是哪一类"分别记账**，不是共用一个计数器。
 //
 // ## 为什么必须分类（真实缺陷，不是洁癖）
@@ -261,6 +345,13 @@ func aiFixParamErrorFor(model, msg string) (AIQuirk, bool, string) {
 // 而老代码的注释写的恰恰是「各最多一次」——注释与实现从一开始就不一致。
 const aiParamFixMaxPerKind = 2
 
+// aiParamFixMaxEffort 思考强度单独给 3 个名额。
+//
+// 它是唯一需要走满三跳的槽位（降档 → 换字段 → 停发），共用一个 2 的名额
+// 会让「换字段」这一步永远被拦下，于是只认 thinking_level 的兼容层模型
+// 每次都把 400 原样甩给用户。
+const aiParamFixMaxEffort = 3
+
 // aiQuirkFixKind 这一次自适应动的是哪个参数槽位。
 //
 // 判据取**快照差异**而不是错误文案：文案是各家厂商自己写的、措辞千变万化，
@@ -273,7 +364,9 @@ func aiQuirkFixKind(before, after AIQuirk) string {
 		return "tokens"
 	case before.NoTools != after.NoTools:
 		return "tools"
-	case before.NoReasoningEffort != after.NoReasoningEffort:
+	case before.NoReasoningEffort != after.NoReasoningEffort,
+		before.EffortField != after.EffortField,
+		before.EffortCap != after.EffortCap:
 		return "effort"
 	}
 	return ""
@@ -287,7 +380,11 @@ func (f *aiParamFixer) allow(kind string) bool {
 	if kind == "" {
 		return false
 	}
-	return f.used[kind] < aiParamFixMaxPerKind
+	limit := aiParamFixMaxPerKind
+	if kind == "effort" {
+		limit = aiParamFixMaxEffort
+	}
+	return f.used[kind] < limit
 }
 
 // take 记一次账（调用前须先 allow）。
@@ -679,7 +776,23 @@ func writeAIConfig(w http.ResponseWriter) {
 		// "留空 = 用主模型"，让前端自己按同一条规则展示，别在两处各算一遍。
 		"utility_model": ac.UtilityModel,
 		"quirk":         ac.quirkRead(),
+		// effort_plan 是"这个档在当前模型上到底会变成什么"——集中适配层
+		// 替用户做的翻译必须可见，否则用户换模型后只能靠猜为什么效果变了。
+		"effort_plan": effortPlanJSON(ac),
 	})
+}
+
+// effortPlanJSON 把当前模型、当前档位的落点摊平成前端能直接显示的一行。
+func effortPlanJSON(ac AIConfig) map[string]any {
+	plan := aiEffortPlanFor(ac.Provider, ac.Model, ac.BaseURL, ac.ReasoningEffort, ac.quirkRead())
+	return map[string]any{
+		"family": plan.Family,
+		"field":  plan.Field,
+		"value":  plan.Value,
+		"extra":  plan.Extra,
+		"note":   plan.Note,
+		"active": plan.Field != "" || len(plan.Extra) > 0,
+	}
 }
 
 func handleAITest(w http.ResponseWriter, r *http.Request) {

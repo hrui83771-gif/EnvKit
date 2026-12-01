@@ -71,6 +71,26 @@ async function aiPullModelsCore(){
   }catch(e){ $ai('h-ai').textContent = t('自动保存完成，但拉取模型失败：')+aiPullErrHuman(e); return false; }
 }
 
+/* 思考强度落点：「实际发送」这一行显示后端替我们做的翻译。
+   一个开关要能同时喂 DeepSeek / OpenAI / Gemini / GLM，差异由后端抹平；
+   但抹平的过程必须可见——否则用户换了模型后只会觉得"同样的档位效果变了"。 */
+function aiRenderEffortPlan(ep){
+  const el = $ai('ai_effort_plan'), row = $ai('ai_effort_plan_row');
+  if(!el || !row) return;
+  const note = (ep && ep.active && ep.note) ? t(ep.note) : '';
+  el.textContent = note;
+  row.style.display = note ? '' : 'none';
+}
+
+/* 保存后重新取一次落点：换模型/换档位都可能改变它，
+   只刷新这一行（不整表重载，免得打断正在输入的字段）。 */
+async function aiRefreshEffortPlan(){
+  try{
+    const c = await (await fetch('/api/ai/config')).json();
+    aiRenderEffortPlan(c.effort_plan || {});
+  }catch(e){}
+}
+
 async function aiAutoSaveNow(){
   const payload = aiCollectPayload();
   if(!payload) return;
@@ -87,6 +107,7 @@ async function aiAutoSaveNow(){
     }
     memSyncGate();
     await aiPullModelsCore();
+    await aiRefreshEffortPlan();   // 换模型/换档位后落点会变，保存成功即刷新
     aiAutoSaveSt('已自动保存 ✓');   // 拉取的成败在 h-ai 里说，这里只报保存结果
   }finally{ aiAutoBusy = false; }
 }
@@ -101,7 +122,11 @@ function aiScheduleAutoSave(){
 // 绑定自动保存：下拉/开关用 change，文本输入用 input（防抖合并击键）
 // provider 的 change 在上面既有绑定里处理（清拉取缓存 + 应用预置），这里只挂保存调度
 ['ai_base','ai_key','ai_temp','ai_utility_model'].forEach(id=>$ai(id).addEventListener('input', aiScheduleAutoSave));
-['ai_enabled','ai_memory_on'].forEach(id=>$ai(id).addEventListener('change', aiScheduleAutoSave));
+// ai_effort 曾漏绑：改档位不触发保存，用户以为设了、其实配置没落盘
+// （只有恰好又改了别的字段才会被顺带存进去）。下拉用 change。
+['ai_enabled','ai_memory_on','ai_effort'].forEach(id=>$ai(id).addEventListener('change', aiScheduleAutoSave));
+// 换档位后落点说明要跟着变（等保存落盘再刷新，否则读到的是旧配置）
+$ai('ai_effort').addEventListener('change', ()=>{ setTimeout(aiRefreshEffortPlan, 1200); });
 
 /* 对话消费：读取 SSE 流 */
 const AI_TOOL_CN = {get_system_state:'读取环境状态', get_logs:'读取日志', get_diag_report:'生成诊断报告',

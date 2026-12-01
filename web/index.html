@@ -3635,6 +3635,9 @@ body.pws-open{overflow:hidden}
           <option value="high">标准 high：日常与代码</option>
           <option value="max">深度 max：复杂推理、长程任务</option>
         </select></div>
+        <!-- 集中适配落点：一个开关，各家模型的字段/取值不同，由后端翻译。
+             显示"实际发的是什么"，否则用户换模型后只能靠猜为什么效果变了。 -->
+        <div class="frow" id="ai_effort_plan_row" style="display:none"><label>实际发送</label><span class="muted" id="ai_effort_plan"></span></div>
         <!-- 内部调用模型（utility_model）：只影响「压缩历史」这类用户看不见的后台调用。
              文案必须说清"不影响你看到的回答"，否则用户会以为换了它就换了助手水平。
              占位别写具体型号名：默认主模型就是 deepseek-flash，举例举它等于让用户
@@ -7259,6 +7262,21 @@ const I18N_EN = {
   "标准 high：日常与代码": "High: everyday work and coding",
   "深度 max：复杂推理、长程任务": "Max: complex reasoning, long-horizon tasks",
   "该模型不接受思考强度参数（已停止发送，换回支持的模型自动恢复）": "This model rejects the reasoning-effort parameter (stopped sending; restored automatically on a model that supports it)",
+  "实际发送": "Sent as",
+  "按 DeepSeek reasoning_effort 发送": "Sent as DeepSeek reasoning_effort",
+  "按 OpenAI reasoning_effort 发送": "Sent as OpenAI reasoning_effort",
+  "按 Gemini thinking_level 发送": "Sent as Gemini thinking_level",
+  "按 reasoning_effort 发送（该模型未逐一核实，失败会自动收敛）": "Sent as reasoning_effort (not verified for this model; falls back automatically if rejected)",
+  "该模型最高到 high，max 已按 high 发送": "This model tops out at high, so max is sent as high",
+  "该模型只有思考开关，已按开启发送": "This model only has a thinking on/off switch; sent as enabled",
+  "该模型只有思考开关，低档按默认（不强制开启）": "This model only has a thinking on/off switch; low leaves it at the model default",
+  "该模型已确认不接受思考强度参数，当前不发送": "This model is confirmed to reject reasoning-effort parameters; nothing is sent",
+  "已按上游反馈改用 thinking_level": "Switched to thinking_level based on the upstream response",
+  "该模型不支持所选档位，已按 high 重试（配置值保留）": "This model does not accept that level; retried as high (your setting is kept)",
+  "该模型只接受 low，已按 low 重试": "This model only accepts low; retried as low",
+  "该模型不接受任何思考强度取值，已改为不发送": "This model rejects every reasoning-effort value; stopped sending",
+  "该模型不认原字段名，已改用 thinking_level 重试": "This model does not know the original field name; retried with thinking_level",
+  "该模型可能不认原字段名，已改用 thinking_level 重试": "This model may not know the original field name; retried with thinking_level",
   "温度 固定为 1": "temperature fixed to 1",
   "温度参数": "Temperature",
   "湿度 {0}%": "Humidity {0}%",
@@ -14392,6 +14410,10 @@ async function aiLoadConfig(){
     // 思考强度：空串就是「跟随模型默认」，不要替换成 high——那是服务端默认，
     // 显示成 high 会让用户以为"我设过"，也就再也分不清自己有没有动过这个选项。
     $ai('ai_effort').value = c.reasoning_effort || '';
+    // 集中适配落点：同一个档位在不同模型上会变成不同参数（DeepSeek 原样、
+    // OpenAI 的 max 折成 high、Gemini 换 thinking_level、GLM 只有开关）。
+    // 后端已经算好了，这里只负责显示——用户不该自己记这些差异。
+    aiRenderEffortPlan(c.effort_plan || {});
     // 内部调用模型：显示"配置值"本身（空串即占位符提示的"与主模型相同"），
     // 不在这里把它替换成主模型名——那会让用户分不清自己到底配没配。
     $ai('ai_utility_model').value = c.utility_model || '';
@@ -14553,6 +14575,26 @@ async function aiPullModelsCore(){
   }catch(e){ $ai('h-ai').textContent = t('自动保存完成，但拉取模型失败：')+aiPullErrHuman(e); return false; }
 }
 
+/* 思考强度落点：「实际发送」这一行显示后端替我们做的翻译。
+   一个开关要能同时喂 DeepSeek / OpenAI / Gemini / GLM，差异由后端抹平；
+   但抹平的过程必须可见——否则用户换了模型后只会觉得"同样的档位效果变了"。 */
+function aiRenderEffortPlan(ep){
+  const el = $ai('ai_effort_plan'), row = $ai('ai_effort_plan_row');
+  if(!el || !row) return;
+  const note = (ep && ep.active && ep.note) ? t(ep.note) : '';
+  el.textContent = note;
+  row.style.display = note ? '' : 'none';
+}
+
+/* 保存后重新取一次落点：换模型/换档位都可能改变它，
+   只刷新这一行（不整表重载，免得打断正在输入的字段）。 */
+async function aiRefreshEffortPlan(){
+  try{
+    const c = await (await fetch('/api/ai/config')).json();
+    aiRenderEffortPlan(c.effort_plan || {});
+  }catch(e){}
+}
+
 async function aiAutoSaveNow(){
   const payload = aiCollectPayload();
   if(!payload) return;
@@ -14569,6 +14611,7 @@ async function aiAutoSaveNow(){
     }
     memSyncGate();
     await aiPullModelsCore();
+    await aiRefreshEffortPlan();   // 换模型/换档位后落点会变，保存成功即刷新
     aiAutoSaveSt('已自动保存 ✓');   // 拉取的成败在 h-ai 里说，这里只报保存结果
   }finally{ aiAutoBusy = false; }
 }
@@ -14583,7 +14626,11 @@ function aiScheduleAutoSave(){
 // 绑定自动保存：下拉/开关用 change，文本输入用 input（防抖合并击键）
 // provider 的 change 在上面既有绑定里处理（清拉取缓存 + 应用预置），这里只挂保存调度
 ['ai_base','ai_key','ai_temp','ai_utility_model'].forEach(id=>$ai(id).addEventListener('input', aiScheduleAutoSave));
-['ai_enabled','ai_memory_on'].forEach(id=>$ai(id).addEventListener('change', aiScheduleAutoSave));
+// ai_effort 曾漏绑：改档位不触发保存，用户以为设了、其实配置没落盘
+// （只有恰好又改了别的字段才会被顺带存进去）。下拉用 change。
+['ai_enabled','ai_memory_on','ai_effort'].forEach(id=>$ai(id).addEventListener('change', aiScheduleAutoSave));
+// 换档位后落点说明要跟着变（等保存落盘再刷新，否则读到的是旧配置）
+$ai('ai_effort').addEventListener('change', ()=>{ setTimeout(aiRefreshEffortPlan, 1200); });
 
 /* 对话消费：读取 SSE 流 */
 const AI_TOOL_CN = {get_system_state:'读取环境状态', get_logs:'读取日志', get_diag_report:'生成诊断报告',
