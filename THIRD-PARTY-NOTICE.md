@@ -287,6 +287,38 @@ SOFTWARE.
 >
 > diff2html 选用的是 68 KB 的 core bundle（只把 unified diff 文本转成 HTML），**未**使用 1 MB 的 `diff2html-ui` bundle（内含 highlight.js 等，本项目已有 highlight.js）；差异文本由 jsdiff 在浏览器本地生成，不上传任何配置内容。
 
+## 页内模糊搜索：fuzzysort
+
+设置页搜索框与 Ctrl+K 命令面板共用同一套打分匹配：输入「代理」能命中「构建与网络」里的 HTTP 代理一行，输入「思考」能命中「推理强度」，不必记它在哪张卡里。匹配只在浏览器本地对已渲染的 DOM 文本打分，**不发请求、不上传任何配置内容**，页面 CSP `default-src 'self'` 保持不变。
+
+| 资源 | 版本 | 许可 | 在本项目中的位置 | SHA256 |
+|---|---|---|---|---|
+| fuzzysort UMD bundle | 3.0.0 | MIT | `web/vendor/fuzzysort.min.js` | `57848b011172333ce091a263a851f0999b431d5e26a01d191caf5d17ed16f0a5` |
+
+> **为什么是 3.0.0 而不是最新的 4.x**：4.x 已改为 ESM-only，不能直接当普通 `<script>` 用；3.0.0 的 `fuzzysort.min.js` 是上游 UMD 发布产物，原样内嵌未修改。
+
+### MIT License（fuzzysort）
+
+Copyright (c) 2018 Stephen Kamenar
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ### MIT License（auto-animate）
 
 Copyright 2022 FormKit Inc.

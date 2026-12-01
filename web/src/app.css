@@ -1108,6 +1108,15 @@
   /* 设置页顶部「直达」跳转后的落点高亮：滚动定位本身没有反馈，
      用户会以为按钮没反应（页面已经在目标位置了，看不出变化）。 */
   .set-card.jump-hl{border-color:var(--info);box-shadow:0 0 0 2px color-mix(in srgb,var(--info) 22%,transparent)}
+  /* 页内搜索（v4.0.0）：输入即过滤到命中的卡，命中文字用原生 ::highlight 标出。
+     高亮走 CSS Custom Highlight API —— 不插 <mark>、不改 DOM 结构，
+     所以过滤/还原都只动 hidden 属性，不会把已绑定的控件弄丢。 */
+  #set-find-row{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+  #set-find{flex:1;min-width:0}
+  #set-find-n{flex:none;white-space:nowrap;font-size:11.5px}
+  ::highlight(ekfind){background:#ffd84d;color:#1a1a1a}
+  /* 过滤用 hidden 属性；这张表里 .set-card 有 display 规则，别让 UA 的 [hidden] 被盖掉 */
+  .set-card[hidden]{display:none !important}
   .set-card-head{display:flex;align-items:center;gap:8px;margin:0 0 2px}
   .set-card-head .t{font-size:13px;font-weight:700;color:var(--text)}
   .set-card-head .tag{margin-left:auto;font-size:11px;font-weight:600;color:var(--muted);background:var(--off);border-radius:999px;padding:2px 8px}

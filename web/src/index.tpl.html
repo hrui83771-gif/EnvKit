@@ -28,6 +28,8 @@
 <script src="/vendor/diff.min.js"></script>
 <script src="/vendor/diff2html.min.js"></script>
 <script src="/vendor/hotkeys.min.js"></script>
+<!-- 页内模糊搜索：设置页搜索框与 Ctrl+K 面板共用。同域离线产物，不走 CDN。 -->
+<script src="/vendor/fuzzysort.min.js"></script>
 </head>
 <body>
 <header>
@@ -832,6 +834,15 @@
         <button class="cfg-tab on" data-set-tab="base">基础</button>
         <button class="cfg-tab" data-set-tab="dev">开发者</button>
         <button class="cfg-tab" data-set-tab="eval">评测</button>
+      </div>
+
+      <!-- 页内搜索（v4.0.0）：这一页有 130+ 个输入框，靠卷找「代理在哪张卡」不现实。
+           输入即过滤到命中的卡，命中文字用原生 ::highlight 标出（不插 <mark>、不动 DOM）。
+           只作用于当前 tab：跨 tab 命中会把用户丢到一个看不见的地方。 -->
+      <div id="set-find-row">
+        <input id="set-find" placeholder="搜索设置项：代理 / 端口 / 备份 …" autocomplete="off" />
+        <span class="hint" id="set-find-n"></span>
+        <button class="mini" id="set-find-clear">清空</button>
       </div>
 
       <!-- ==================== 基础 ==================== -->

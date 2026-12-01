@@ -102,6 +102,14 @@ var (
 	hotkeysJS []byte
 )
 
+// 页内模糊搜索（v4.0.0）：设置页搜索框与 Ctrl+K 面板共用同一套打分匹配。
+// 上游 4.x 只发 ESM，这里取 3.0.0 的 UMD 产物，原样内嵌未修改；
+// 版本 / 许可 / SHA256 见 THIRD-PARTY-NOTICE.md。
+var (
+	//go:embed web/vendor/fuzzysort.min.js
+	fuzzysortJS []byte
+)
+
 // AI 回答的净化兜底（v3.9.0）：自研白名单 walk 处理不了浏览器解析变形
 // （mXSS 这类——同一段字符串进 template 再读出会变成另一棵树），DOMPurify
 // 是经长期审计的实现，跑第二遍只为兜住这一层。它不是「补一个不存在的洞」：
@@ -240,6 +248,7 @@ func main() {
 	http.HandleFunc("/vendor/diff2html.min.css", staticBytes("text/css; charset=utf-8", diff2htmlCSS))
 	http.HandleFunc("/vendor/diff.min.js", staticBytes("application/javascript; charset=utf-8", jsdiffJS))
 	http.HandleFunc("/vendor/hotkeys.min.js", staticBytes("application/javascript; charset=utf-8", hotkeysJS))
+	http.HandleFunc("/vendor/fuzzysort.min.js", staticBytes("application/javascript; charset=utf-8", fuzzysortJS))
 	http.HandleFunc("/vendor/purify.min.js", staticBytes("application/javascript; charset=utf-8", purifyJS))
 	http.HandleFunc("/api/config/export", handleConfigExport)
 	http.HandleFunc("/api/config/import", handleConfigImport)

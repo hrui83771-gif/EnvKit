@@ -150,10 +150,20 @@
 
   function render(){
     var q = (input.value || '').trim().toLowerCase();
-    filtered = all.filter(function(it){
-      if(!q) return true;
-      return (it.text + ' ' + it.hint + ' ' + it.glabel).toLowerCase().indexOf(q) >= 0;
-    }).slice(0, 60);
+    if(!q){
+      filtered = all.slice(0, 60);
+    } else if(window.fuzzysort && typeof fuzzysort.go === 'function'){
+      /* 打分匹配，不是子串匹配：控件名和我们嘴里的叫法经常不是一个词序——
+         「设代理」要能命中「HTTP 代理」，「思考」要能命中「推理强度」。
+         子串匹配在这两例上都是空的，而用户只会得出「搜索坏了」的结论。 */
+      filtered = fuzzysort.go(q, all, {keys: ['text', 'hint', 'glabel'], limit: 60})
+                         .map(function(r){ return r.obj; });
+    } else {
+      // fuzzysort 没加载上时退回子串：少点聪明劲，但搜索框不能变成摆设
+      filtered = all.filter(function(it){
+        return (it.text + ' ' + it.hint + ' ' + it.glabel).toLowerCase().indexOf(q) >= 0;
+      }).slice(0, 60);
+    }
     if(sel >= filtered.length) sel = Math.max(0, filtered.length - 1);
     var html = '', lastGroup = '';
     filtered.forEach(function(it, i){
