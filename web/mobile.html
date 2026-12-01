@@ -358,6 +358,41 @@ body.kb #tabbar{display:none}
   background:rgba(47,55,66,.94);color:#fff;font-size:13px;padding:9px 16px;border-radius:10px;
   max-width:86vw;text-align:center;z-index:95;opacity:0;transition:opacity .2s;pointer-events:none}
 #tip.show{opacity:1}
+
+/* ---------- 今日饭票 ---------- */
+#pageRice{position:fixed;left:0;right:0;top:0;z-index:28;
+  bottom:calc(56px + env(safe-area-inset-bottom));
+  max-width:560px;margin:0 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 24px;background:#faf8f5}
+.mRiceTop{display:flex;align-items:center;gap:10px;padding:4px 0 10px}
+.mRiceFace{flex:none;width:44px;height:44px;border-radius:50%;background:#eef3fa url('/pet/whale-faces.webp') no-repeat;
+  background-size:400% 200%;background-position:33.33% 100%;border:1px solid #dbe4f0}
+.mRiceText h1{font-size:18px;margin:0}
+.mRiceText p{margin:2px 0 0;font-size:12px;color:#8c96a2}
+.mRiceNums{display:flex;gap:8px;margin-bottom:10px}
+.mRiceNums>div{flex:1;background:#fff;border:1px solid #ece7e0;border-radius:12px;padding:8px 6px;text-align:center}
+.mRiceNums b{display:block;font-size:20px;color:#2f3742;line-height:1.2}
+.mRiceNums span{font-size:10.5px;color:#8c96a2}
+.mRiceBar{display:flex;gap:3px;margin:0 0 12px}
+.mRiceBar i{flex:1;height:8px;border-radius:2px;background:#ece7e0}
+.mRiceBar i.on{background:#dfb76a}
+.mRiceList{display:flex;flex-direction:column;gap:7px}
+.mItem{display:flex;align-items:center;gap:9px;background:#fff;border:1px solid #ece7e0;border-radius:12px;padding:10px 11px}
+.mItem .mTag{flex:none;width:20px;height:20px;border-radius:50%;background:#f1ece5;color:#8a7f70;
+  font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.mItem.fixed .mTag{background:#eaf0f8;color:#526E96}
+.mItem.claimed{background:#fbf9f5;border-color:#eee8de}
+.mItem.claimed .mTag{background:#e8f0e4;color:#5b7a4f}
+.mItem .mInfo{flex:1;min-width:0}
+.mItem .mInfo b{display:block;font-size:13.5px;font-weight:600;color:#2f3742}
+.mItem .mInfo span{display:block;font-size:11px;color:#9aa3ae;margin-top:1px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mItem .mAct{flex:none;min-height:30px;padding:0 12px;border-radius:999px;border:1px solid #dcd6cd;
+  background:#fff;color:#7d8794;font-size:12px;font-weight:600}
+.mItem .mAct.ready{border-color:#c69a4e;background:#fdf6e6;color:#8a6a2c}
+.mItem .mAct.done{border-color:transparent;background:transparent;color:#9aa3ae;font-weight:400}
+.mRiceHint{font-size:11.5px;color:#9aa3ae;text-align:center;margin:12px 0 0}
+.mRiceEvo{width:100%;margin-top:12px}
 </style>
 </head>
 <body>
@@ -384,6 +419,26 @@ body.kb #tabbar{display:none}
 
 <!-- 主界面 -->
 <div id="app" class="wrap hidden">
+  <!-- 今日饭票：和桌面共用 /api/pet/stat，进度是同一份 -->
+  <div id="pageRice" class="hidden" role="region" aria-label="今日饭票">
+    <div class="mRiceTop">
+      <span class="mRiceFace" aria-hidden="true"></span>
+      <div class="mRiceText">
+        <h1>今日饭票</h1>
+        <p id="mRiceSub">做点小事，换一碗白饭</p>
+      </div>
+    </div>
+    <div class="mRiceNums">
+      <div><b id="mRiceToday">0</b><span>今天 / 6</span></div>
+      <div><b id="mRiceTotal">0</b><span>累计 / 20</span></div>
+      <div><b id="mRiceLeft">20</b><span>还差</span></div>
+    </div>
+    <div class="mRiceBar" id="mRiceBar" aria-hidden="true"></div>
+    <div class="mRiceList" id="mRiceList"></div>
+    <p class="mRiceHint" id="mRiceHint"></p>
+    <button class="btn primary mRiceEvo" id="mRiceEvo" type="button" hidden>让它进化</button>
+  </div>
+
   <div id="pageStatus">
   <div class="topbar">
     <h1>EnvKit</h1>
@@ -462,6 +517,7 @@ body.kb #tabbar{display:none}
 <!-- 底部页签：把控制台和 AI 便签分开，互不挤压 -->
 <nav id="tabbar" class="hidden" aria-label="页面切换">
   <button type="button" data-page="status" class="on">控制台</button>
+  <button type="button" data-page="rice">饭票</button>
   <button type="button" data-page="ai">AI 便签</button>
 </nav>
 
@@ -652,11 +708,139 @@ body.kb #tabbar{display:none}
     if(msg) $('pairMsg').textContent = msg;
   }
 
+  /* ---------- 今日饭票 ----------
+     和桌面 52-rice.js 共用 /api/pet/stat；每日随机任务的抽签算法必须与桌面一致，
+     否则两端会看到不同的六个任务。改这里要同步改那边。 */
+  var mStat = {rice:0,goal:20,perDay:6,today:0,done:[],claimed:[],canEvolve:false};
+  var M_FIXED = [
+    {id:'check', name:'体检一次', fixed:true},
+    {id:'boot', name:'启动一次', fixed:true},
+    {id:'play', name:'陪它玩一次', fixed:true}
+  ];
+  var M_POOL = [
+    {id:'docs', name:'翻一页文档'},
+    {id:'audit', name:'看一眼审计'},
+    {id:'heal', name:'看一眼自愈'},
+    {id:'export', name:'导出一次配置'},
+    {id:'update', name:'查一次更新'},
+    {id:'ai', name:'跟 AI 说句话'}
+  ];
+
+  function mDayKey(){
+    var d = new Date(), m = String(d.getMonth()+1), dd = String(d.getDate());
+    return d.getFullYear()+'-'+(m.length<2?'0'+m:m)+'-'+(dd.length<2?'0'+dd:dd);
+  }
+  function mPick(pool, day, n){
+    var arr = pool.slice(), h = 0, i, j, tmp;
+    for(i=0;i<day.length;i++) h = (h*31 + day.charCodeAt(i)) >>> 0;
+    for(i=arr.length-1;i>0;i--){
+      h = (h*1103515245 + 12345) >>> 0;
+      j = h % (i+1);
+      tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+    return arr.slice(0,n);
+  }
+  function mTasks(){ return M_FIXED.concat(mPick(M_POOL, mDayKey(), 3)); }
+
+  function mTip(msg){
+    var t = $('tip'); if(!t) return;
+    t.textContent = msg; t.classList.add('show');
+    setTimeout(function(){ t.classList.remove('show'); }, 1800);
+  }
+
+  function mRender(){
+    $('mRiceToday').textContent = mStat.today;
+    $('mRiceTotal').textContent = mStat.rice;
+    $('mRiceLeft').textContent = Math.max(0, mStat.goal - mStat.rice);
+
+    var bar = $('mRiceBar');
+    bar.innerHTML = '';
+    for(var i=0;i<mStat.goal;i++){
+      var g = document.createElement('i');
+      if(i < mStat.rice) g.className = 'on';
+      bar.appendChild(g);
+    }
+
+    var list = $('mRiceList');
+    list.innerHTML = '';
+    mTasks().forEach(function(task, idx){
+      var done = mStat.done.indexOf(task.id) >= 0;
+      var claimed = mStat.claimed.indexOf(task.id) >= 0;
+
+      var row = document.createElement('div');
+      row.className = 'mItem' + (task.fixed ? ' fixed' : '') + (claimed ? ' claimed' : '');
+
+      var tag = document.createElement('span');
+      tag.className = 'mTag';
+      tag.textContent = claimed ? '✓' : String(idx+1);
+
+      var info = document.createElement('div');
+      info.className = 'mInfo';
+      var b = document.createElement('b'); b.textContent = task.name;
+      var sp = document.createElement('span');
+      sp.textContent = claimed ? '白饭已到账' : done ? '做完了，可以领' : '在电脑上完成';
+      info.appendChild(b); info.appendChild(sp);
+
+      var act = document.createElement('button');
+      act.type = 'button';
+      act.className = 'mAct' + (claimed ? ' done' : done ? ' ready' : '');
+      act.textContent = claimed ? '已领' : done ? '领白饭' : '待完成';
+      if(claimed){ act.disabled = true; }
+      else if(done){ act.onclick = function(){ mClaim(task.id); }; }
+      else { act.onclick = function(){ mTip('这个要到电脑上做，手机只负责领饭'); }; }
+
+      row.appendChild(tag); row.appendChild(info); row.appendChild(act);
+      list.appendChild(row);
+    });
+
+    var evo = $('mRiceEvo');
+    evo.hidden = mStat.rice < mStat.goal;
+    $('mRiceHint').textContent = mStat.rice >= mStat.goal
+      ? '攒够了，可以让它进化成鲸鱼娘'
+      : '每天最多领 ' + mStat.perDay + ' 碗';
+  }
+
+  function mApply(d){
+    if(!d) return;
+    mStat.rice = d.rice || 0;
+    mStat.goal = d.goal || 20;
+    mStat.perDay = d.perDay || 6;
+    mStat.today = d.today || 0;
+    mStat.done = d.done || [];
+    mStat.claimed = d.claimed || [];
+    mStat.canEvolve = !!d.canEvolve;
+    mRender();
+  }
+
+  function mPost(body){
+    return fetch('/api/pet/stat', {
+      method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    }).then(function(r){ return r.json(); });
+  }
+
+  function riceLoad(){
+    fetch('/api/pet/stat', {credentials:'same-origin'})
+      .then(function(r){ return r.json(); })
+      .then(mApply)
+      .catch(function(){ mRender(); });
+  }
+
+  function mClaim(id){
+    mPost({action:'claim', id:id}).then(function(res){
+      var s = res && res.stat ? res.stat : res;
+      if(s && s.rice !== undefined) mApply(s);
+      mTip('白饭 +1，它应该会高兴');
+    }).catch(function(){ mTip('网络不太顺，待会儿再试'); });
+  }
+
   var currentPage = 'status';
   function setPage(name){
-    currentPage = (name === 'ai') ? 'ai' : 'status';
+    currentPage = (name === 'ai') ? 'ai' : (name === 'rice' ? 'rice' : 'status');
     $('pageStatus').classList.toggle('hidden', currentPage !== 'status');
     $('pageAI').classList.toggle('hidden', currentPage !== 'ai');
+    $('pageRice').classList.toggle('hidden', currentPage !== 'rice');
     Array.prototype.forEach.call(document.querySelectorAll('#tabbar button'), function(b){
       b.classList.toggle('on', b.getAttribute('data-page') === currentPage);
     });
@@ -668,6 +852,13 @@ body.kb #tabbar{display:none}
       $('pageAI').style.bottom = '';
       window.scrollTo(0, 0);
       tick();
+    } else if(currentPage === 'rice'){
+      $('q').blur();
+      closeMenu();
+      closeNotes();
+      document.body.classList.remove('kb');
+      window.scrollTo(0, 0);
+      riceLoad();
     } else {
       closeNotes();
       setTimeout(function(){ autoGrow(); scrollBottom(true); }, 20);
@@ -685,6 +876,13 @@ body.kb #tabbar{display:none}
   Array.prototype.forEach.call(document.querySelectorAll('#tabbar button'), function(b){
     b.onclick = function(){ setPage(b.getAttribute('data-page')); };
   });
+  $('mRiceEvo').onclick = function(){
+    mPost({action:'evolve'}).then(function(res){
+      var s = res && res.stat ? res.stat : res;
+      if(s && s.rice !== undefined) mApply(s);
+      mTip('进化完成，回到电脑上就能看见鲸鱼娘');
+    }).catch(function(){ mTip('网络不太顺，待会儿再试'); });
+  };
 
   function doPair(){
     var code = $('code').value.trim();

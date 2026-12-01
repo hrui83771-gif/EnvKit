@@ -168,6 +168,7 @@ func main() {
 	// 只在启动与设置页保存后各推一次。
 	refreshLogQuota(devSnap())
 	os.MkdirAll(cfg.InstallDir, 0755)
+	petStatLoad()   // 今日饭票：跨重启保留累计白饭
 	isAdminFlag = isAdmin()
 	if !isAdminFlag {
 		// 一个进程只提示一次：原先 warn 写在 for 循环里，配置里若挂了多个
@@ -232,6 +233,7 @@ func main() {
 	http.HandleFunc("/api/check", handleCheck)
 	http.HandleFunc("/api/pet/weather", handlePetWeather)
 	http.HandleFunc("/api/pet/config", handlePetConfig) // 桌宠开关（天气默认关闭）
+	http.HandleFunc("/api/pet/stat", handlePetStat)     // 今日饭票：桌面与手机共用同一份进度
 	http.HandleFunc("/api/install", handleInstall)
 	http.HandleFunc("/api/state", handleState)
 	http.HandleFunc("/api/events", handleEvents)

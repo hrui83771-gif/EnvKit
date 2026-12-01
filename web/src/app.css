@@ -488,6 +488,11 @@
   .pshadow{width:66px;height:11px;margin:-6px auto 0;border-radius:50%;background:radial-gradient(closest-side,#000 0%,transparent 100%);opacity:.3;animation:petShadowPulse 3.4s ease-in-out infinite}
   #pet.sleep .pshadow{opacity:.16;animation:none}
   .pet-bubble{position:absolute;top:-14px;left:50%;transform:translateX(-50%) scale(0);background:var(--card);color:var(--text);border-radius:12px;padding:5px 11px;font-size:11.5px;width:max-content;max-width:200px;text-align:center;transition:transform .25s cubic-bezier(.3,1.5,.5,1);z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  /* 鱼贴着窗口右边（right:14px），气泡按中心居中会顶出右边界被切掉，改成右对齐；
+     多行 .rich 走 bottom 定位的另一套，不受影响 */
+  .pet-bubble:not(.rich){left:auto;right:-2px;transform:scale(0);transform-origin:100% 100%}
+  #pet.show-bubble .pet-bubble:not(.rich){transform:scale(1)}
+  .pet-bubble:not(.rich)::after{left:auto;right:58px;transform:none}
   .pet-bubble::after{content:"";position:absolute;bottom:-5px;left:50%;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--card);border-bottom:none}
   #pet.show-bubble .pet-bubble{transform:translateX(-50%) scale(1)}
   @keyframes petDotJump{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-4px)}}
@@ -575,6 +580,8 @@
   #pet[data-form="whale"] #pet-img-back,
   #pet[data-form="whale"] #pet-win{opacity:0}
   #pet[data-form="whale"] #pet-whale{opacity:1}
+  /* 二形态人物头顶几乎贴到容器顶，气泡沿用一形态的 -14px 会压在脸上 */
+  #pet[data-form="whale"] .pet-bubble{top:-34px}
   /* 行走：快摇摆+上下起伏（原版 sway=sin(9t)*3.5deg / bob=-abs(sin(4.5t))*7px） */
   #pet.walking #pet-float{animation:petWalk .42s ease-in-out infinite}
   @keyframes petWalk{0%,100%{transform:translateY(0) rotate(-3.5deg)}25%{transform:translateY(-7px) rotate(0deg)}50%{transform:translateY(0) rotate(3.5deg)}75%{transform:translateY(-7px) rotate(0deg)}}
@@ -3063,3 +3070,70 @@ body.pws-open{overflow:hidden}
 .ob-slide[data-idx="4"] .ob-console-body{min-height:300px}
 .ob-slide[data-idx="6"] .ob-h{font-size:clamp(26px,2.85vw,37px)}
 .ob-slide[data-idx="6"] .ob-ilock{min-height:186px}
+
+/* ===== 今日饭票（桌宠养成）=====
+   位置：个人中心 → 今日饭票。数据来自 /api/pet/stat，桌面与手机共用一份。
+   设计约束：只表达三件事——今天领了几碗、累计几碗、离进化还差几碗。 */
+.pp-rice{display:flex;align-items:center;gap:9px;width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--text);cursor:pointer;text-align:left;transition:.15s}
+.pp-rice:hover{border-color:var(--brand2);background:var(--focusbg)}
+.pp-rice-ico{font-size:17px;line-height:1;flex:none}
+.pp-rice-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.pp-rice-main b{font-size:12.5px}
+.pp-rice-sub{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pp-rice-go{color:var(--muted);flex:none;display:flex;align-items:center}
+
+.rice-wrap{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(18,24,34,.42)}
+.rice-wrap[hidden]{display:none}
+.rice-card{width:min(560px,100%);max-height:min(86vh,780px);display:flex;flex-direction:column;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.26);overflow:hidden}
+
+.rice-head{display:flex;align-items:center;gap:11px;padding:15px 16px 12px;border-bottom:1px solid var(--line)}
+.rice-face{width:46px;height:46px;border-radius:13px;flex:none;border:1px solid var(--line);background-color:var(--soft);
+  background-image:url(/pet/whale-faces.webp);background-repeat:no-repeat;background-size:400% 200%;background-position:33.33% 100%}
+.rice-headtxt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.rice-headtxt b{font-size:15px}
+.rice-headtxt span{font-size:11.5px;color:var(--muted)}
+.rice-x{width:30px;height:30px;flex:none;border:0;background:transparent;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;border-radius:8px}
+.rice-x:hover{background:var(--soft);color:var(--text)}
+
+.rice-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;margin:12px 16px 0;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.rice-num{background:var(--card);padding:9px 6px;text-align:center}
+.rice-num b{display:block;font-size:19px;line-height:1.2;font-variant-numeric:tabular-nums}
+.rice-num span{font-size:10.5px;color:var(--muted)}
+
+.rice-bar{display:flex;gap:3px;padding:12px 16px 4px}
+.rice-g{flex:1;height:14px;border-radius:4px;background:var(--soft);border:1px solid var(--line);position:relative;transition:background .2s,border-color .2s}
+.rice-g.on{background:linear-gradient(180deg,#F7E7C4,#E3C284);border-color:#D6B273;box-shadow:inset 0 1px 0 rgba(255,255,255,.65)}
+
+.rice-list{padding:6px 12px 4px;overflow:auto;flex:1;min-height:0}
+.rice-item{display:flex;align-items:center;gap:10px;padding:9px 8px;border-radius:10px}
+.rice-item+.rice-item{margin-top:2px}
+.rice-item:hover{background:var(--soft)}
+.rice-tag{width:26px;height:26px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.rice-item.fixed .rice-tag{background:color-mix(in srgb,var(--brand) 12%,var(--card));color:var(--brand);border-color:color-mix(in srgb,var(--brand) 30%,var(--line))}
+.rice-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rice-info b{font-size:12.5px;font-weight:600}
+.rice-info span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rice-act{flex:none;font-size:11.5px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;white-space:nowrap}
+.rice-act.ready{border-color:#D6B273;background:#F7E9CD;color:#7E5F26;font-weight:700;animation:ricePulse 1.7s ease-in-out infinite}
+.rice-act.done{border-color:transparent;background:transparent;color:var(--muted);cursor:default;font-weight:400}
+.rice-item.claimed .rice-info b{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line)}
+@keyframes ricePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+
+.rice-foot{display:flex;align-items:center;gap:10px;padding:11px 16px 14px;border-top:1px solid var(--line)}
+.rice-evo{padding:8px 18px;border-radius:999px;border:0;color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;
+  background:linear-gradient(135deg,#5E93DA,#3E6CB2);box-shadow:0 6px 16px rgba(62,108,178,.28)}
+.rice-evo[hidden]{display:none}
+.rice-hint{font-size:11px;color:var(--muted);margin-left:auto;text-align:right}
+
+body[data-theme="dark"] .rice-g.on{background:linear-gradient(180deg,#6C5836,#4E3F26);border-color:#7A6338}
+body[data-theme="dark"] .rice-act.ready{background:#4A3C24;border-color:#7A6338;color:#E8CC94}
+body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
+
+@media (max-width:600px){
+  .rice-wrap{padding:0;align-items:flex-end}
+  .rice-card{width:100%;max-height:92vh;border-radius:16px 16px 0 0}
+  .rice-nums{margin:10px 12px 0}
+  .rice-bar{padding:10px 12px 2px}
+  .rice-num b{font-size:17px}
+}

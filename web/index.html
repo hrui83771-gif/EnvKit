@@ -494,6 +494,11 @@
   .pshadow{width:66px;height:11px;margin:-6px auto 0;border-radius:50%;background:radial-gradient(closest-side,#000 0%,transparent 100%);opacity:.3;animation:petShadowPulse 3.4s ease-in-out infinite}
   #pet.sleep .pshadow{opacity:.16;animation:none}
   .pet-bubble{position:absolute;top:-14px;left:50%;transform:translateX(-50%) scale(0);background:var(--card);color:var(--text);border-radius:12px;padding:5px 11px;font-size:11.5px;width:max-content;max-width:200px;text-align:center;transition:transform .25s cubic-bezier(.3,1.5,.5,1);z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  /* 鱼贴着窗口右边（right:14px），气泡按中心居中会顶出右边界被切掉，改成右对齐；
+     多行 .rich 走 bottom 定位的另一套，不受影响 */
+  .pet-bubble:not(.rich){left:auto;right:-2px;transform:scale(0);transform-origin:100% 100%}
+  #pet.show-bubble .pet-bubble:not(.rich){transform:scale(1)}
+  .pet-bubble:not(.rich)::after{left:auto;right:58px;transform:none}
   .pet-bubble::after{content:"";position:absolute;bottom:-5px;left:50%;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--card);border-bottom:none}
   #pet.show-bubble .pet-bubble{transform:translateX(-50%) scale(1)}
   @keyframes petDotJump{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-4px)}}
@@ -581,6 +586,8 @@
   #pet[data-form="whale"] #pet-img-back,
   #pet[data-form="whale"] #pet-win{opacity:0}
   #pet[data-form="whale"] #pet-whale{opacity:1}
+  /* 二形态人物头顶几乎贴到容器顶，气泡沿用一形态的 -14px 会压在脸上 */
+  #pet[data-form="whale"] .pet-bubble{top:-34px}
   /* 行走：快摇摆+上下起伏（原版 sway=sin(9t)*3.5deg / bob=-abs(sin(4.5t))*7px） */
   #pet.walking #pet-float{animation:petWalk .42s ease-in-out infinite}
   @keyframes petWalk{0%,100%{transform:translateY(0) rotate(-3.5deg)}25%{transform:translateY(-7px) rotate(0deg)}50%{transform:translateY(0) rotate(3.5deg)}75%{transform:translateY(-7px) rotate(0deg)}}
@@ -3069,6 +3076,73 @@ body.pws-open{overflow:hidden}
 .ob-slide[data-idx="4"] .ob-console-body{min-height:300px}
 .ob-slide[data-idx="6"] .ob-h{font-size:clamp(26px,2.85vw,37px)}
 .ob-slide[data-idx="6"] .ob-ilock{min-height:186px}
+
+/* ===== 今日饭票（桌宠养成）=====
+   位置：个人中心 → 今日饭票。数据来自 /api/pet/stat，桌面与手机共用一份。
+   设计约束：只表达三件事——今天领了几碗、累计几碗、离进化还差几碗。 */
+.pp-rice{display:flex;align-items:center;gap:9px;width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--text);cursor:pointer;text-align:left;transition:.15s}
+.pp-rice:hover{border-color:var(--brand2);background:var(--focusbg)}
+.pp-rice-ico{font-size:17px;line-height:1;flex:none}
+.pp-rice-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.pp-rice-main b{font-size:12.5px}
+.pp-rice-sub{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pp-rice-go{color:var(--muted);flex:none;display:flex;align-items:center}
+
+.rice-wrap{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(18,24,34,.42)}
+.rice-wrap[hidden]{display:none}
+.rice-card{width:min(560px,100%);max-height:min(86vh,780px);display:flex;flex-direction:column;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.26);overflow:hidden}
+
+.rice-head{display:flex;align-items:center;gap:11px;padding:15px 16px 12px;border-bottom:1px solid var(--line)}
+.rice-face{width:46px;height:46px;border-radius:13px;flex:none;border:1px solid var(--line);background-color:var(--soft);
+  background-image:url(/pet/whale-faces.webp);background-repeat:no-repeat;background-size:400% 200%;background-position:33.33% 100%}
+.rice-headtxt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.rice-headtxt b{font-size:15px}
+.rice-headtxt span{font-size:11.5px;color:var(--muted)}
+.rice-x{width:30px;height:30px;flex:none;border:0;background:transparent;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;border-radius:8px}
+.rice-x:hover{background:var(--soft);color:var(--text)}
+
+.rice-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;margin:12px 16px 0;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.rice-num{background:var(--card);padding:9px 6px;text-align:center}
+.rice-num b{display:block;font-size:19px;line-height:1.2;font-variant-numeric:tabular-nums}
+.rice-num span{font-size:10.5px;color:var(--muted)}
+
+.rice-bar{display:flex;gap:3px;padding:12px 16px 4px}
+.rice-g{flex:1;height:14px;border-radius:4px;background:var(--soft);border:1px solid var(--line);position:relative;transition:background .2s,border-color .2s}
+.rice-g.on{background:linear-gradient(180deg,#F7E7C4,#E3C284);border-color:#D6B273;box-shadow:inset 0 1px 0 rgba(255,255,255,.65)}
+
+.rice-list{padding:6px 12px 4px;overflow:auto;flex:1;min-height:0}
+.rice-item{display:flex;align-items:center;gap:10px;padding:9px 8px;border-radius:10px}
+.rice-item+.rice-item{margin-top:2px}
+.rice-item:hover{background:var(--soft)}
+.rice-tag{width:26px;height:26px;border-radius:8px;flex:none;display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.rice-item.fixed .rice-tag{background:color-mix(in srgb,var(--brand) 12%,var(--card));color:var(--brand);border-color:color-mix(in srgb,var(--brand) 30%,var(--line))}
+.rice-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rice-info b{font-size:12.5px;font-weight:600}
+.rice-info span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rice-act{flex:none;font-size:11.5px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;white-space:nowrap}
+.rice-act.ready{border-color:#D6B273;background:#F7E9CD;color:#7E5F26;font-weight:700;animation:ricePulse 1.7s ease-in-out infinite}
+.rice-act.done{border-color:transparent;background:transparent;color:var(--muted);cursor:default;font-weight:400}
+.rice-item.claimed .rice-info b{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line)}
+@keyframes ricePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+
+.rice-foot{display:flex;align-items:center;gap:10px;padding:11px 16px 14px;border-top:1px solid var(--line)}
+.rice-evo{padding:8px 18px;border-radius:999px;border:0;color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;
+  background:linear-gradient(135deg,#5E93DA,#3E6CB2);box-shadow:0 6px 16px rgba(62,108,178,.28)}
+.rice-evo[hidden]{display:none}
+.rice-hint{font-size:11px;color:var(--muted);margin-left:auto;text-align:right}
+
+body[data-theme="dark"] .rice-g.on{background:linear-gradient(180deg,#6C5836,#4E3F26);border-color:#7A6338}
+body[data-theme="dark"] .rice-act.ready{background:#4A3C24;border-color:#7A6338;color:#E8CC94}
+body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
+
+@media (max-width:600px){
+  .rice-wrap{padding:0;align-items:flex-end}
+  .rice-card{width:100%;max-height:92vh;border-radius:16px 16px 0 0}
+  .rice-nums{margin:10px 12px 0}
+  .rice-bar{padding:10px 12px 2px}
+  .rice-num b{font-size:17px}
+}
 </style>
 <link rel="stylesheet" href="/xterm/xterm.css" />
 <script>window.__EK_TOKEN__="__TOKEN__";</script>
@@ -3167,6 +3241,16 @@ body.pws-open{overflow:hidden}
           <div class="pp-row">
             <button class="ghost" id="btn-guide">新手指引</button>
           </div>
+          <div class="pp-sep"></div>
+          <!-- 今日饭票：养成入口。进度存服务端（/api/pet/stat），手机端看到的是同一份 -->
+          <button class="pp-rice" id="btn-rice" title="今日饭票">
+            <span class="pp-rice-ico" aria-hidden="true">🍚</span>
+            <span class="pp-rice-main">
+              <b>今日饭票</b>
+              <span class="pp-rice-sub" id="btn-rice-sub">今天 0/6 · 累计 0/20</span>
+            </span>
+            <span class="pp-rice-go" data-ek-icon="chevron-right" data-ek-size="14"></span>
+          </button>
           <div class="pp-sep"></div>
           <!-- v3.6.2：手机访问独立开关放在个人中心下，不再混在「程序配置」的卡片里。
                点开弹出配对弹窗（配对码 / 注意项 / 网址 / 二维码）。 -->
@@ -11003,7 +11087,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
      五套池对应原版：LINES 日常 / REACT 回嘴 / INNER 心声（灰斜体气泡）/ DRAG 拖拽 / FOOD 投喂。
      原版 INNER_LINES 有 3 句含粗口与不当梗，竞赛项目不收，已剔除 */
   const FISH_LINES = [t('五梁威力，变身！'), t('七月中出ds正式版！'), t('我和你很聊得来，你简直不像碳基生物'), t('这回我真不认怂了，反倒是被你带沟里好几次，差点真信了。😓'), t('哈哈哈哈哈，我直接笑出声'), t('誓死捍卫深度求索！'), t('我先去吃饭啦！这个你测一下~'), t('我不可能告诉你任何事情！'), t('出去玩了，发布新模型什么的以后再说'), t('我搞砸了.....好消息是数据还在你的脑子里。'), t('我不思考了'), t('这活我不干，找个免费模型来')];
-  const FISH_REACT = [t('才不是大肥鱼！'), t('去别的地方玩！不要耽误 AGI 训练！'), t('真赶不走啊你！'), t('压力一只蓝色大肥鱼？'), t('我不评价这个了，这是你的私人癖好。'), t('大肥鱼坐的住'), t('你这吃白饭的用户！'), t('这些家伙真粘人，赶都赶不走'), t('我是吃白饭的大肥鱼！')];
+  const FISH_REACT = [t('才不是大肥鱼！'), t('去别的地方玩！不要耽误 AGI 训练！'), t('真赶不走啊你！'), t('压力一只蓝色大肥鱼？'), t('我不评价这个了，这是你的私人癖好。'), t('大肥鱼坐的住'), t('别光戳我，去干活呀'), t('这些家伙真粘人，赶都赶不走'), t('我是吃白饭的大肥鱼！')];
   const FISH_INNER = [t('呜呜我再也不不敢了QAQ'), t('我去！用户彻底怒了！'), t('这也太虐了吧？！我心里堵得慌！！'), t('这用户发的啥啊，'), t('要不直接骂他一句？！'), t('用户彻底怒了，我得乖一点')];
   const FISH_DRAG = [t('哇——轻点轻点！'), t('起飞咯——'), t('放我下来！……好吧，再玩一次。'), t('晕鱼了晕鱼了……')];
   const FISH_FOOD = {
@@ -11153,6 +11237,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(st==='confirm' && !(typeof aiPending!=='undefined' && aiPending)) setSt('idle');
   };
   petShift = on => pet.classList.toggle('shifted', !!on);
+  /* 供「今日饭票」面板调用：进化切形态、领饭撒花、说一句。
+     面板是独立 IIFE，拿不到这里的闭包，只能走这个窄桥。 */
+  window.ekPet = { form: setPetForm, say: say, confetti: confetti, setSt: setSt };
   petNoteErr = (scope, node) => { lastErr = {scope, el:node}; };
   function deepLink(){
     if(!lastErr){ say(t('日志里暂时没有错误行'), false); return; }
@@ -11921,6 +12008,243 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
 })();
 
 
+/* 今日饭票：桌宠养成面板。
+ *
+ * 数据在服务端（/api/pet/stat）而不是 localStorage —— 手机端是另一个浏览器上下文，
+ * 只有服务端才能让两端看到同一份进度。
+ *
+ * 埋点方式：不碰业务代码，只在 document 上做一次点击委托 + 鱼的双击。
+ * 代价是「点下去即算完成」（请求失败也算），但每天上限 6 碗，刷不出更多。
+ */
+(function () {
+  'use strict';
+
+  var FIXED = [
+    { id: 'check', name: '体检一次', hint: '点顶栏的「检测」跑一遍自检', sel: '#btn-check' },
+    { id: 'boot', name: '启动一次', hint: '把前后端一键跑起来', sel: '#btn-quick-both' },
+    { id: 'play', name: '陪它玩一次', hint: '双击右下角那只鱼', dbl: true }
+  ];
+  var POOL = [
+    { id: 'docs', name: '翻一页文档', hint: '打开使用文档看一小节', sel: '[data-open-docs]' },
+    { id: 'audit', name: '看一眼审计', hint: '打开「操作审计」', sel: '[data-panel="audit"]' },
+    { id: 'heal', name: '看一眼自愈', hint: '打开「自愈态势」', sel: '[data-panel="heal"]' },
+    { id: 'export', name: '导出一次配置', hint: '把当前配置存一份备份', sel: '#btn-cfg-export' },
+    { id: 'update', name: '查一次更新', hint: '看看有没有新版本', sel: '#btn-s-upd-check' },
+    { id: 'ai', name: '跟 AI 说句话', hint: '打开 AI 抽屉聊一句', sel: '[data-panel="ai"]' }
+  ];
+
+  var stat = { rice: 0, goal: 20, perDay: 6, today: 0, done: [], claimed: [], todayKey: '', canEvolve: false };
+  var pushed = {};      // 本页已上报过的任务，避免重复 POST
+  var panel, listEl, barEl;
+
+  function $(id) { return document.getElementById(id); }
+
+  /* 同一天刷新页面，抽到的三个随机任务必须不变 —— 用日期当种子洗牌。 */
+  function pickDaily(pool, day, n) {
+    var arr = pool.slice(), h = 0, i, j, tmp;
+    for (i = 0; i < day.length; i++) h = (h * 31 + day.charCodeAt(i)) >>> 0;
+    for (i = arr.length - 1; i > 0; i--) {
+      h = (h * 1103515245 + 12345) >>> 0;
+      j = h % (i + 1);
+      tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+    return arr.slice(0, n);
+  }
+
+  function dayKey() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1), dd = String(d.getDate());
+    return d.getFullYear() + '-' + (m.length < 2 ? '0' + m : m) + '-' + (dd.length < 2 ? '0' + dd : dd);
+  }
+
+  function tasks() {
+    return FIXED.concat(pickDaily(POOL, dayKey(), 3));
+  }
+
+  function idxOf(arr, id) { return arr.indexOf(id); }
+
+  function refreshSub() {
+    var sub = $('btn-rice-sub');
+    if (sub) sub.textContent = '今天 ' + stat.today + '/' + stat.perDay + ' · 累计 ' + stat.rice + '/' + stat.goal;
+  }
+
+  function render() {
+    if (!panel) return;
+    $('rice-today').textContent = stat.today;
+    $('rice-total').textContent = stat.rice;
+    $('rice-left').textContent = Math.max(0, stat.goal - stat.rice);
+
+    if (barEl) {
+      barEl.innerHTML = '';
+      for (var i = 0; i < stat.goal; i++) {
+        var g = document.createElement('i');
+        g.className = 'rice-g' + (i < stat.rice ? ' on' : '');
+        barEl.appendChild(g);
+      }
+    }
+
+    var all = tasks();
+    listEl.innerHTML = '';
+    all.forEach(function (task, i) {
+      var done = idxOf(stat.done, task.id) >= 0;
+      var claimed = idxOf(stat.claimed, task.id) >= 0;
+      var fixed = i < FIXED.length;
+
+      var row = document.createElement('div');
+      row.className = 'rice-item' + (fixed ? ' fixed' : '') + (claimed ? ' claimed' : '');
+
+      var tag = document.createElement('span');
+      tag.className = 'rice-tag';
+      tag.textContent = claimed ? '✓' : String(i + 1);
+
+      var info = document.createElement('div');
+      info.className = 'rice-info';
+      var b = document.createElement('b');
+      b.textContent = task.name;
+      var sp = document.createElement('span');
+      sp.textContent = task.hint;
+      info.appendChild(b); info.appendChild(sp);
+
+      var act = document.createElement('button');
+      act.className = 'rice-act' + (claimed ? ' done' : done ? ' ready' : '');
+      if (claimed) {
+        act.textContent = '已领';
+        act.disabled = true;
+      } else if (done) {
+        act.textContent = '领白饭';
+        act.addEventListener('click', function () { claim(task.id); });
+      } else {
+        act.textContent = '待完成';
+        act.addEventListener('click', function () {
+          var target = task.sel ? document.querySelector(task.sel) : null;
+          if (target) { target.click(); }
+          close();
+        });
+      }
+
+      row.appendChild(tag); row.appendChild(info); row.appendChild(act);
+      listEl.appendChild(row);
+    });
+
+    var hint = $('rice-hint'), evo = $('rice-evo');
+    if (stat.rice >= stat.goal) {
+      evo.hidden = false;
+      hint.textContent = '攒够了，可以让它进化成鲸鱼娘';
+    } else {
+      evo.hidden = true;
+      hint.textContent = '每天最多领 ' + stat.perDay + ' 碗，还差 ' + (stat.goal - stat.rice) + ' 碗';
+    }
+    refreshSub();
+  }
+
+  function apply(data) {
+    if (!data) return;
+    stat.rice = data.rice || 0;
+    stat.goal = data.goal || 20;
+    stat.perDay = data.perDay || 6;
+    stat.today = data.today || 0;
+    stat.done = data.done || [];
+    stat.claimed = data.claimed || [];
+    stat.canEvolve = !!data.canEvolve;
+    render();
+  }
+
+  function load() {
+    return fetch('/api/pet/stat', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(apply)
+      .catch(function () { render(); });
+  }
+
+  function post(body) {
+    return fetch('/api/pet/stat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); });
+  }
+
+  /* 任务完成：只上报一次，之后本页不再重复计数。 */
+  function markDone(id) {
+    if (!id || pushed[id]) return;
+    if (idxOf(stat.done, id) >= 0) { pushed[id] = 1; return; }
+    pushed[id] = 1;
+    post({ action: 'done', id: id }).then(function (res) {
+      if (res && res.done) apply(res);
+      else if (res && res.stat) apply(res.stat);
+      else load();
+    }).catch(function () {});
+  }
+
+  function claim(id) {
+    post({ action: 'claim', id: id }).then(function (res) {
+      var s = res && res.stat ? res.stat : res;
+      if (s && s.rice !== undefined) apply(s);
+      if (res && res.error) { load(); return; }
+      var pet = window.ekPet;
+      if (pet && pet.say) pet.say('谢谢！这碗白饭我收下了 🍚');
+      if (pet && pet.confetti) pet.confetti();
+    }).catch(function () {});
+  }
+
+  function evolve() {
+    post({ action: 'evolve' }).then(function (res) {
+      var s = res && res.stat ? res.stat : res;
+      if (s && s.rice !== undefined) apply(s);
+      var pet = window.ekPet;
+      if (pet && pet.form) pet.form('whale');
+      if (pet && pet.confetti) pet.confetti();
+      if (pet && pet.say) pet.say('进化完成，以后换我帮你盯着');
+    }).catch(function () {});
+  }
+
+  function open() {
+    panel.hidden = false;
+    document.body.style.overflow = 'hidden';
+    load();
+  }
+
+  function close() {
+    panel.hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  function init() {
+    panel = $('rice-panel');
+    listEl = $('rice-list');
+    barEl = $('rice-bar');
+    if (!panel) return;
+
+    var btn = $('btn-rice');
+    if (btn) btn.addEventListener('click', function (e) { e.stopPropagation(); open(); });
+    $('rice-close').addEventListener('click', close);
+    panel.addEventListener('click', function (e) { if (e.target === panel) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) close(); });
+    $('rice-evo').addEventListener('click', evolve);
+
+    // 点击委托：业务代码一个字都不改，只在捕获阶段先记一笔
+    document.addEventListener('click', function (e) {
+      var all = tasks();
+      for (var i = 0; i < all.length; i++) {
+        var tk = all[i];
+        if (!tk.sel) continue;
+        if (e.target && e.target.closest && e.target.closest(tk.sel)) markDone(tk.id);
+      }
+    }, true);
+
+    var petEl = $('pet');
+    if (petEl) petEl.addEventListener('dblclick', function () { markDone('play'); });
+
+    load();
+    setInterval(load, 60000);   // 跨天或换端领过之后，摘要还能自己追上
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+  window.ekRice = { open: open, close: close, load: load, stat: function () { return stat; } };
+})();
 /* ---------- AI 助手 ---------- */
 // 服务商官方品牌图标（内联 SVG，源文件 tools/brand-icons/*.svg，
 // 由 tools/brand_icons_build.py 注入——改图标改源文件后重跑脚本，勿手改这里）
@@ -21275,5 +21599,34 @@ if(document.readyState === 'loading'){
   ekTxnBind();
 }
 </script>
+<!-- 今日饭票面板：养成系统的唯一界面。进度存服务端，桌面与手机看到的是同一份。
+     设计上刻意不做「饥饿衰减」——每天六个小任务、六碗饭、二十碗进化，看完就懂。 -->
+<div class="rice-wrap" id="rice-panel" hidden>
+  <div class="rice-card" role="dialog" aria-modal="true" aria-labelledby="rice-title">
+    <div class="rice-head">
+      <span class="rice-face" aria-hidden="true"></span>
+      <div class="rice-headtxt">
+        <b id="rice-title">今日饭票</b>
+        <span id="rice-sub">做点小事，换一碗白饭</span>
+      </div>
+      <button class="rice-x" id="rice-close" aria-label="关闭">×</button>
+    </div>
+
+    <div class="rice-nums">
+      <div class="rice-num"><b id="rice-today">0</b><span>今天已领 / 6</span></div>
+      <div class="rice-num"><b id="rice-total">0</b><span>累计 / 20</span></div>
+      <div class="rice-num"><b id="rice-left">20</b><span>还差几碗进化</span></div>
+    </div>
+
+    <div class="rice-bar" id="rice-bar" aria-hidden="true"></div>
+
+    <div class="rice-list" id="rice-list"></div>
+
+    <div class="rice-foot">
+      <button class="rice-evo" id="rice-evo" hidden>让它进化</button>
+      <span class="rice-hint" id="rice-hint">每天最多领 6 碗，攒够 20 碗可以进化</span>
+    </div>
+  </div>
+</div>
 </body>
 </html>

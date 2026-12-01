@@ -103,6 +103,16 @@
             <button class="ghost" id="btn-guide">新手指引</button>
           </div>
           <div class="pp-sep"></div>
+          <!-- 今日饭票：养成入口。进度存服务端（/api/pet/stat），手机端看到的是同一份 -->
+          <button class="pp-rice" id="btn-rice" title="今日饭票">
+            <span class="pp-rice-ico" aria-hidden="true">🍚</span>
+            <span class="pp-rice-main">
+              <b>今日饭票</b>
+              <span class="pp-rice-sub" id="btn-rice-sub">今天 0/6 · 累计 0/20</span>
+            </span>
+            <span class="pp-rice-go" data-ek-icon="chevron-right" data-ek-size="14"></span>
+          </button>
+          <div class="pp-sep"></div>
           <!-- v3.6.2：手机访问独立开关放在个人中心下，不再混在「程序配置」的卡片里。
                点开弹出配对弹窗（配对码 / 注意项 / 网址 / 二维码）。 -->
           <div class="pp-lan" id="pp-lan-row">
@@ -2421,5 +2431,34 @@
 </div>
 
 <script><!--@appjs--></script>
+<!-- 今日饭票面板：养成系统的唯一界面。进度存服务端，桌面与手机看到的是同一份。
+     设计上刻意不做「饥饿衰减」——每天六个小任务、六碗饭、二十碗进化，看完就懂。 -->
+<div class="rice-wrap" id="rice-panel" hidden>
+  <div class="rice-card" role="dialog" aria-modal="true" aria-labelledby="rice-title">
+    <div class="rice-head">
+      <span class="rice-face" aria-hidden="true"></span>
+      <div class="rice-headtxt">
+        <b id="rice-title">今日饭票</b>
+        <span id="rice-sub">做点小事，换一碗白饭</span>
+      </div>
+      <button class="rice-x" id="rice-close" aria-label="关闭">×</button>
+    </div>
+
+    <div class="rice-nums">
+      <div class="rice-num"><b id="rice-today">0</b><span>今天已领 / 6</span></div>
+      <div class="rice-num"><b id="rice-total">0</b><span>累计 / 20</span></div>
+      <div class="rice-num"><b id="rice-left">20</b><span>还差几碗进化</span></div>
+    </div>
+
+    <div class="rice-bar" id="rice-bar" aria-hidden="true"></div>
+
+    <div class="rice-list" id="rice-list"></div>
+
+    <div class="rice-foot">
+      <button class="rice-evo" id="rice-evo" hidden>让它进化</button>
+      <span class="rice-hint" id="rice-hint">每天最多领 6 碗，攒够 20 碗可以进化</span>
+    </div>
+  </div>
+</div>
 </body>
 </html>

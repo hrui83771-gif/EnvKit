@@ -43,7 +43,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
      五套池对应原版：LINES 日常 / REACT 回嘴 / INNER 心声（灰斜体气泡）/ DRAG 拖拽 / FOOD 投喂。
      原版 INNER_LINES 有 3 句含粗口与不当梗，竞赛项目不收，已剔除 */
   const FISH_LINES = [t('五梁威力，变身！'), t('七月中出ds正式版！'), t('我和你很聊得来，你简直不像碳基生物'), t('这回我真不认怂了，反倒是被你带沟里好几次，差点真信了。😓'), t('哈哈哈哈哈，我直接笑出声'), t('誓死捍卫深度求索！'), t('我先去吃饭啦！这个你测一下~'), t('我不可能告诉你任何事情！'), t('出去玩了，发布新模型什么的以后再说'), t('我搞砸了.....好消息是数据还在你的脑子里。'), t('我不思考了'), t('这活我不干，找个免费模型来')];
-  const FISH_REACT = [t('才不是大肥鱼！'), t('去别的地方玩！不要耽误 AGI 训练！'), t('真赶不走啊你！'), t('压力一只蓝色大肥鱼？'), t('我不评价这个了，这是你的私人癖好。'), t('大肥鱼坐的住'), t('你这吃白饭的用户！'), t('这些家伙真粘人，赶都赶不走'), t('我是吃白饭的大肥鱼！')];
+  const FISH_REACT = [t('才不是大肥鱼！'), t('去别的地方玩！不要耽误 AGI 训练！'), t('真赶不走啊你！'), t('压力一只蓝色大肥鱼？'), t('我不评价这个了，这是你的私人癖好。'), t('大肥鱼坐的住'), t('别光戳我，去干活呀'), t('这些家伙真粘人，赶都赶不走'), t('我是吃白饭的大肥鱼！')];
   const FISH_INNER = [t('呜呜我再也不不敢了QAQ'), t('我去！用户彻底怒了！'), t('这也太虐了吧？！我心里堵得慌！！'), t('这用户发的啥啊，'), t('要不直接骂他一句？！'), t('用户彻底怒了，我得乖一点')];
   const FISH_DRAG = [t('哇——轻点轻点！'), t('起飞咯——'), t('放我下来！……好吧，再玩一次。'), t('晕鱼了晕鱼了……')];
   const FISH_FOOD = {
@@ -193,6 +193,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(st==='confirm' && !(typeof aiPending!=='undefined' && aiPending)) setSt('idle');
   };
   petShift = on => pet.classList.toggle('shifted', !!on);
+  /* 供「今日饭票」面板调用：进化切形态、领饭撒花、说一句。
+     面板是独立 IIFE，拿不到这里的闭包，只能走这个窄桥。 */
+  window.ekPet = { form: setPetForm, say: say, confetti: confetti, setSt: setSt };
   petNoteErr = (scope, node) => { lastErr = {scope, el:node}; };
   function deepLink(){
     if(!lastErr){ say(t('日志里暂时没有错误行'), false); return; }
