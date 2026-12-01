@@ -1179,7 +1179,7 @@ async function aiLoadProviders(){
   const menu = $ai('ai_provider_menu');
   menu.innerHTML = aiPresets.map(p=>{
     const ic = aiProvIconHTML(p.id);
-    return `<div class="prov-item" data-id="${p.id}" role="option">${ic}<span>${p.name}</span></div>`;
+    return `<div class="prov-item" data-id="${p.id}" role="option" tabindex="-1">${ic}<span>${p.name}</span></div>`;
   }).join('');
   menu.querySelectorAll('.prov-item').forEach(it=>{
     it.addEventListener('click', ()=>{
@@ -1188,6 +1188,8 @@ async function aiLoadProviders(){
         sel.value = it.dataset.id;
         sel.dispatchEvent(new Event('change'));   // 复用既有 change 链：清拉取缓存 + 应用预置 + 自动保存
       }
+      // 菜单收了，焦点不能留在已隐藏的菜单项上（否则下一个 Tab 会跳空）
+      try{ $ai('ai_provider_btn').focus(); }catch(e){}
     });
   });
   sel.value = 'deepseek';
@@ -1212,14 +1214,60 @@ function aiProviderDDSync(){
     it.classList.toggle('on', it.dataset.id === sel.value);
   });
 }
+// 自绘下拉原来是纯鼠标控件：按钮只绑 click，菜单项没有 tabindex，
+// 原生 select 又被样式藏起来 —— 只用键盘的人进不去这个菜单，
+// 而"换服务商"是设置页的第一件事。
 (function(){
   const btn = $ai('ai_provider_btn'), menu = $ai('ai_provider_menu');
+  if(!btn || !menu) return;
+  const items = ()=> Array.prototype.slice.call(menu.querySelectorAll('.prov-item'));
+  const isOpen = ()=> menu.style.display !== 'none';
+  function open(focusIdx){
+    menu.style.display = '';
+    btn.setAttribute('aria-expanded','true');
+    const list = items();
+    if(!list.length) return;
+    let idx = focusIdx;
+    if(idx === undefined){
+      idx = list.findIndex(it=>it.classList.contains('on'));
+      if(idx < 0) idx = 0;
+    }
+    list[Math.max(0, Math.min(list.length-1, idx))].focus();
+  }
+  function shut(focusBack){
+    menu.style.display = 'none';
+    btn.setAttribute('aria-expanded','false');
+    if(focusBack) btn.focus();
+  }
+  function move(delta){
+    const list = items(); if(!list.length) return;
+    const cur = list.indexOf(document.activeElement);
+    const next = cur < 0 ? 0 : (cur + delta + list.length) % list.length;
+    list[next].focus();
+  }
   btn.addEventListener('click', e=>{
     e.stopPropagation();
-    menu.style.display = menu.style.display === 'none' ? '' : 'none';
+    if(isOpen()) shut(false);
+    else open();
+  });
+  // 按钮上按 ↓ / Enter / 空格 都要能展开，并直接落到当前项
+  btn.addEventListener('keydown', e=>{
+    if(e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' '){
+      e.preventDefault(); open();
+    } else if(e.key === 'Escape' && isOpen()){
+      e.preventDefault(); shut(true);
+    }
   });
   menu.addEventListener('click', e=>e.stopPropagation());
-  document.addEventListener('click', ()=>{ menu.style.display = 'none'; });
+  menu.addEventListener('keydown', e=>{
+    if(e.key === 'ArrowDown'){ e.preventDefault(); move(1); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); move(-1); }
+    else if(e.key === 'Home'){ e.preventDefault(); open(0); }
+    else if(e.key === 'End'){ e.preventDefault(); const l = items(); if(l.length) l[l.length-1].focus(); }
+    else if(e.key === 'Escape'){ e.preventDefault(); shut(true); }
+    else if(e.key === 'Tab'){ shut(false); }   // 不拦 Tab，但不能让焦点留在隐藏菜单里
+  });
+  document.addEventListener('click', ()=>{ if(isOpen()) shut(false); });
 })();
 function aiProviderPreset(){ return aiPresets.find(p=>p.id === $ai('ai_provider').value) || null; }
 function aiApplyProvider(keepModel){

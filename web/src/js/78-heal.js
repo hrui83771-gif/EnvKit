@@ -23,6 +23,21 @@
     pending:       {label:'积累中',   cls:'muted'}
   };
   let state = null;   // 最近一次成功读取的视图，语言切换时重绘用
+  /* 守护轨迹的时间范围（天，0 = 全部）。默认 30，与审计页同一个口径。
+     只作用于轨迹列表：影子看板的"连续通过 / 累计"是历史累计值，
+     按时间筛会让数字变小，看着像数据丢了——那不是这件事的意思。 */
+  let healDays = 30;
+  function healCutoff(){
+    if(!healDays) return 0;
+    return Date.now() - healDays * 86400 * 1000;
+  }
+  function healTs(ts){
+    const s = String(ts || '').trim();
+    if(!s) return 0;
+    const d = new Date(s.replace(' ', 'T'));
+    const t = d.getTime();
+    return isNaN(t) ? 0 : t;   // 解析不了就当作"未知时间"，一律保留（宁可多显示，不误删）
+  }
 
   function badge(label, cls){
     return '<span class="heal-badge ' + esc(cls || 'muted') + '">' + esc(label) + '</span>';
@@ -32,9 +47,20 @@
   function renderTimeline(d){
     const box = document.getElementById('heal-timeline');
     if(!box) return;
-    const items = (d && d.timeline) || [];
+    const all = (d && d.timeline) || [];
+    const cut = healCutoff();
+    const items = cut ? all.filter(it=>{
+      const t = healTs(it.ts);
+      return t === 0 || t >= cut;   // 时间解析不了的不丢，宁可多一条
+    }) : all;
     if(!items.length){
-      box.innerHTML = '<div class="muted" style="font-size:12px">尚无守护记录。守护开启并跑过一轮后，这里会按时间列出恢复、复验、关联压制与影子评估。</div>';
+      /* 两种"空"要分开说：
+         ① 一条记录都没有 → 就是还没跑过；
+         ② 有记录但都在所选范围之外 → 别让人以为守护没干活。 */
+      box.innerHTML = !all.length
+        ? '<div class="muted" style="font-size:12px">尚无守护记录。守护开启并跑过一轮后，这里会按时间列出恢复、复验、关联压制与影子评估。</div>'
+        : '<div class="muted" style="font-size:12px">' +
+          esc(t('所选时间范围内没有记录；更早还有 {0} 条，选「全部」可看。', all.length)) + '</div>';
       return;
     }
     let h = '';
@@ -133,6 +159,15 @@
 
   const rf = document.getElementById('heal-refresh');
   if(rf) rf.onclick = ()=> loadHeal();
+  const ds = document.getElementById('heal-days');
+  if(ds){
+    healDays = parseInt(ds.value, 10) || 0;
+    ds.onchange = ()=>{
+      healDays = parseInt(ds.value, 10) || 0;
+      // 只重绘轨迹：状态徽标与影子看板与时间范围无关，重拉一遍纯属浪费
+      if(state) renderTimeline(state);
+    };
+  }
   // 语言切换后重绘：applyI18n 只翻静态节点，动态生成的中文要重走 ekTrData。
   document.addEventListener('ek:lang', ()=>{ if(state){ renderStatus(state); renderTimeline(state); renderShadow(state); } });
 })();

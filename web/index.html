@@ -3448,6 +3448,10 @@ body.pws-open{overflow:hidden}
       <details class="cfg" id="chain-cfg">
         <summary>链端配置</summary>
         <div class="cfgbody">
+          <!-- 三段：连接 / 节点与 WeBASE / 守护。原来这些字段全平铺在一个
+               details 里，SSH 账号、链端目录、WeBASE 路径、守护间隔混成一片，
+               改一个端口要先在十几行里找到它属于哪一段。 -->
+          <div class="set-h3">连接（SSH）<span class="hint">到那台跑链的机器</span></div>
           <div class="frow"><label>主机</label><input id="ch_ssh_host" data-cfg placeholder="192.0.2.10" /><label style="width:44px">端口</label><input id="ch_ssh_port" data-cfg placeholder="22" style="max-width:90px" /><label style="width:44px">用户</label><input id="ch_ssh_user" data-cfg placeholder="root" /></div>
           <div class="frow"><label>密码</label><input id="ch_ssh_pass" data-cfg type="password" placeholder="留空则用私钥" /><span class="eye" id="ch_pass_eye">显示</span><label style="width:44px">私钥</label><input id="ch_ssh_key" data-cfg placeholder="C:\...\id_rsa（可选）" /></div>
           <div class="row" style="margin-top:10px">
@@ -3458,11 +3462,13 @@ body.pws-open{overflow:hidden}
           </div>
           <div class="muted" id="ssh-node" style="margin-top:6px"></div>
           <div class="grp">
+            <div class="set-h3" style="margin-top:6px">节点与 WeBASE<span class="hint">链端与本机服务</span></div>
             <div class="frow"><label>链主机</label><input id="ch_host" data-cfg placeholder="留空=同 SSH 主机" /><label style="width:50px">链端口</label><input id="ch_port" data-cfg placeholder="20200" style="max-width:90px" /></div>
             <div class="frow"><label>链端目录</label><input id="ch_dir" data-cfg placeholder="/opt/fisco/nodes/127.0.0.1" /><button class="ghost" data-remote="ch_dir">选择</button></div>
             <div class="frow"><label>启动脚本</label><input id="ch_start" data-cfg placeholder="bash start_all.sh" /></div>
             <div class="frow"><label>W 目录</label><input id="ch_wdir" data-cfg placeholder="/opt/webase/webase-front" /><button class="ghost" data-remote="ch_wdir">选择</button></div>
             <div class="frow"><label>W 脚本</label><input id="ch_wstart" data-cfg placeholder="bash start.sh" /><label style="width:50px">W 端口</label><input id="ch_wport" data-cfg placeholder="5002" style="max-width:80px" /><label style="width:44px">群组</label><input id="ch_group" data-cfg placeholder="1" style="max-width:80px" /></div>
+            <div class="set-h3" style="margin-top:14px">守护与通知<span class="hint">挂机时自动拉起</span></div>
             <label class="chkrow"><input type="checkbox" id="ch_autorecover" data-cfg /> 节点/WeBASE 宕机时，一键检测自动尝试重启链端</label>
             <label class="chkrow"><input type="checkbox" id="ch_guard" data-cfg /> 后台守护：定时检测并自动拉起（挂机用）</label>
             <div class="frow"><label>守护间隔</label><input id="ch_guard_secs" data-cfg placeholder="60" style="max-width:90px" /><span class="muted">秒（最小 30）</span></div>
@@ -3616,7 +3622,7 @@ body.pws-open{overflow:hidden}
           <!-- 自绘下拉：原生 <select> 的 option 渲染不了图片，官方品牌图标只能走自绘。
                原生 select 保留在 DOM 里（隐藏）作为状态存储——所有既有 .value 读写点不用改。 -->
           <div class="prov-dd" id="ai_provider_dd">
-            <button type="button" class="prov-btn" id="ai_provider_btn">
+            <button type="button" class="prov-btn" id="ai_provider_btn" aria-haspopup="listbox" aria-expanded="false">
               <span class="prov-ic" id="ai_provider_cur_ic"></span><span id="ai_provider_cur_name"></span><span class="prov-caret" data-ek-icon="chevron-down" data-ek-size="14"></span>
             </button>
             <div class="prov-menu" id="ai_provider_menu" style="display:none"></div>
@@ -3801,6 +3807,11 @@ body.pws-open{overflow:hidden}
         <button class="mini" id="audit-f-system">系统</button>
         <button class="mini" id="audit-f-shadow">影子</button>
         <span style="flex:1"></span>
+        <!-- 30 天、6 列的表格只靠眼睛翻很费劲：按主体分档只能收窄范围，
+             找"那次删库"还得对着几百行看。搜索框滤的是已加载的这批记录，
+             不发新请求——所以它和"按天"是叠加关系，不是替代。 -->
+        <input id="audit-q" placeholder="搜索动作 / 目标 / 详情" autocomplete="off"
+               style="font-size:12px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--card);color:var(--text);max-width:210px" />
         <select id="audit-day" style="font-size:12px;border:1px solid var(--line);border-radius:8px;padding:3px 6px;background:var(--card);color:var(--text)"></select>
         <button class="mini" id="audit-refresh">刷新</button>
         <span class="hint" id="h-audit"></span>
@@ -3827,6 +3838,15 @@ body.pws-open{overflow:hidden}
           <span class="t">守护轨迹</span>
           <span style="display:flex;gap:6px;align-items:center">
             <span class="x" id="heal-status-badge"></span>
+            <!-- 与审计页同一套时间口径：同一个数据源，两页各说一个范围会互相打架。
+                 只筛「守护轨迹」；影子看板的累计数不受时间影响（筛了会变小，看着像丢数据）。 -->
+            <select id="heal-days" title="只影响上方守护轨迹"
+                    style="font-size:12px;border:1px solid var(--line);border-radius:8px;padding:2px 6px;background:var(--card);color:var(--text)">
+              <option value="7">近 7 天</option>
+              <option value="14">近 14 天</option>
+              <option value="30" selected>近 30 天</option>
+              <option value="0">全部</option>
+            </select>
             <button class="mini" id="heal-refresh" title="重新读取守护状态与审计">刷新</button>
           </span>
         </div>
@@ -3972,14 +3992,27 @@ body.pws-open{overflow:hidden}
           </div>
           <div class="set-col">
 
+          <!-- 本机体检 / 数据库 / 链端原来是三张独立的只读卡，夹在可编辑卡中间。
+               三张卡都只有"标题 + 几行 ro-list + 一个跳转按钮"，合并成一张
+               「当前状态」后：只读的东西聚在一起，不会让人以为体检结果能改。 -->
           <div class="set-card" id="setc-health">
-            <div class="set-card-head"><span class="t">本机体检</span><span class="tag">只读</span></div>
-            <!-- 只放别处没有的结论：数据库/链端的明细在下面两张卡里，
+            <div class="set-card-head"><span class="t">当前状态</span><span class="tag">只读</span></div>
+
+            <div class="set-h3" style="margin-top:2px">本机体检</div>
+            <!-- 只放别处没有的结论：数据库/链端的明细在同卡下文，
                  这里再抄一遍等于同一个指标两处显示（口径迟早分叉）。 -->
             <div class="ro-list" id="s_health_view" style="margin-top:2px"></div>
             <!-- 体检不能只报「N 个警告」：状态源为每条问题都算好了 action，
                  把它丢在接口里等于让用户自己去猜下一步。这里逐条列出「问题 + 建议」。 -->
             <ul class="h-issues" id="s_health_issues"></ul>
+
+            <div class="set-h3">数据库</div>
+            <div class="ro-list" id="s_db_view"></div>
+            <div class="row"><button class="ghost" data-goto="config">去程序配置修改</button></div>
+
+            <div class="set-h3">链端</div>
+            <div class="ro-list" id="s_chain_view"></div>
+            <div class="row"><button class="ghost" data-goto="chain">去链端校验修改</button></div>
           </div>
 
           <div class="set-card">
@@ -3998,18 +4031,6 @@ body.pws-open{overflow:hidden}
             </div>
             <div class="ro-list" id="s_upd_state" style="margin-top:6px"></div>
             <div class="row" style="margin-top:6px"><button class="ghost" id="btn-s-upd-check">立即检查</button></div>
-          </div>
-
-          <div class="set-card">
-            <div class="set-card-head"><span class="t">数据库</span><span class="tag">只读</span></div>
-            <div class="ro-list" id="s_db_view"></div>
-            <div class="row"><button class="ghost" data-goto="config">去程序配置修改</button></div>
-          </div>
-
-          <div class="set-card">
-            <div class="set-card-head"><span class="t">链端</span><span class="tag">只读</span></div>
-            <div class="ro-list" id="s_chain_view"></div>
-            <div class="row"><button class="ghost" data-goto="chain">去链端校验修改</button></div>
           </div>
 
           <div class="set-card" id="setc-notify">
@@ -7303,6 +7324,18 @@ const I18N_EN = {
   "本机 MySQL·服务名": "Local MySQL · service name",
   "项目自己连库用的账号密码在「程序配置 → 数据库」，与这里不是同一份。": "The account the project uses to connect lives in Program config → Database; it is a different one.",
   "项目库连接（非本机服务密码）": "Project DB connection (not the local service password)",
+  "当前状态": "Current state",
+  "连接（SSH）": "Connection (SSH)",
+  "到那台跑链的机器": "the machine that runs the chain",
+  "节点与 WeBASE": "Node & WeBASE",
+  "链端与本机服务": "chain node and local service",
+  "守护与通知": "Guard & notifications",
+  "挂机时自动拉起": "auto-recover while unattended",
+  "搜索动作 / 目标 / 详情": "Search action / target / detail",
+  "没有匹配的记录（试试清空搜索或换一天）": "No matching records (clear the search or pick another day)",
+  "{0} 条 / 共 {1} 条": "{0} of {1}",
+  "所选时间范围内没有记录；更早还有 {0} 条，选「全部」可看。": "No records in this range; {0} older ones exist — choose \"All\" to see them.",
+  "只影响上方守护轨迹": "affects the timeline above only",
   "该模型不支持所选档位，已按 high 重试（配置值保留）": "This model does not accept that level; retried as high (your setting is kept)",
   "该模型只接受 low，已按 low 重试": "This model only accepts low; retried as low",
   "该模型不接受任何思考强度取值，已改为不发送": "This model rejects every reasoning-effort value; stopped sending",
@@ -9273,19 +9306,34 @@ function auditFillDays(days){
   sel.value = (cur && (cur==='all' || days.indexOf(cur)>=0)) ? cur : 'all';
 }
 
-async function loadAudit(){
+/* 已加载的审计记录。搜索只过滤这一批，不重新请求——
+   "按天"决定加载哪批，"搜索"在这批里再收窄，两者叠加。 */
+let auditRows = [];
+let auditQ = '';
+
+function auditMatch(e){
+  if(!auditQ) return true;
+  const hay = [e.ts, e.actor, e.action, e.target, e.result, e.detail, e.verify]
+    .map(x=>String(x||'')).join(' ').toLowerCase();
+  return hay.indexOf(auditQ) >= 0;
+}
+
+function renderAuditRows(){
   const tb = $('#audit-body'); if(!tb) return;
-  const day = ($('#audit-day') && $('#audit-day').value) || 'all';
-  let q = '/api/audit?n=500&day=' + encodeURIComponent(day) + (auditActor ? ('&actor='+auditActor) : '');
-  let d = null;
-  try{ d = await (await fetch(q)).json(); }
-  catch(e){ tb.innerHTML = '<tr><td colspan="6" class="muted" style="padding:14px;text-align:center">'+esc(t('读取失败'))+'</td></tr>'; return; }
-  auditFillDays(d && d.days);
-  const rows = (d && d.entries) || [];
+  const h = $('#h-audit');
+  const rows = auditRows.filter(auditMatch);
+  if(h){
+    h.textContent = auditQ
+      ? t('{0} 条 / 共 {1} 条', rows.length, auditRows.length)
+      : t('{0} 条', auditRows.length);
+  }
   tb.innerHTML = '';
-  const h = $('#h-audit'); if(h) h.textContent = t('{0} 条', rows.length);
-  if(!rows.length){
+  if(!auditRows.length){
     tb.innerHTML = '<tr><td colspan="6" class="muted" style="padding:14px;text-align:center">'+esc(t('暂无审计记录'))+'</td></tr>';
+    return;
+  }
+  if(!rows.length){
+    tb.innerHTML = '<tr><td colspan="6" class="muted" style="padding:14px;text-align:center">'+esc(t('没有匹配的记录（试试清空搜索或换一天）'))+'</td></tr>';
     return;
   }
   for(const e of rows){
@@ -9306,6 +9354,18 @@ async function loadAudit(){
   }
 }
 
+async function loadAudit(){
+  const tb = $('#audit-body'); if(!tb) return;
+  const day = ($('#audit-day') && $('#audit-day').value) || 'all';
+  let q = '/api/audit?n=500&day=' + encodeURIComponent(day) + (auditActor ? ('&actor='+auditActor) : '');
+  let d = null;
+  try{ d = await (await fetch(q)).json(); }
+  catch(e){ tb.innerHTML = '<tr><td colspan="6" class="muted" style="padding:14px;text-align:center">'+esc(t('读取失败'))+'</td></tr>'; return; }
+  auditFillDays(d && d.days);
+  auditRows = (d && d.entries) || [];
+  renderAuditRows();
+}
+
 function auditBind(){
   const map = {'audit-f-all':'', 'audit-f-user':'user', 'audit-f-ai':'ai', 'audit-f-guard':'guard', 'audit-f-system':'system', 'audit-f-shadow':'shadow'};
   for(const id in map){
@@ -9318,6 +9378,20 @@ function auditBind(){
     };
   }
   const sel = $('#audit-day'); if(sel) sel.onchange = loadAudit;
+  // 搜索：只过滤已加载的这批记录，不发新请求。防抖是因为每敲一个字
+  // 都重建 500 行 DOM 会卡；200ms 足够快到"跟手"。
+  const qi = $('#audit-q');
+  if(qi){
+    let tq = 0;
+    qi.addEventListener('input', ()=>{
+      clearTimeout(tq);
+      tq = setTimeout(()=>{ auditQ = qi.value.trim().toLowerCase(); renderAuditRows(); }, 200);
+    });
+    // 回车立即生效，不等防抖
+    qi.addEventListener('keydown', ev=>{
+      if(ev.key === 'Enter'){ auditQ = qi.value.trim().toLowerCase(); renderAuditRows(); }
+    });
+  }
   const rf = $('#audit-refresh'); if(rf) rf.onclick = ()=>{ loadAudit(); loadStats(); };
   const sr = $('#st-refresh'); if(sr) sr.onclick = loadStats;
   const sd = $('#st-days'); if(sd) sd.onchange = loadStats;
@@ -14314,7 +14388,7 @@ async function aiLoadProviders(){
   const menu = $ai('ai_provider_menu');
   menu.innerHTML = aiPresets.map(p=>{
     const ic = aiProvIconHTML(p.id);
-    return `<div class="prov-item" data-id="${p.id}" role="option">${ic}<span>${p.name}</span></div>`;
+    return `<div class="prov-item" data-id="${p.id}" role="option" tabindex="-1">${ic}<span>${p.name}</span></div>`;
   }).join('');
   menu.querySelectorAll('.prov-item').forEach(it=>{
     it.addEventListener('click', ()=>{
@@ -14323,6 +14397,8 @@ async function aiLoadProviders(){
         sel.value = it.dataset.id;
         sel.dispatchEvent(new Event('change'));   // 复用既有 change 链：清拉取缓存 + 应用预置 + 自动保存
       }
+      // 菜单收了，焦点不能留在已隐藏的菜单项上（否则下一个 Tab 会跳空）
+      try{ $ai('ai_provider_btn').focus(); }catch(e){}
     });
   });
   sel.value = 'deepseek';
@@ -14347,14 +14423,60 @@ function aiProviderDDSync(){
     it.classList.toggle('on', it.dataset.id === sel.value);
   });
 }
+// 自绘下拉原来是纯鼠标控件：按钮只绑 click，菜单项没有 tabindex，
+// 原生 select 又被样式藏起来 —— 只用键盘的人进不去这个菜单，
+// 而"换服务商"是设置页的第一件事。
 (function(){
   const btn = $ai('ai_provider_btn'), menu = $ai('ai_provider_menu');
+  if(!btn || !menu) return;
+  const items = ()=> Array.prototype.slice.call(menu.querySelectorAll('.prov-item'));
+  const isOpen = ()=> menu.style.display !== 'none';
+  function open(focusIdx){
+    menu.style.display = '';
+    btn.setAttribute('aria-expanded','true');
+    const list = items();
+    if(!list.length) return;
+    let idx = focusIdx;
+    if(idx === undefined){
+      idx = list.findIndex(it=>it.classList.contains('on'));
+      if(idx < 0) idx = 0;
+    }
+    list[Math.max(0, Math.min(list.length-1, idx))].focus();
+  }
+  function shut(focusBack){
+    menu.style.display = 'none';
+    btn.setAttribute('aria-expanded','false');
+    if(focusBack) btn.focus();
+  }
+  function move(delta){
+    const list = items(); if(!list.length) return;
+    const cur = list.indexOf(document.activeElement);
+    const next = cur < 0 ? 0 : (cur + delta + list.length) % list.length;
+    list[next].focus();
+  }
   btn.addEventListener('click', e=>{
     e.stopPropagation();
-    menu.style.display = menu.style.display === 'none' ? '' : 'none';
+    if(isOpen()) shut(false);
+    else open();
+  });
+  // 按钮上按 ↓ / Enter / 空格 都要能展开，并直接落到当前项
+  btn.addEventListener('keydown', e=>{
+    if(e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' '){
+      e.preventDefault(); open();
+    } else if(e.key === 'Escape' && isOpen()){
+      e.preventDefault(); shut(true);
+    }
   });
   menu.addEventListener('click', e=>e.stopPropagation());
-  document.addEventListener('click', ()=>{ menu.style.display = 'none'; });
+  menu.addEventListener('keydown', e=>{
+    if(e.key === 'ArrowDown'){ e.preventDefault(); move(1); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); move(-1); }
+    else if(e.key === 'Home'){ e.preventDefault(); open(0); }
+    else if(e.key === 'End'){ e.preventDefault(); const l = items(); if(l.length) l[l.length-1].focus(); }
+    else if(e.key === 'Escape'){ e.preventDefault(); shut(true); }
+    else if(e.key === 'Tab'){ shut(false); }   // 不拦 Tab，但不能让焦点留在隐藏菜单里
+  });
+  document.addEventListener('click', ()=>{ if(isOpen()) shut(false); });
 })();
 function aiProviderPreset(){ return aiPresets.find(p=>p.id === $ai('ai_provider').value) || null; }
 function aiApplyProvider(keepModel){
@@ -17124,6 +17246,21 @@ function ekCfgConfirmImport(text, fileName){
     pending:       {label:'积累中',   cls:'muted'}
   };
   let state = null;   // 最近一次成功读取的视图，语言切换时重绘用
+  /* 守护轨迹的时间范围（天，0 = 全部）。默认 30，与审计页同一个口径。
+     只作用于轨迹列表：影子看板的"连续通过 / 累计"是历史累计值，
+     按时间筛会让数字变小，看着像数据丢了——那不是这件事的意思。 */
+  let healDays = 30;
+  function healCutoff(){
+    if(!healDays) return 0;
+    return Date.now() - healDays * 86400 * 1000;
+  }
+  function healTs(ts){
+    const s = String(ts || '').trim();
+    if(!s) return 0;
+    const d = new Date(s.replace(' ', 'T'));
+    const t = d.getTime();
+    return isNaN(t) ? 0 : t;   // 解析不了就当作"未知时间"，一律保留（宁可多显示，不误删）
+  }
 
   function badge(label, cls){
     return '<span class="heal-badge ' + esc(cls || 'muted') + '">' + esc(label) + '</span>';
@@ -17133,9 +17270,20 @@ function ekCfgConfirmImport(text, fileName){
   function renderTimeline(d){
     const box = document.getElementById('heal-timeline');
     if(!box) return;
-    const items = (d && d.timeline) || [];
+    const all = (d && d.timeline) || [];
+    const cut = healCutoff();
+    const items = cut ? all.filter(it=>{
+      const t = healTs(it.ts);
+      return t === 0 || t >= cut;   // 时间解析不了的不丢，宁可多一条
+    }) : all;
     if(!items.length){
-      box.innerHTML = '<div class="muted" style="font-size:12px">尚无守护记录。守护开启并跑过一轮后，这里会按时间列出恢复、复验、关联压制与影子评估。</div>';
+      /* 两种"空"要分开说：
+         ① 一条记录都没有 → 就是还没跑过；
+         ② 有记录但都在所选范围之外 → 别让人以为守护没干活。 */
+      box.innerHTML = !all.length
+        ? '<div class="muted" style="font-size:12px">尚无守护记录。守护开启并跑过一轮后，这里会按时间列出恢复、复验、关联压制与影子评估。</div>'
+        : '<div class="muted" style="font-size:12px">' +
+          esc(t('所选时间范围内没有记录；更早还有 {0} 条，选「全部」可看。', all.length)) + '</div>';
       return;
     }
     let h = '';
@@ -17234,6 +17382,15 @@ function ekCfgConfirmImport(text, fileName){
 
   const rf = document.getElementById('heal-refresh');
   if(rf) rf.onclick = ()=> loadHeal();
+  const ds = document.getElementById('heal-days');
+  if(ds){
+    healDays = parseInt(ds.value, 10) || 0;
+    ds.onchange = ()=>{
+      healDays = parseInt(ds.value, 10) || 0;
+      // 只重绘轨迹：状态徽标与影子看板与时间范围无关，重拉一遍纯属浪费
+      if(state) renderTimeline(state);
+    };
+  }
   // 语言切换后重绘：applyI18n 只翻静态节点，动态生成的中文要重走 ekTrData。
   document.addEventListener('ek:lang', ()=>{ if(state){ renderStatus(state); renderTimeline(state); renderShadow(state); } });
 })();

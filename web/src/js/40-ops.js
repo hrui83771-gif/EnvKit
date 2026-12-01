@@ -318,19 +318,34 @@ function auditFillDays(days){
   sel.value = (cur && (cur==='all' || days.indexOf(cur)>=0)) ? cur : 'all';
 }
 
-async function loadAudit(){
+/* 已加载的审计记录。搜索只过滤这一批，不重新请求——
+   "按天"决定加载哪批，"搜索"在这批里再收窄，两者叠加。 */
+let auditRows = [];
+let auditQ = '';
+
+function auditMatch(e){
+  if(!auditQ) return true;
+  const hay = [e.ts, e.actor, e.action, e.target, e.result, e.detail, e.verify]
+    .map(x=>String(x||'')).join(' ').toLowerCase();
+  return hay.indexOf(auditQ) >= 0;
+}
+
+function renderAuditRows(){
   const tb = $('#audit-body'); if(!tb) return;
-  const day = ($('#audit-day') && $('#audit-day').value) || 'all';
-  let q = '/api/audit?n=500&day=' + encodeURIComponent(day) + (auditActor ? ('&actor='+auditActor) : '');
-  let d = null;
-  try{ d = await (await fetch(q)).json(); }
-  catch(e){ tb.innerHTML = '<tr><td colspan="6" class="muted" style="padding:14px;text-align:center">'+esc(t('读取失败'))+'</td></tr>'; return; }
-  auditFillDays(d && d.days);
-  const rows = (d && d.entries) || [];
+  const h = $('#h-audit');
+  const rows = auditRows.filter(auditMatch);
+  if(h){
+    h.textContent = auditQ
+      ? t('{0} 条 / 共 {1} 条', rows.length, auditRows.length)
+      : t('{0} 条', auditRows.length);
+  }
   tb.innerHTML = '';
-  const h = $('#h-audit'); if(h) h.textContent = t('{0} 条', rows.length);
-  if(!rows.length){
+  if(!auditRows.length){
     tb.innerHTML = '<tr><td colspan="6" class="muted" style="padding:14px;text-align:center">'+esc(t('暂无审计记录'))+'</td></tr>';
+    return;
+  }
+  if(!rows.length){
+    tb.innerHTML = '<tr><td colspan="6" class="muted" style="padding:14px;text-align:center">'+esc(t('没有匹配的记录（试试清空搜索或换一天）'))+'</td></tr>';
     return;
   }
   for(const e of rows){
@@ -351,6 +366,18 @@ async function loadAudit(){
   }
 }
 
+async function loadAudit(){
+  const tb = $('#audit-body'); if(!tb) return;
+  const day = ($('#audit-day') && $('#audit-day').value) || 'all';
+  let q = '/api/audit?n=500&day=' + encodeURIComponent(day) + (auditActor ? ('&actor='+auditActor) : '');
+  let d = null;
+  try{ d = await (await fetch(q)).json(); }
+  catch(e){ tb.innerHTML = '<tr><td colspan="6" class="muted" style="padding:14px;text-align:center">'+esc(t('读取失败'))+'</td></tr>'; return; }
+  auditFillDays(d && d.days);
+  auditRows = (d && d.entries) || [];
+  renderAuditRows();
+}
+
 function auditBind(){
   const map = {'audit-f-all':'', 'audit-f-user':'user', 'audit-f-ai':'ai', 'audit-f-guard':'guard', 'audit-f-system':'system', 'audit-f-shadow':'shadow'};
   for(const id in map){
@@ -363,6 +390,20 @@ function auditBind(){
     };
   }
   const sel = $('#audit-day'); if(sel) sel.onchange = loadAudit;
+  // 搜索：只过滤已加载的这批记录，不发新请求。防抖是因为每敲一个字
+  // 都重建 500 行 DOM 会卡；200ms 足够快到"跟手"。
+  const qi = $('#audit-q');
+  if(qi){
+    let tq = 0;
+    qi.addEventListener('input', ()=>{
+      clearTimeout(tq);
+      tq = setTimeout(()=>{ auditQ = qi.value.trim().toLowerCase(); renderAuditRows(); }, 200);
+    });
+    // 回车立即生效，不等防抖
+    qi.addEventListener('keydown', ev=>{
+      if(ev.key === 'Enter'){ auditQ = qi.value.trim().toLowerCase(); renderAuditRows(); }
+    });
+  }
   const rf = $('#audit-refresh'); if(rf) rf.onclick = ()=>{ loadAudit(); loadStats(); };
   const sr = $('#st-refresh'); if(sr) sr.onclick = loadStats;
   const sd = $('#st-days'); if(sd) sd.onchange = loadStats;

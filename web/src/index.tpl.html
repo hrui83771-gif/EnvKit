@@ -407,6 +407,10 @@
       <details class="cfg" id="chain-cfg">
         <summary>链端配置</summary>
         <div class="cfgbody">
+          <!-- 三段：连接 / 节点与 WeBASE / 守护。原来这些字段全平铺在一个
+               details 里，SSH 账号、链端目录、WeBASE 路径、守护间隔混成一片，
+               改一个端口要先在十几行里找到它属于哪一段。 -->
+          <div class="set-h3">连接（SSH）<span class="hint">到那台跑链的机器</span></div>
           <div class="frow"><label>主机</label><input id="ch_ssh_host" data-cfg placeholder="192.0.2.10" /><label style="width:44px">端口</label><input id="ch_ssh_port" data-cfg placeholder="22" style="max-width:90px" /><label style="width:44px">用户</label><input id="ch_ssh_user" data-cfg placeholder="root" /></div>
           <div class="frow"><label>密码</label><input id="ch_ssh_pass" data-cfg type="password" placeholder="留空则用私钥" /><span class="eye" id="ch_pass_eye">显示</span><label style="width:44px">私钥</label><input id="ch_ssh_key" data-cfg placeholder="C:\...\id_rsa（可选）" /></div>
           <div class="row" style="margin-top:10px">
@@ -417,11 +421,13 @@
           </div>
           <div class="muted" id="ssh-node" style="margin-top:6px"></div>
           <div class="grp">
+            <div class="set-h3" style="margin-top:6px">节点与 WeBASE<span class="hint">链端与本机服务</span></div>
             <div class="frow"><label>链主机</label><input id="ch_host" data-cfg placeholder="留空=同 SSH 主机" /><label style="width:50px">链端口</label><input id="ch_port" data-cfg placeholder="20200" style="max-width:90px" /></div>
             <div class="frow"><label>链端目录</label><input id="ch_dir" data-cfg placeholder="/opt/fisco/nodes/127.0.0.1" /><button class="ghost" data-remote="ch_dir">选择</button></div>
             <div class="frow"><label>启动脚本</label><input id="ch_start" data-cfg placeholder="bash start_all.sh" /></div>
             <div class="frow"><label>W 目录</label><input id="ch_wdir" data-cfg placeholder="/opt/webase/webase-front" /><button class="ghost" data-remote="ch_wdir">选择</button></div>
             <div class="frow"><label>W 脚本</label><input id="ch_wstart" data-cfg placeholder="bash start.sh" /><label style="width:50px">W 端口</label><input id="ch_wport" data-cfg placeholder="5002" style="max-width:80px" /><label style="width:44px">群组</label><input id="ch_group" data-cfg placeholder="1" style="max-width:80px" /></div>
+            <div class="set-h3" style="margin-top:14px">守护与通知<span class="hint">挂机时自动拉起</span></div>
             <label class="chkrow"><input type="checkbox" id="ch_autorecover" data-cfg /> 节点/WeBASE 宕机时，一键检测自动尝试重启链端</label>
             <label class="chkrow"><input type="checkbox" id="ch_guard" data-cfg /> 后台守护：定时检测并自动拉起（挂机用）</label>
             <div class="frow"><label>守护间隔</label><input id="ch_guard_secs" data-cfg placeholder="60" style="max-width:90px" /><span class="muted">秒（最小 30）</span></div>
@@ -575,7 +581,7 @@
           <!-- 自绘下拉：原生 <select> 的 option 渲染不了图片，官方品牌图标只能走自绘。
                原生 select 保留在 DOM 里（隐藏）作为状态存储——所有既有 .value 读写点不用改。 -->
           <div class="prov-dd" id="ai_provider_dd">
-            <button type="button" class="prov-btn" id="ai_provider_btn">
+            <button type="button" class="prov-btn" id="ai_provider_btn" aria-haspopup="listbox" aria-expanded="false">
               <span class="prov-ic" id="ai_provider_cur_ic"></span><span id="ai_provider_cur_name"></span><span class="prov-caret" data-ek-icon="chevron-down" data-ek-size="14"></span>
             </button>
             <div class="prov-menu" id="ai_provider_menu" style="display:none"></div>
@@ -760,6 +766,11 @@
         <button class="mini" id="audit-f-system">系统</button>
         <button class="mini" id="audit-f-shadow">影子</button>
         <span style="flex:1"></span>
+        <!-- 30 天、6 列的表格只靠眼睛翻很费劲：按主体分档只能收窄范围，
+             找"那次删库"还得对着几百行看。搜索框滤的是已加载的这批记录，
+             不发新请求——所以它和"按天"是叠加关系，不是替代。 -->
+        <input id="audit-q" placeholder="搜索动作 / 目标 / 详情" autocomplete="off"
+               style="font-size:12px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--card);color:var(--text);max-width:210px" />
         <select id="audit-day" style="font-size:12px;border:1px solid var(--line);border-radius:8px;padding:3px 6px;background:var(--card);color:var(--text)"></select>
         <button class="mini" id="audit-refresh">刷新</button>
         <span class="hint" id="h-audit"></span>
@@ -786,6 +797,15 @@
           <span class="t">守护轨迹</span>
           <span style="display:flex;gap:6px;align-items:center">
             <span class="x" id="heal-status-badge"></span>
+            <!-- 与审计页同一套时间口径：同一个数据源，两页各说一个范围会互相打架。
+                 只筛「守护轨迹」；影子看板的累计数不受时间影响（筛了会变小，看着像丢数据）。 -->
+            <select id="heal-days" title="只影响上方守护轨迹"
+                    style="font-size:12px;border:1px solid var(--line);border-radius:8px;padding:2px 6px;background:var(--card);color:var(--text)">
+              <option value="7">近 7 天</option>
+              <option value="14">近 14 天</option>
+              <option value="30" selected>近 30 天</option>
+              <option value="0">全部</option>
+            </select>
             <button class="mini" id="heal-refresh" title="重新读取守护状态与审计">刷新</button>
           </span>
         </div>
@@ -931,14 +951,27 @@
           </div>
           <div class="set-col">
 
+          <!-- 本机体检 / 数据库 / 链端原来是三张独立的只读卡，夹在可编辑卡中间。
+               三张卡都只有"标题 + 几行 ro-list + 一个跳转按钮"，合并成一张
+               「当前状态」后：只读的东西聚在一起，不会让人以为体检结果能改。 -->
           <div class="set-card" id="setc-health">
-            <div class="set-card-head"><span class="t">本机体检</span><span class="tag">只读</span></div>
-            <!-- 只放别处没有的结论：数据库/链端的明细在下面两张卡里，
+            <div class="set-card-head"><span class="t">当前状态</span><span class="tag">只读</span></div>
+
+            <div class="set-h3" style="margin-top:2px">本机体检</div>
+            <!-- 只放别处没有的结论：数据库/链端的明细在同卡下文，
                  这里再抄一遍等于同一个指标两处显示（口径迟早分叉）。 -->
             <div class="ro-list" id="s_health_view" style="margin-top:2px"></div>
             <!-- 体检不能只报「N 个警告」：状态源为每条问题都算好了 action，
                  把它丢在接口里等于让用户自己去猜下一步。这里逐条列出「问题 + 建议」。 -->
             <ul class="h-issues" id="s_health_issues"></ul>
+
+            <div class="set-h3">数据库</div>
+            <div class="ro-list" id="s_db_view"></div>
+            <div class="row"><button class="ghost" data-goto="config">去程序配置修改</button></div>
+
+            <div class="set-h3">链端</div>
+            <div class="ro-list" id="s_chain_view"></div>
+            <div class="row"><button class="ghost" data-goto="chain">去链端校验修改</button></div>
           </div>
 
           <div class="set-card">
@@ -957,18 +990,6 @@
             </div>
             <div class="ro-list" id="s_upd_state" style="margin-top:6px"></div>
             <div class="row" style="margin-top:6px"><button class="ghost" id="btn-s-upd-check">立即检查</button></div>
-          </div>
-
-          <div class="set-card">
-            <div class="set-card-head"><span class="t">数据库</span><span class="tag">只读</span></div>
-            <div class="ro-list" id="s_db_view"></div>
-            <div class="row"><button class="ghost" data-goto="config">去程序配置修改</button></div>
-          </div>
-
-          <div class="set-card">
-            <div class="set-card-head"><span class="t">链端</span><span class="tag">只读</span></div>
-            <div class="ro-list" id="s_chain_view"></div>
-            <div class="row"><button class="ghost" data-goto="chain">去链端校验修改</button></div>
           </div>
 
           <div class="set-card" id="setc-notify">
