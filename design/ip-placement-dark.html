@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+:root{
+  --bg:#0f1520; --card:#161e2b; --soft:#1c2534; --line:#2a3547;
+  --text:#e4eaf2; --muted:#8b96a8; --faint:#5d6a7d;
+  --accent:#a3bad8; --accent-bg:#232f3e; --ok:#7c9cc4;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;background:var(--bg);color:var(--text);padding:40px 48px 40px;
+  font:13px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.hd{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line);
+  padding-bottom:14px;margin-bottom:22px}
+.hd h1{font-size:23px;font-weight:600}
+.hd h1 em{font-style:normal;color:var(--accent)}
+.hd p{font-size:12.5px;color:var(--muted);margin-top:4px}
+.hd .r{font-size:10.5px;color:var(--faint);font-family:ui-monospace,Consolas,monospace;text-align:right;line-height:1.9}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.cell{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px 18px;
+  display:flex;flex-direction:column}
+.cell>h2{font-size:12px;font-weight:600;margin-bottom:2px}
+.cell>.why{font-size:10.5px;color:var(--muted);margin-bottom:12px}
+.stage{background:var(--soft);border:1px solid #222c3c;border-radius:10px;padding:14px;
+  display:flex;align-items:center;justify-content:center;flex:1}
+
+.phone{width:250px;background:#131a26;border:1px solid #2a3547;border-radius:18px;overflow:hidden;
+  box-shadow:0 10px 26px rgba(0,0,0,.4);display:flex;flex-direction:column;height:400px}
+.ph-top{display:flex;align-items:center;gap:7px;padding:11px 13px 8px;border-bottom:1px solid #232d3d}
+.ph-top img{width:19px;height:19px}
+.ph-top h1{font-size:13px;font-weight:600}
+.ph-top .badge{font-size:8.5px;color:var(--muted);border:1px solid #2f3b4e;border-radius:4px;padding:0 4px}
+.ph-top .more{margin-left:auto;color:var(--muted);font-size:13px;letter-spacing:1px}
+.ph-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px}
+.ph-body img{width:82%}
+.ph-body .t{font-size:10px;color:var(--muted)}
+.ph-input{margin:0 10px 8px;border:1px solid #2c3849;border-radius:9px;background:#18212e;
+  padding:7px 9px;font-size:9.5px;color:#5d6a7d;display:flex;align-items:center}
+.ph-input b{margin-left:auto;width:19px;height:19px;border-radius:50%;background:#3d5a80;
+  color:#e4eaf2;font-size:9px;display:flex;align-items:center;justify-content:center}
+.ph-tab{display:flex;border-top:1px solid #232d3d;background:#131a26}
+.ph-tab span{flex:1;text-align:center;font-size:9px;color:var(--muted);padding:8px 0}
+.ph-tab span.on{color:var(--accent);font-weight:600;box-shadow:inset 0 2px 0 var(--accent)}
+
+.drawer{width:400px;background:#131a26;border:1px solid #2a3547;border-radius:12px;overflow:hidden;
+  box-shadow:0 10px 26px rgba(0,0,0,.4);display:flex;flex-direction:column;height:400px}
+.dr-head{display:flex;align-items:center;gap:7px;padding:10px 12px;background:#161e2b;border-bottom:1px solid #232d3d}
+.dr-head img{width:20px;height:20px;border-radius:50%}
+.dr-head b{font-size:11.5px}
+.dr-head .btn{margin-left:auto;font-size:9.5px;color:var(--muted);border:1px solid #2f3b4e;
+  border-radius:5px;padding:2px 7px;background:#18212e}
+.dr-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px}
+.dr-body img{width:88%}
+.dr-body .t{font-size:11px;color:var(--text)}
+.dr-body .h{font-size:9.5px;color:var(--muted)}
+.dr-in{margin:0 10px 10px;border:1px solid #2c3849;border-radius:8px;background:#18212e;height:34px;
+  display:flex;align-items:center;padding:0 9px;font-size:9.5px;color:#5d6a7d}
+.dr-in b{margin-left:auto;width:20px;height:20px;border-radius:6px;background:#3d5a80;color:#e4eaf2;
+  font-size:9px;display:flex;align-items:center;justify-content:center}
+
+.report{width:100%;border:1px solid #232d3d;border-radius:10px;overflow:hidden;background:#131a26;
+  box-shadow:0 10px 26px rgba(0,0,0,.35)}
+.report .cover{display:block;width:100%}
+.report .meta{display:flex;align-items:center;gap:10px;padding:11px 16px;border-top:1px solid #232d3d}
+.report .meta .k{font-size:8.5px;letter-spacing:.16em;color:var(--faint);font-family:ui-monospace,monospace}
+.report .meta h3{font-size:16px;font-weight:600;margin-top:1px}
+.report .meta .d{font-size:9.5px;color:var(--muted);font-family:ui-monospace,monospace;margin-top:2px}
+.report .badge{margin-left:auto;border:1.3px solid #4a6a92;color:var(--accent);background:var(--accent-bg);
+  border-radius:999px;padding:3px 11px;font-size:10px;font-weight:600;white-space:nowrap}
+
+.morning{width:100%;border:1px solid #232d3d;border-radius:10px;overflow:hidden;background:#131a26}
+.morning .cover{display:block;width:100%}
+.morning .bar{display:flex;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid #232d3d}
+.morning .bar b{font-size:12px}
+.morning .bar span{font-size:10px;color:var(--muted)}
+.morning .bar .go{margin-left:auto;font-size:10px;color:var(--accent)}
+</style></head>
+<body>
+
+<div class="hd">
+  <div>
+    <h1>深色版 <em>线稿重映射</em></h1>
+    <p>色相不动，只把明度翻过来：深纸上的深线，变成深底上的浅线</p>
+  </div>
+  <div class="r">--bg #0f1520 / --card #161e2b<br>line #a3bad8</div>
+</div>
+
+<div class="grid">
+
+  <div class="cell">
+    <h2>① 手机端 · AI 便签页</h2>
+    <p class="why">19px 图标在深色标题栏上仍认得出是条鲸鱼。</p>
+    <div class="stage">
+      <div class="phone">
+        <div class="ph-top">
+          <img src="ip/dark/whale-icon.webp" alt="">
+          <h1>AI 便签</h1><span class="badge">只读</span>
+          <span class="more">···</span>
+        </div>
+        <div class="ph-body">
+          <img src="ip/dark/whale-empty-ai.webp" alt="">
+          <div class="t">还没有对话，问一句试试</div>
+        </div>
+        <div class="ph-input">问状态、日志，或贴一段报错<b>↑</b></div>
+        <div class="ph-tab"><span>控制台</span><span>饭票</span><span class="on">AI 便签</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cell">
+    <h2>② 电脑端 · AI 抽屉清空后</h2>
+    <p class="why">空对话图在深色面板里不刺眼，气泡只剩轮廓。</p>
+    <div class="stage">
+      <div class="drawer">
+        <div class="dr-head">
+          <img src="ip/dark/whale-icon.webp" alt="">
+          <b>AI 助手</b><span class="btn">清空</span>
+        </div>
+        <div class="dr-body">
+          <img src="ip/dark/whale-empty-ai.webp" alt="">
+          <div class="t">还没有对话</div>
+          <div class="h">问「后端为什么起不来」，或贴一段报错</div>
+        </div>
+        <div class="dr-in">描述问题…<b>↑</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cell">
+    <h2>③ 体检报告 · 封面</h2>
+    <p class="why">纸堆在深底上仍是一叠纸，不变成一团灰。</p>
+    <div class="stage">
+      <div class="report">
+        <img class="cover" src="ip/dark/whale-report.webp" alt="">
+        <div class="meta">
+          <div>
+            <div class="k">ENVKIT · INSPECTION REPORT</div>
+            <h3>环境体检报告</h3>
+            <div class="d">Windows 11 24H2 · 6 组件 · 7 端口 · 2026-12-01 14:20</div>
+          </div>
+          <span class="badge">全绿通过</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cell">
+    <h2>④ 晨报</h2>
+    <p class="why">清晨感靠一轮淡淡的晨阳，不是靠白底。</p>
+    <div class="stage">
+      <div class="morning">
+        <img class="cover" src="ip/dark/whale-morning.webp" alt="">
+        <div class="bar">
+          <b>今天没什么事</b>
+          <span>6 项全绿 · 3 个端口空着</span>
+          <span class="go">看详情 →</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body></html>

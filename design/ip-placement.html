@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+:root{
+  --bg:#f6f3ee; --card:#fff; --line:#e6dfd4; --ink:#2c333d; --muted:#8d95a1; --faint:#b9b2a6;
+  --gold:#dfb76a; --gold-d:#a97f36; --gold-bg:#fbf1dc;
+  --blue:#526e96; --blue-bg:#eef2f8; --green:#5c7a4f; --green-bg:#edf3e8;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;background:var(--bg);color:var(--ink);padding:40px 48px 40px;
+  font:13px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.hd{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line);
+  padding-bottom:14px;margin-bottom:22px}
+.hd h1{font-size:23px;font-weight:600}
+.hd h1 em{font-style:normal;color:var(--gold-d)}
+.hd p{font-size:12.5px;color:var(--muted);margin-top:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.cell{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px 18px;
+  display:flex;flex-direction:column}
+.cell>h2{font-size:12px;font-weight:600;margin-bottom:2px}
+.cell>.why{font-size:10.5px;color:var(--muted);margin-bottom:12px}
+.stage{background:#faf8f5;border:1px solid #efebe3;border-radius:10px;padding:14px;
+  display:flex;align-items:center;justify-content:center;flex:1}
+
+/* 手机 */
+.phone{width:250px;background:#faf8f5;border:1px solid #dcd5c9;border-radius:18px;overflow:hidden;
+  box-shadow:0 8px 22px rgba(70,58,38,.09);display:flex;flex-direction:column;height:400px}
+.ph-top{display:flex;align-items:center;gap:7px;padding:11px 13px 8px;border-bottom:1px solid #ece6dc}
+.ph-top img{width:19px;height:19px}
+.ph-top h1{font-size:13px;font-weight:600}
+.ph-top .badge{font-size:8.5px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.ph-top .more{margin-left:auto;color:var(--muted);font-size:13px;letter-spacing:1px}
+.ph-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px}
+.ph-body img{width:82%}
+.ph-body .t{font-size:10px;color:var(--muted)}
+.ph-input{margin:0 10px 8px;border:1px solid #ded7cb;border-radius:9px;background:#fff;
+  padding:7px 9px;font-size:9.5px;color:#b9b2a6;display:flex;align-items:center}
+.ph-input b{margin-left:auto;width:19px;height:19px;border-radius:50%;background:var(--blue);
+  color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center}
+.ph-tab{display:flex;border-top:1px solid #ece6dc;background:#fff}
+.ph-tab span{flex:1;text-align:center;font-size:9px;color:var(--muted);padding:8px 0}
+.ph-tab span.on{color:var(--blue);font-weight:600;box-shadow:inset 0 2px 0 var(--blue)}
+
+/* 抽屉 */
+.drawer{width:400px;background:#fbf9f5;border:1px solid #dcd5c9;border-radius:12px;overflow:hidden;
+  box-shadow:0 8px 22px rgba(70,58,38,.09);display:flex;flex-direction:column;height:400px}
+.dr-head{display:flex;align-items:center;gap:7px;padding:10px 12px;background:#fff;border-bottom:1px solid var(--line)}
+.dr-head img{width:20px;height:20px;border-radius:50%;background:#fff;border:1px solid #e6eef8}
+.dr-head b{font-size:11.5px}
+.dr-head .btn{margin-left:auto;font-size:9.5px;color:var(--muted);border:1px solid var(--line);
+  border-radius:5px;padding:2px 7px;background:#fbf9f5}
+.dr-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px}
+.dr-body img{width:88%}
+.dr-body .t{font-size:11px;color:var(--ink)}
+.dr-body .h{font-size:9.5px;color:var(--muted)}
+.dr-in{margin:0 10px 10px;border:1px solid #ded7cb;border-radius:8px;background:#fff;height:34px;
+  display:flex;align-items:center;padding:0 9px;font-size:9.5px;color:#b9b2a6}
+.dr-in b{margin-left:auto;width:20px;height:20px;border-radius:6px;background:var(--blue);color:#fff;
+  font-size:9px;display:flex;align-items:center;justify-content:center}
+
+/* 报告 */
+.report{width:100%;border:1px solid #e2dbcd;border-radius:10px;overflow:hidden;background:#fff;
+  box-shadow:0 8px 22px rgba(70,58,38,.07)}
+.report .cover{display:block;width:100%}
+.report .meta{display:flex;align-items:center;gap:10px;padding:11px 16px;border-top:1px solid #f0ece3}
+.report .meta .k{font-size:8.5px;letter-spacing:.16em;color:var(--faint);font-family:ui-monospace,monospace}
+.report .meta h3{font-size:16px;font-weight:600;margin-top:1px}
+.report .meta .d{font-size:9.5px;color:var(--muted);font-family:ui-monospace,monospace;margin-top:2px}
+.report .badge{margin-left:auto;border:1.3px solid #7e9a6d;color:#5b7a4f;background:#f2f7ee;
+  border-radius:999px;padding:3px 11px;font-size:10px;font-weight:600;white-space:nowrap}
+
+/* 晨报 */
+.morning{width:100%;border:1px solid #e2dbcd;border-radius:10px;overflow:hidden;background:#fff}
+.morning .cover{display:block;width:100%}
+.morning .bar{display:flex;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid #f0ece3}
+.morning .bar b{font-size:12px}
+.morning .bar span{font-size:10px;color:var(--muted)}
+.morning .bar .go{margin-left:auto;font-size:10px;color:var(--blue)}
+</style></head>
+<body>
+
+<div class="hd">
+  <div>
+    <h1>四张素材 <em>放进真实位置</em></h1>
+    <p>同一个 IP：手机端当图标、AI 清空后当空状态、报告与晨报当题图</p>
+  </div>
+  <div style="font-size:10.5px;color:var(--faint);font-family:ui-monospace,Consolas,monospace;text-align:right;line-height:1.9">
+    design/ip/ · 4 files<br>3.7 – 52 KB
+  </div>
+</div>
+
+<div class="grid">
+
+  <div class="cell">
+    <h2>① 手机端 · AI 便签页</h2>
+    <p class="why">标题前换成小鲸鱼图标（19px），消息区空着时放空对话图。</p>
+    <div class="stage">
+      <div class="phone">
+        <div class="ph-top">
+          <img src="ip/whale-icon.webp" alt="">
+          <h1>AI 便签</h1><span class="badge">只读</span>
+          <span class="more">···</span>
+        </div>
+        <div class="ph-body">
+          <img src="ip/whale-empty-ai.webp" alt="">
+          <div class="t">还没有对话，问一句试试</div>
+        </div>
+        <div class="ph-input">问状态、日志，或贴一段报错<b>↑</b></div>
+        <div class="ph-tab"><span>控制台</span><span>饭票</span><span class="on">AI 便签</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cell">
+    <h2>② 电脑端 · AI 抽屉清空后</h2>
+    <p class="why">原来清空就是一片白，现在给一个"它在等你说话"的空状态，同一张图不用重画。</p>
+    <div class="stage">
+      <div class="drawer">
+        <div class="dr-head">
+          <img src="ip/whale-icon.webp" alt="">
+          <b>AI 助手</b><span class="btn">清空</span>
+        </div>
+        <div class="dr-body">
+          <img src="ip/whale-empty-ai.webp" alt="">
+          <div class="t">还没有对话</div>
+          <div class="h">问「后端为什么起不来」，或贴一段报错</div>
+        </div>
+        <div class="dr-in">描述问题…<b>↑</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cell">
+    <h2>③ 体检报告 · 封面</h2>
+    <p class="why">图右侧本来就是空的，标题、时间、结论徽章直接压上去，鱼只在左边趴着。</p>
+    <div class="stage">
+      <div class="report">
+        <img class="cover" src="ip/whale-report.webp" alt="">
+        <div class="meta">
+          <div>
+            <div class="k">ENVKIT · INSPECTION REPORT</div>
+            <h3>环境体检报告</h3>
+            <div class="d">Windows 11 24H2 · 6 组件 · 7 端口 · 2026-12-01 14:20</div>
+          </div>
+          <span class="badge">全绿通过</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cell">
+    <h2>④ 晨报</h2>
+    <p class="why">打哈欠的鱼趴在报纸上——晨报就该是这副没睡醒的样子，比一句"早上好"更省字。</p>
+    <div class="stage">
+      <div class="morning">
+        <img class="cover" src="ip/whale-morning.webp" alt="">
+        <div class="bar">
+          <b>今天没什么事</b>
+          <span>6 项全绿 · 3 个端口空着</span>
+          <span class="go">看详情 →</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body></html>

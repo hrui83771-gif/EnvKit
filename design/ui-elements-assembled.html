@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+:root{
+  --bg:#f6f3ee; --card:#fffdfa; --line:#e6dfd4; --ink:#2c333d; --muted:#8d95a1; --faint:#b9b2a6;
+  --gold:#dfb76a; --gold-d:#a97f36; --gold-bg:#fbf1dc;
+  --blue:#526e96; --blue-bg:#eef2f8;
+  --green:#5c7a4f; --green-bg:#edf3e8;
+  --red:#b2543d; --red-bg:#faeee9;
+  --gray:#8f959d; --gray-bg:#f2f0ec;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1440px;background:var(--bg);color:var(--ink);
+  font:13px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;padding:40px 48px 34px}
+.hd{display:flex;align-items:flex-end;justify-content:space-between;
+  border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:22px}
+.hd h1{font-size:23px;font-weight:600;letter-spacing:-.01em}
+.hd h1 em{font-style:normal;color:var(--gold-d)}
+.hd p{font-size:12.5px;color:var(--muted);margin-top:4px}
+.hd .r{font-size:10.5px;color:var(--faint);font-family:ui-monospace,Consolas,monospace;text-align:right;line-height:1.9}
+
+.grid{display:grid;grid-template-columns:790px 1fr;gap:22px;align-items:start}
+
+/* 应用窗口 */
+.win{background:#fbf9f5;border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  box-shadow:0 10px 30px rgba(70,58,38,.07)}
+.bar{display:flex;align-items:center;gap:10px;padding:9px 14px;background:#fff;
+  border-bottom:1px solid var(--line)}
+.logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(145deg,#526e96,#3d5578);
+  color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.bar b{font-size:12px}
+.bar .sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:#8d95a1;
+  border:1px solid var(--line);border-radius:999px;padding:2px 8px;background:#fbf9f5}
+.chip .d{width:5px;height:5px;border-radius:50%;background:#5c7a4f}
+.chip.warn .d{background:#dfb76a}
+.chip.err .d{background:#b2543d}
+.chip.err{border-color:#eccdc2;background:var(--red-bg);color:#8b412f}
+
+.body{padding:16px;display:flex;flex-direction:column;gap:14px}
+.pnl{background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 15px;
+  box-shadow:0 3px 10px rgba(70,58,38,.04)}
+.pnl .h{display:flex;align-items:center;gap:8px;margin-bottom:11px}
+.pnl .h b{font-size:12.5px}
+.pnl .h .sp{flex:1}
+.tag{font-size:10px;padding:2px 8px;border-radius:999px;font-weight:600}
+.tag.run{background:var(--blue-bg);color:var(--blue)}
+.tag.ok{background:var(--green-bg);color:var(--green)}
+
+.track{display:flex;gap:7px}
+.tk{flex:1;position:relative;border:1px solid var(--line);border-radius:8px;background:#fff;
+  padding:7px 8px 9px;overflow:hidden}
+.tk::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:#eee9e0}
+.tk b{display:block;font-size:10px;font-weight:600;color:var(--muted)}
+.tk span{display:block;font-size:9px;color:var(--faint);margin-top:1px}
+.tk.done{border-color:#cedcc6;background:var(--green-bg)}
+.tk.done::after{background:var(--green)}
+.tk.done b{color:#445a39}.tk.done span{color:#7d9471}
+.tk.now{border-color:#c9d6e7;background:var(--blue-bg);animation:pulse 1.7s ease-in-out infinite}
+.tk.now::after{background:linear-gradient(90deg,var(--blue) 55%,#dae3ef 55%)}
+.tk.now b{color:#40587a}.tk.now span{color:#8598b5}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(82,110,150,.16)}50%{box-shadow:0 0 0 5px rgba(82,110,150,0)}}
+
+.pgs{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px}
+.pg{display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 11px 0 8px;
+  border-radius:6px;border:1.4px solid var(--line);background:#fff;
+  font:11px/1 ui-monospace,Consolas,monospace;color:var(--ink)}
+.pg .pin{width:3.5px;height:13px;border-radius:1.5px;background:var(--faint);flex:none}
+.pg.on{border-color:#e2b7a8;background:var(--red-bg);color:#8b412f}
+.pg.on .pin{background:var(--red)}
+.pg.free{border-color:#c8d7c0;background:var(--green-bg);color:#48613c}
+.pg.free .pin{background:transparent;border:1.4px solid var(--green);border-radius:2px;width:4.4px;height:13px}
+.pg.tmo{border-color:#d5cfc4;background:repeating-linear-gradient(-45deg,#f4f2ee 0 3px,#eae6df 3px 6px);color:#8a8378}
+.pg.tmo .pin{background:repeating-linear-gradient(180deg,#a9a196 0 2px,transparent 2px 4px)}
+.pg.live{border-color:#c5d3e6;background:var(--blue-bg);color:#41597b}
+.pg.live .pin{background:var(--blue);animation:blink .8s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:.3}50%{opacity:1}}
+
+.sum{display:flex;gap:9px;align-items:flex-start;border-radius:9px;padding:9px 11px;
+  background:var(--red-bg);border:1px solid #eccdc2}
+.sum .ic{width:17px;height:17px;border-radius:50%;background:var(--red);flex:none;margin-top:1px;
+  display:flex;align-items:center;justify-content:center;color:#fff;font-size:10.5px;font-weight:700}
+.sum p{font-size:10.5px;color:#8b412f;line-height:1.6}
+.sum p b{font-weight:600}
+
+/* 桌宠角 */
+.desk{background:#f2efe9;border:1px solid var(--line);border-radius:14px;padding:16px;
+  position:relative;height:262px;overflow:hidden}
+.desk .wall{position:absolute;inset:0;background:
+  radial-gradient(circle at 78% 30%,rgba(223,183,106,.16),transparent 55%),
+  radial-gradient(circle at 20% 80%,rgba(82,110,150,.08),transparent 60%)}
+.desk .note{position:relative;font-size:10px;color:#a9a196;font-family:ui-monospace,monospace;
+  letter-spacing:.1em}
+.fish-wrap{position:absolute;right:34px;bottom:22px;width:120px}
+.bub{position:relative;background:#fff;border:1.2px solid #e2b7a8;border-radius:11px 11px 11px 3px;
+  padding:7px 11px;font-size:11.5px;color:#8b412f;background:var(--red-bg);
+  box-shadow:0 4px 12px rgba(70,58,38,.09);text-align:center;white-space:nowrap}
+.bub .lv{font-size:9px;font-family:ui-monospace,monospace;opacity:.6;margin-right:5px}
+.fish{width:96px;height:118px;margin:6px auto 0;border-radius:14px;
+  background:radial-gradient(circle at 50% 34%,#f8fbfe,#dce8f6);
+  border:1px solid #d9e4f2;display:flex;align-items:center;justify-content:center}
+.fish svg{opacity:.85}
+
+/* 图例 */
+.legend{margin-top:16px}
+.legend h3{font-size:12px;font-weight:600;margin-bottom:9px}
+.legend ol{list-style:none;counter-reset:c}
+.legend li{counter-increment:c;font-size:11px;color:var(--muted);line-height:1.7;
+  padding:5px 0 5px 22px;position:relative;border-bottom:1px solid #f0ece4}
+.legend li:last-child{border-bottom:0}
+.legend li::before{content:counter(c,decimal-leading-zero);position:absolute;left:0;top:5px;
+  font-size:9.5px;font-family:ui-monospace,monospace;color:var(--gold-d)}
+.legend li b{color:var(--ink);font-weight:600}
+
+/* 文档局部 */
+.docpart{margin-top:16px;border:1px solid var(--line);border-radius:12px;background:#fff;
+  padding:13px 15px;box-shadow:0 3px 10px rgba(70,58,38,.04)}
+.dp-h{font-size:10px;letter-spacing:.1em;color:var(--faint);font-family:ui-monospace,monospace;
+  margin-bottom:10px;display:flex;justify-content:space-between}
+.dp-h span{color:var(--gold-d)}
+.sec-h{display:flex;align-items:baseline;gap:7px;margin-bottom:4px}
+.sec-h i{font-style:normal;font-size:10px;font-family:ui-monospace,monospace;color:#c6bdae}
+.sec-h b{font-size:12.5px}
+.dp-p{font-size:10.5px;color:var(--muted);line-height:1.65;margin-bottom:9px}
+.dnote{border-left:2.5px solid var(--gold);background:#fdf8ee;border-radius:0 7px 7px 0;
+  padding:7px 10px;font-size:10.5px;color:#7a6a4e;margin-bottom:8px}
+.dnote b{display:block;font-size:9.5px;letter-spacing:.06em;margin-bottom:1px;color:#9a7c3f}
+.dnote.red{border-left-color:#dfad9d;background:var(--red-bg);color:#8a4636}
+.dnote.red b{color:#a4584a}
+.dcode{background:#2f3742;color:#cfd8e4;border-radius:8px;padding:8px 10px;position:relative;
+  font:10px/1.6 ui-monospace,Consolas,monospace;margin-bottom:8px}
+.dcode .t{position:absolute;right:7px;top:6px;font-size:8.5px;color:#93a0b2;border:1px solid #4b5666;
+  border-radius:4px;padding:0 5px}
+</style></head>
+<body>
+
+<div class="hd">
+  <div>
+    <h1>元素 <em>放进界面里</em> 的样子</h1>
+    <p>同一套记号在两个场合复用：控制台里是「进度与结论」，桌面上是「谁在说话、有多急」</p>
+  </div>
+  <div class="r">1440 · 2x<br>feat/4.0-contract</div>
+</div>
+
+<div class="grid">
+  <div>
+    <div class="win">
+      <div class="bar">
+        <span class="logo">E</span><b>EnvKit</b>
+        <span class="sp"></span>
+        <span class="chip"><i class="d"></i>环境</span>
+        <span class="chip"><i class="d"></i>数据库</span>
+        <span class="chip warn"><i class="d"></i>依赖</span>
+        <span class="chip err"><i class="d"></i>服务</span>
+      </div>
+      <div class="body">
+        <div class="pnl">
+          <div class="h"><b>环境安装 · 检测</b><span class="sp"></span><span class="tag run">检测中 2/4</span></div>
+          <div class="track">
+            <div class="tk done"><b>探环境</b><span>已完成</span></div>
+            <div class="tk now"><b>查依赖</b><span>进行中</span></div>
+            <div class="tk"><b>验端口</b><span>待开始</span></div>
+            <div class="tk"><b>出结论</b><span>待开始</span></div>
+          </div>
+        </div>
+
+        <div class="pnl">
+          <div class="h"><b>端口占用诊断</b><span class="sp"></span><span class="tag run">扫描中 4/7</span></div>
+          <div class="pgs">
+            <span class="pg on"><i class="pin"></i>8080</span>
+            <span class="pg free"><i class="pin"></i>3000</span>
+            <span class="pg on"><i class="pin"></i>3306</span>
+            <span class="pg live"><i class="pin"></i>8888</span>
+            <span class="pg tmo"><i class="pin"></i>20200</span>
+            <span class="pg">5002</span>
+            <span class="pg">9000</span>
+          </div>
+          <div class="sum"><span class="ic">!</span><p><b>8080 和 3306 被占着。</b>8080 是本项目的后端端口，建议先处理它。</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="legend">
+      <h3>这套记号要解决的三件事</h3>
+      <ol>
+        <li><b>不用颜色也能读。</b>四态是四个轮廓，端口是插针的三种姿态——截图转灰、色弱、投影仪上都分得开。</li>
+        <li><b>进度不报百分比。</b>四格各自说清自己，失败也不会拖累后面的格子变成一片红。</li>
+        <li><b>结论永远是一句话。</b>先说哪个坏了，再说建议先动哪个，细节留在下面。</li>
+      </ol>
+    </div>
+  </div>
+
+  <div>
+    <div class="desk">
+      <div class="wall"></div>
+      <div class="note">桌面右下角</div>
+      <div class="fish-wrap">
+        <div class="bub"><span class="lv">P3</span>后端掉了，我先守着</div>
+        <div class="fish">
+          <svg width="54" height="54" viewBox="0 0 32 32" fill="none" stroke="#7c93b0" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M3 16c4-6 9-9 14-9 5 0 9 4 9 9s-4 9-9 9c-5 0-10-3-14-9Z"/>
+            <path d="M26 16l4-5v10l-4-5Z"/>
+            <circle cx="11" cy="14" r="1.2" fill="#7c93b0"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <h3>桌面上的同一套记号</h3>
+      <ol>
+        <li><b>气泡左下角收口</b>，对着鱼那一侧，其余 11px——一眼知道是谁在说话。</li>
+        <li><b>级别只换描边</b>：红=抢镜、金=等你手停、蓝=排队、灰=只在闲时说。</li>
+        <li><b>鱼是签名不是主角</b>：气泡里装结论，鱼只负责表情，不重复说一遍。</li>
+      </ol>
+    </div>
+
+    <div class="docpart">
+      <div class="dp-h">文档页局部 <span>§02</span></div>
+      <div class="sec-h"><i>§02</i><b>环境安装</b></div>
+      <div class="dp-p">先确认运行时与依赖，再谈启动。按「探环境 → 查依赖 → 验端口」的顺序走。</div>
+      <div class="dnote"><b>小提示</b>先跑一次全链路体检，这一节的每一项它都会过一遍。</div>
+      <div class="dcode">envkit.exe --check<span class="t">复制</span></div>
+      <div class="dnote red"><b>注意</b>端口连不上不一定是空的，「超时」要单独看。</div>
+    </div>
+  </div>
+</div>
+
+</body></html>

@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EnvKit · 等待反馈 / 气泡队列 / 文档页 设计稿 v3</title>
+<style>
+  :root{
+    --bg:#f7f4ef; --card:#fff; --line:#e8e2d9; --text:#2f3742; --muted:#8c96a2;
+    --gold:#dfb76a; --gold-soft:#f7e9cd; --gold-line:#d6b273;
+    --blue:#526e96; --blue-soft:#eef2f8; --blue-line:#dbe4f0;
+    --green:#5b7a4f; --green-soft:#eaf1e5; --warn:#b06a45; --warn-soft:#fbf0e8;
+    --red:#b4553f; --red-soft:#fbeeea;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.75 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:40px 20px 80px;display:grid;
+    grid-template-columns:200px minmax(0,1fr);gap:34px;align-items:start}
+  nav{position:sticky;top:28px;font-size:13px}
+  nav b{display:block;font-size:11px;letter-spacing:.08em;color:var(--muted);margin-bottom:10px;font-weight:600}
+  nav a{display:block;padding:5px 0 5px 10px;color:var(--muted);text-decoration:none;border-left:2px solid transparent}
+  nav a:hover{color:var(--text);border-left-color:var(--gold)}
+  header{grid-column:1/-1;margin-bottom:6px}
+  h1{font-size:27px;line-height:1.3;margin:0 0 8px;letter-spacing:-.01em}
+  .lede{color:var(--muted);font-size:14px;margin:0}
+  .meta{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+  .tag{font-size:11.5px;padding:3px 9px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
+  .tag.g{background:var(--gold-soft);border-color:var(--gold-line);color:#7e5f26}
+  section{grid-column:2;background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:24px 26px;margin-bottom:18px}
+  h2{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:9px}
+  h2 i{font-style:normal;width:22px;height:22px;border-radius:7px;background:var(--gold-soft);
+    border:1px solid var(--gold-line);color:#7e5f26;font-size:12px;display:flex;
+    align-items:center;justify-content:center;flex:none}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 16px;padding-left:31px}
+  h3{font-size:14px;margin:22px 0 8px}
+  h3:first-of-type{margin-top:8px}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:20px}
+  li{margin:4px 0}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:#f4f1ec;
+    padding:1px 5px;border-radius:4px;color:#6b5a3f}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fbf9f6}
+  .note{background:#fbf9f6;border-left:3px solid var(--gold);padding:10px 14px;border-radius:0 8px 8px 0;
+    font-size:13px;color:#6b6252;margin:12px 0}
+  .note.bad{border-left-color:var(--red);background:var(--red-soft);color:#8a4636}
+  .note.ok{border-left-color:var(--green);background:var(--green-soft);color:#4a6340}
+
+  /* 卡片线框 */
+  .mock{background:#faf8f5;border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+  .cap{text-align:center;font-size:11.5px;color:var(--muted);margin-top:8px}
+  .mock-card{background:#fff;border:1px solid var(--line);border-radius:12px;
+    box-shadow:0 6px 18px rgba(60,50,30,.05);padding:14px 16px;margin:0 auto;max-width:440px}
+  .mc-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .mc-head .t{font-size:13px;font-weight:600}
+  .st{font-size:11px;padding:2px 9px;border-radius:999px;font-weight:600}
+  .st.idle{background:#f0ede8;color:var(--muted)}
+  .st.run{background:var(--blue-soft);color:var(--blue)}
+  .st.ok{background:var(--green-soft);color:var(--green)}
+  .st.err{background:var(--red-soft);color:var(--red)}
+
+  /* 四格阶段条 */
+  .phases{display:flex;gap:6px;margin:12px 0 6px}
+  .ph{flex:1;border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:#fbf9f6}
+  .ph b{display:block;font-size:10.5px;color:var(--muted);font-weight:600}
+  .ph span{display:block;font-size:10px;color:#b5ada1;margin-top:2px}
+  .ph.done{background:var(--green-soft);border-color:#cfdcc6}
+  .ph.done b{color:#4a6340}
+  .ph.done span{color:#7d9471}
+  .ph.now{background:var(--blue-soft);border-color:var(--blue-line);animation:phPulse 1.6s ease-in-out infinite}
+  .ph.now b{color:var(--blue)}
+  .ph.now span{color:#7d8ea8}
+  @keyframes phPulse{0%,100%{box-shadow:0 0 0 0 rgba(82,110,150,.18)}50%{box-shadow:0 0 0 4px rgba(82,110,150,.06)}}
+
+  /* 端口 chips */
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .pc{font-size:11.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);
+    background:#fff;color:var(--muted);font-family:ui-monospace,Consolas,monospace;display:flex;align-items:center;gap:5px}
+  .pc::before{content:"";width:6px;height:6px;border-radius:50%;background:#cfc8bd}
+  .pc.busy{background:var(--red-soft);border-color:#e8c7bd;color:#8f4a3c}
+  .pc.busy::before{background:var(--red)}
+  .pc.free{background:var(--green-soft);border-color:#cfdcc6;color:#4a6340}
+  .pc.free::before{background:var(--green)}
+  .pc.tmo{background:#f2f0ec;border-color:#dcd6cd;color:#9a938a}
+  .pc.tmo::before{background:#b8b2a8}
+  .pc.now{background:var(--blue-soft);border-color:var(--blue-line);color:var(--blue)}
+  .pc.now::before{background:var(--blue);animation:pcBlink .7s linear infinite}
+  @keyframes pcBlink{0%,100%{opacity:.25}50%{opacity:1}}
+  .scanline{height:2px;background:linear-gradient(90deg,transparent,var(--blue),transparent);
+    border-radius:2px;margin:8px 0;opacity:.5}
+
+  /* 文档页线框 */
+  .doc{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:12px}
+  .doc-hero{display:flex;align-items:center;gap:9px;padding:10px 14px;border-bottom:1px solid var(--line);background:#fdfcfa}
+  .doc-logo{width:26px;height:26px;border-radius:8px;flex:none;
+    background:radial-gradient(circle at 50% 38%,#f3f7fc,#dbe6f4);border:1px solid var(--blue-line);
+    display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--blue);font-weight:700}
+  .doc-hero b{font-size:12.5px}
+  .doc-hero .v{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+  .doc-hero .sp{flex:1}
+  .doc-hero .b{font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:2px 8px}
+  .doc-body{display:grid;grid-template-columns:132px minmax(0,1fr);min-height:200px}
+  .doc-side{border-right:1px solid var(--line);padding:9px 10px;background:#fdfcfa}
+  .doc-search{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:6px;
+    padding:3px 7px;color:var(--muted);font-size:10.5px;background:#fff;margin-bottom:8px}
+  .doc-tree div{font-size:10.5px;color:var(--muted);padding:3px 5px;border-radius:4px;display:flex;gap:5px}
+  .doc-tree div.on{background:var(--gold-soft);color:#7e5f26;font-weight:600}
+  .doc-tree i{font-style:normal;font-family:ui-monospace,Consolas,monospace;color:#c0b8ab;font-size:9.5px}
+  .doc-main{padding:12px 14px}
+  .doc-h{font-size:13px;font-weight:700;margin:0 0 3px;display:flex;align-items:baseline;gap:6px}
+  .doc-h i{font-style:normal;font-size:9.5px;font-family:ui-monospace,Consolas,monospace;
+    color:#c0b8ab;letter-spacing:.06em}
+  .doc-p{font-size:11px;color:var(--muted);margin:0 0 10px;line-height:1.7}
+  .doc-tip{border-left:2px solid var(--gold-line);background:#fdf8ee;padding:6px 9px;border-radius:0 6px 6px 0;
+    font-size:10.5px;color:#7a6a4e;margin:8px 0}
+  .doc-tip.blue{border-left-color:var(--blue-line);background:var(--blue-soft);color:#4d6383}
+  .doc-tip.red{border-left-color:#e2b6a8;background:var(--red-soft);color:#8a4636}
+  .doc-code{background:#2f3742;color:#cfd8e4;border-radius:7px;padding:7px 9px;
+    font-family:ui-monospace,Consolas,monospace;font-size:10px;position:relative;margin:8px 0}
+  .doc-code b{position:absolute;right:6px;top:5px;font-size:9px;color:#8b97a8;border:1px solid #4a5566;
+    border-radius:4px;padding:0 5px;font-weight:400}
+
+  /* 气泡队列示意 */
+  .q{display:flex;gap:12px;align-items:flex-start;margin:12px 0}
+  .q-col{flex:1;min-width:0}
+  .q-col h4{font-size:11.5px;color:var(--muted);margin:0 0 6px;font-weight:600}
+  .bb{border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:11.5px;margin-bottom:6px;background:#fff;position:relative}
+  .bb.p3{border-color:#e2b6a8;background:var(--red-soft)}
+  .bb.p2{border-color:var(--gold-line);background:var(--gold-soft)}
+  .bb.p1{border-color:var(--blue-line);background:var(--blue-soft)}
+  .bb.p0{border-color:var(--line);background:#f6f4f0;color:var(--muted)}
+  .bb em{position:absolute;right:7px;top:6px;font-style:normal;font-size:9.5px;color:var(--muted);opacity:.8}
+  .slot{border:1px dashed var(--line);border-radius:10px;padding:9px;font-size:11px;color:var(--muted);text-align:center}
+  .pri{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:999px;font-weight:600}
+  .p3c{background:#f3e3e0;color:#8f4a3c}
+  .p2c{background:var(--gold-soft);color:#7e5f26}
+  .p1c{background:var(--blue-soft);color:var(--blue)}
+  .p0c{background:#f0ede8;color:#8c96a2}
+
+  .flow{display:flex;align-items:stretch;gap:0;margin:14px 0;flex-wrap:wrap}
+  .step{flex:1;min-width:118px;background:#fbf9f6;border:1px solid var(--line);
+    padding:9px 11px;position:relative;font-size:11.5px}
+  .step:first-child{border-radius:10px 0 0 10px}
+  .step:last-child{border-radius:0 10px 10px 0}
+  .step+.step{border-left:0}
+  .step b{display:block;font-size:11px;color:var(--blue);margin-bottom:2px}
+  .step span{color:var(--muted);line-height:1.5}
+
+  @media (max-width:820px){
+    .wrap{grid-template-columns:minmax(0,1fr);padding:26px 14px 60px;gap:16px}
+    nav{display:none}
+    section{grid-column:1;padding:18px 16px}
+    .flow{flex-direction:column}
+    .step{border-radius:8px!important;border-left:1px solid var(--line)!important;margin-bottom:6px}
+    .doc-body{grid-template-columns:minmax(0,1fr)}
+    .doc-side{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>等待反馈 · 气泡队列 · 文档页元素</h1>
+    <p class="lede">B 档剩下的一块，加上 say 的排队规则，以及使用文档页的视觉元素。只谈方案，不动代码。</p>
+    <div class="meta">
+      <span class="tag g">feat/4.0-contract</span>
+      <span class="tag">基于 78f8bbf</span>
+      <span class="tag">空状态插画本轮不做</span>
+    </div>
+  </header>
+
+  <nav>
+    <b>目录</b>
+    <a href="#s1">1 · 等待中的反馈</a>
+    <a href="#s2">2 · 端口扫描</a>
+    <a href="#s3">3 · 报告头图</a>
+    <a href="#s4">4 · 气泡分级与队列</a>
+    <a href="#s5">5 · 文档页元素</a>
+    <a href="#s6">6 · 顺序与风险</a>
+  </nav>
+
+  <!-- ===== 1 ===== -->
+  <section id="s1">
+    <h2><i>1</i>体检：等待时到底该看见什么</h2>
+    <p class="sub">现在点完「重新检测」，除了按钮灰掉、鱼变 busy，页面上什么都没有。</p>
+
+    <p>先定一条原则：<b>等待本身不是信息，"还剩多少"和"卡在哪一步"才是。</b>所以不画转圈，也不画百分比（估不准，而且一跳一跳更焦虑），而是把体检拆成四个可以逐一确认的阶段。</p>
+
+    <div class="mock">
+      <div class="mock-card">
+        <div class="mc-head">
+          <span class="t">环境安装 · 检测</span>
+          <span class="st run">检测中 2/4</span>
+        </div>
+        <div class="phases">
+          <div class="ph done"><b>探环境</b><span>已完成</span></div>
+          <div class="ph now"><b>查依赖</b><span>进行中</span></div>
+          <div class="ph"><b>验端口</b><span>待开始</span></div>
+          <div class="ph"><b>出结论</b><span>待开始</span></div>
+        </div>
+        <p style="font-size:11px;color:var(--muted);margin:8px 0 0">正在比对已安装组件与目标版本…</p>
+      </div>
+      <p class="cap">四格阶段条：点亮=完成，呼吸=当前格，空白=未开始</p>
+    </div>
+
+    <h3>三段时间带</h3>
+    <table>
+      <tr><th style="width:16%">时间</th><th style="width:26%">界面</th><th>为什么</th></tr>
+      <tr><td>0–800ms</td><td>什么都不出现，只把按钮置灰</td><td>这么短的等待，闪一下"检测中"反而像出了故障</td></tr>
+      <tr><td>0.8–6s</td><td>阶段条出现，当前格呼吸，胶囊写「检测中 2/4」</td><td>多数机器落在这个区间，四格足够说清进度</td></tr>
+      <tr><td>6s 以上</td><td>补一行「依赖比对偏慢，可以先干别的」+ 结果区留占位</td><td>用户需要知道可以离开，而不是盯着</td></tr>
+      <tr><td>20s 以上</td><td>出现「取消」和「看日志」</td><td>超过这个时长基本是某个探测卡死了</td></tr>
+    </table>
+
+    <h3>四个阶段的实际边界</h3>
+    <table>
+      <tr><th style="width:18%">阶段</th><th style="width:22%">做什么</th><th style="width:14%">典型耗时</th><th>失败时</th></tr>
+      <tr><td>探环境</td><td>运行时版本、PATH、目录可写</td><td>&lt;300ms</td><td>直接停在这里，后面三项标「未执行」而不是「失败」</td></tr>
+      <tr><td>查依赖</td><td>组件版本与目标版本比对</td><td>1–3s</td><td>该格转红，仍继续往下走</td></tr>
+      <tr><td>验端口</td><td>逐个 TCP 连通</td><td>每个 300ms 超时</td><td>单体失败只标该项，不影响其余</td></tr>
+      <tr><td>出结论</td><td>汇总 + 建议</td><td>&lt;100ms</td><td>不应失败</td></tr>
+    </table>
+
+    <div class="note">
+      「未执行」和「失败」必须分开。现在四格全红会让用户以为四处都坏了，实际是第一步就没跑起来。
+    </div>
+
+    <h3>结束的那一下</h3>
+    <p>结论出来时不要只改文字。三件事同时发生：阶段条第四格点亮 → 胶囊变色（绿/琥珀/红）→ 桌宠换成对应表情并说一句短话。桌宠那句要短，结论细节留在卡片里，鱼只负责"我看完了"。</p>
+  </section>
+
+  <!-- ===== 2 ===== -->
+  <section id="s2">
+    <h2><i>2</i>端口扫描：把"一次性出结果"改成"一个个点亮"</h2>
+    <p class="sub">扫描是这套工具里最像"现场作业"的动作，它值得有自己的节奏。</p>
+
+    <div class="mock">
+      <div class="mock-card">
+        <div class="mc-head">
+          <span class="t">端口占用诊断</span>
+          <span class="st run">扫描中 4/7</span>
+        </div>
+        <div class="chips">
+          <span class="pc busy">8080 占用</span>
+          <span class="pc free">3000 空闲</span>
+          <span class="pc busy">3306 占用</span>
+          <span class="pc now">8888 探测中</span>
+          <span class="pc">5002</span>
+          <span class="pc">20200</span>
+          <span class="pc">9000</span>
+        </div>
+        <div class="scanline"></div>
+        <p style="font-size:11px;color:var(--muted);margin:6px 0 0">占用会排在结果区最上面，空闲和超时分开列</p>
+      </div>
+      <p class="cap">逐端口点亮：红=占用、绿=空闲、灰=超时、蓝闪=正在探测</p>
+    </div>
+
+    <h3>规则</h3>
+    <ul>
+      <li><b>节奏 180ms 一个。</b>比真实探测略慢一点，让人看得清走到哪儿了；全部扫完仍然在一两秒内。</li>
+      <li><b>「超时」是第三种状态，不能并进「空闲」。</b>连不上可能是因为防火墙丢包，写"空闲"会给出错误结论——这是现在最容易误导人的一处。</li>
+      <li><b>结果区分组，占用置顶。</b>用户点扫描就是为了找"谁占了我的端口"，别让人在一排绿点里找红点。</li>
+      <li><b>可取消。</b>取消后已完成的保留，未扫的标「未扫完」，不整块清空。</li>
+    </ul>
+
+    <h3>结束后的一句话</h3>
+    <p>结果区顶部给一行结论，语气要像同事而不是告警系统：</p>
+    <ul>
+      <li>有占用：<b>8080 和 3306 被占着</b>，其中 8080 是本项目的后端端口，建议先处理它。</li>
+      <li>全空闲：都空着，可以起服务了。</li>
+      <li>有超时：<b>2 个端口没回包</b>，可能被防火墙拦了，不一定是空闲。</li>
+    </ul>
+  </section>
+
+  <!-- ===== 3 ===== -->
+  <section id="s3">
+    <h2><i>3</i>报告头图：先说清楚它现在不存在</h2>
+    <p class="sub">B 档里的「导出报告头图」在代码里没有对应功能，得先定做什么。</p>
+
+    <p>我把仓库翻了一遍：没有导出 HTML/PDF 的入口，也没有报告模板。相关的只有两处——导览页右下角那块 <code>#ob-report-foot</code>（写着"下一步"的结论块），和文档里的「晨报」一节（讲的是每天第一次打开时的摘要）。所以"报告头图"这件事有两种做法，选一个再动手。</p>
+
+    <table>
+      <tr><th style="width:22%">方案</th><th style="width:30%">做什么</th><th style="width:20%">成本</th><th>适合</th></tr>
+      <tr><td><b>A · 只做头图</b></td><td>给晨报/巡检结论卡做一张封面图：鱼 + 结论徽章 + 时间戳 + 环境指纹，用在导出或分享时</td><td>中（要出图）</td><td>暂时没有导出功能，先占位</td></tr>
+      <tr><td><b>B · 补一个真导出</b></td><td>把一次体检结果导成单页 HTML（自带样式、可离线打开），头图就是它的封面</td><td>高（要做模板 + 打包）</td><td>用户需要发给别人看</td></tr>
+    </table>
+
+    <div class="note bad">
+      我倾向 <b>A 先不做</b>。没有导出场景的话，头图只能贴在导览页里当装饰，而那块地方现在缺的不是图，是"下一步该点哪"的引导。真要投入，做 B——一份能发出去的 HTML 报告比一张封面图有用得多。
+    </div>
+
+    <p>如果走 B，封面的元素顺序是这样：结论徽章（全绿 / 有风险 / 未通过）→ 一行环境指纹（系统版本 · 组件数 · 端口数）→ 时间与版本号 → 鱼的形象（小，放右下，不抢）。<b>不要</b>做成海报式的满屏插画，那是营销物料，不是运维报告。</p>
+  </section>
+
+  <!-- ===== 4 ===== -->
+  <section id="s4">
+    <h2><i>4</i>气泡分级：一个槽 + 一列队</h2>
+    <p class="sub">现在是单槽覆盖：任何一句话都会冲掉正在说的那句，也没有冷却。</p>
+
+    <p>现在的 <code>say()</code> 只有一个 <code>bubbleTimer</code>：新的一句话直接 <code>innerHTML</code> 覆盖，2.4 秒后自动收。后果很具体——「后端掉了」这种话，会被紧跟着的一次摸头台词顶掉。</p>
+
+    <div class="q">
+      <div class="q-col">
+        <h4>现在</h4>
+        <div class="bb p3">后端掉了，我先守着<em>P3</em></div>
+        <div class="bb p0" style="opacity:.55">（0.4 秒后被下面这句顶掉）</div>
+        <div class="bb p0">别光戳我，去干活呀<em>随手</em></div>
+      </div>
+      <div class="q-col">
+        <h4>改后</h4>
+        <div class="bb p3">后端掉了，我先守着<em>占用中 · 5.2s</em></div>
+        <div class="slot">显示槽：队首之外的一律排队</div>
+        <div class="bb p1" style="margin-top:6px">记下了，去领饭<em>队列 1/2</em></div>
+      </div>
+    </div>
+
+    <h3>级别与规则</h3>
+    <table>
+      <tr><th style="width:12%">级别</th><th style="width:26%">什么算这一级</th><th style="width:14%">抢占</th><th style="width:12%">停留</th><th>冷却</th></tr>
+      <tr><td><span class="pri p3c">P3 抢镜</span></td><td>服务崩溃、进化完成、首次凑够 20 碗</td><td>立即，可打断同级</td><td>5.2s</td><td>2 分钟</td></tr>
+      <tr><td><span class="pri p2c">P2 等手停</span></td><td>检测全绿/有红灯、有更新、任务全清</td><td>不打断，等 1.5s 无输入</td><td>3.6s</td><td>10 分钟</td></tr>
+      <tr><td><span class="pri p1c">P1 排队</span></td><td>领到一碗、记下任务、每日问候、天气</td><td>不打断</td><td>2.4s</td><td>10 分钟</td></tr>
+      <tr><td><span class="pri p0c">静默</span></td><td>摸头、被戳、走路蹦跳</td><td>只在空槽时说</td><td>2.4s</td><td>6 秒</td></tr>
+    </table>
+
+    <h3>五条实现要点</h3>
+    <ul>
+      <li><b>队列长度 2。</b>满了就丢最旧的一条——但 P3 永不丢弃，宁可顶掉正在显示的 P1。</li>
+      <li><b>按键/点击 3 秒内，P1 和 P2 降级为"只变表情不出声"</b>，进队列等着，不是丢掉。手一停就补上。</li>
+      <li><b>同一个 key 在冷却期内直接丢弃。</b>key 用事件名（<code>svc.down</code>、<code>task.done</code>），不用文案——文案会改，key 不会。</li>
+      <li><b>说话时如果鱼正在走路，先站住。</b>边走边说在地面上看不清，也没礼貌。</li>
+      <li><b>队列里只留"还没说"的。</b>正在显示时被打断的那条重新入队，但 P0 和 P1 不重播（重播会让同一句话出现两次）。</li>
+    </ul>
+
+    <div class="flow">
+      <div class="step"><b>产生</b><span>业务侧只报 key 与级别</span></div>
+      <div class="step"><b>过滤</b><span>冷却命中就丢，<br>用户输入中则降级</span></div>
+      <div class="step"><b>排队</b><span>满了丢最旧，<br>P3 例外</span></div>
+      <div class="step"><b>显示</b><span>走路先站住，<br>到点自动收</span></div>
+    </div>
+
+    <p>接口上建议保留 <code>say(html)</code> 不动（现有几十处调用不用改），另开一个 <code>sayTo(key, html, level)</code> 给需要排队的场景。老调用默认按 P1 处理。</p>
+  </section>
+
+  <!-- ===== 5 ===== -->
+  <section id="s5">
+    <h2><i>5</i>文档页：它现在像说明书，需要一点"人味"</h2>
+    <p class="sub">结构已经不错（左侧目录树 + 搜索 + 右侧 toc + 阅读进度），缺的是元素层面的辨识度。</p>
+
+    <div class="mock" style="padding:14px">
+      <div class="doc">
+        <div class="doc-hero">
+          <span class="doc-logo">E</span>
+          <b>EnvKit 使用文档</b>
+          <span class="v">v4.0</span>
+          <span class="sp"></span>
+          <span class="b">EN</span>
+          <span class="b">返回控制台</span>
+        </div>
+        <div class="doc-body">
+          <div class="doc-side">
+            <div class="doc-search"><span>⌕</span>搜索文档 <span style="margin-left:auto;font-size:9px;opacity:.6">/</span></div>
+            <div class="doc-tree">
+              <div class="on"><i>01</i>开始使用</div>
+              <div><i>02</i>环境安装</div>
+              <div><i>03</i>程序配置</div>
+              <div><i>04</i>故障排查</div>
+              <div><i>05</i>晨报</div>
+            </div>
+          </div>
+          <div class="doc-main">
+            <div class="doc-h"><i>§02</i>环境安装</div>
+            <p class="doc-p">先确认运行时与依赖，再谈启动。这一节按"探环境 → 查依赖 → 验端口"的顺序走。</p>
+            <div class="doc-tip"><b>小提示</b>　强烈建议先跑一次全链路体检，它会把这节提到的每一项都过一遍。</div>
+            <div class="doc-code">envkit.exe --check<em style="position:absolute;right:6px;top:5px;font-style:normal;font-size:9px;color:#8b97a8;border:1px solid #4a5566;border-radius:4px;padding:0 5px">复制</em></div>
+            <div class="doc-tip red"><b>注意</b>　端口连不上不一定是空的，可能是防火墙丢包——扫描结果里的"超时"要单独看。</div>
+          </div>
+        </div>
+      </div>
+      <p class="cap">文档页元素示意：章节号 / 三色提示框 / 代码块复制 / 目录高亮</p>
+    </div>
+
+    <h3>要加的元素（都不改结构，只加样式和少量标记）</h3>
+    <table>
+      <tr><th style="width:22%">元素</th><th style="width:34%">长什么样</th><th>解决什么</th></tr>
+      <tr><td>章节号 <code>§02</code></td><td>标题左侧，等宽字体、10px、灰褐色 <code>#c0b8ab</code></td><td>当前 23 节靠标题找，长页面里容易迷失；有编号就能说"看 §4.2"</td></tr>
+      <tr><td>三色提示框</td><td>左侧 2px 竖线 + 淡底：琥珀=提示、蓝=说明、红=注意</td><td>现在正文和提示混在一起，危险提示（端口超时那条）没有视觉重量</td></tr>
+      <tr><td>代码块复制</td><td>右上角一个描边小按钮，点了变「已复制」1.2 秒</td><td>命令现在是纯文本，得手选</td></tr>
+      <tr><td>目录当前节高亮</td><td>左侧目录项底色 + 左侧 2px 金线</td><td>长文档滚动时不知道自己在哪一节</td></tr>
+      <tr><td>搜索命中计数</td><td>输入框右侧显示「12 处」，回车跳第一个</td><td>现在只有列表，不知道命中多少</td></tr>
+      <tr><td>品牌位换头像</td><td>hero 的字母「E」换成一形态鱼头（<code>avatar-fish.webp</code>）</td><td>和控制台、饭票、AI 抽屉用同一张脸；比单个字母有辨识度</td></tr>
+    </table>
+
+    <h3>两条不要做的</h3>
+    <ul>
+      <li><b>别加引导动画。</b>文档是拿来查的，不是来看的。每次打开都动一下，第三次就烦。</li>
+      <li><b>别把提示框做成一整块彩色卡片。</b>文档的正文密度已经很高，彩色块多了会碎；只给左侧竖线 + 极淡底色。</li>
+    </ul>
+
+    <p class="sub" style="padding-left:0">另外提醒一句：文档是 <code>web/src/docs.html</code> 一处源码，同时供 exe 内置页、GitHub Pages 站点和 <code>docs-index.json</code>（给 AI 检索用）三处消费。改样式只需动它，但<b>别改小节标题的文字</b>——索引是按标题切的，改了要重跑 <code>tools/docs_index.py</code> 否则一致性检查会红。</p>
+  </section>
+
+  <!-- ===== 6 ===== -->
+  <section id="s6">
+    <h2><i>6</i>顺序与风险</h2>
+    <table>
+      <tr><th style="width:8%">顺序</th><th style="width:30%">内容</th><th style="width:22%">验收</th><th>风险</th></tr>
+      <tr><td><b>一</b></td><td>气泡分级 + 队列</td><td>P3 能顶掉 P1；打字时不弹 P1</td><td>中。现有几十处 <code>say()</code> 调用，改默认级别会改变很多地方的手感，建议默认 P1 而不是 P0</td></tr>
+      <tr><td><b>二</b></td><td>体检四阶段条 + 三段时间带</td><td>慢机器上能看到 0.8s 后才出现</td><td>低。纯前端状态，不动探测逻辑</td></tr>
+      <tr><td><b>三</b></td><td>端口扫描逐点点亮 + 超时单列</td><td>超时不再显示成空闲</td><td>中。「超时」要后端给得出这个状态，否则前端没法区分</td></tr>
+      <tr><td><b>四</b></td><td>文档页元素（章节号 / 提示框 / 复制 / 高亮）</td><td>23 节全部正常；索引一致性检查通过</td><td>低。但改动 <code>docs.html</code> 后必须重跑 <code>docs_index.py</code></td></tr>
+    </table>
+
+    <div class="note ok">
+      这四步互相独立，可以任意顺序做，也可以只做其中一步——没有共享状态，不会互相绊住。
+    </div>
+
+    <p>报告头图按第 3 节的结论先搁着：要么等真有了导出需求再做 B 方案，要么就不做。我不建议为了"B 档要有个东西"去生成一张装饰图。</p>
+  </section>
+
+</div>
+</body>
+</html>
