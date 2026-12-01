@@ -43,6 +43,9 @@ def go_env():
         "GOPROXY": "off",
         "GOTMPDIR": str(GOTMP),
         "PYTHONUTF8": "1",
+        # 子步骤（eval_gate）里是裸 'go' 调用，PATH 不解掉就会落到系统旧 Go，
+        # go.mod 版本要求对不上，报出来的是"编译失败"而不是"哪条检查红了"。
+        "PATH": str(GO.parent) + os.pathsep + e.get("PATH", ""),
     })
     return e
 
@@ -93,7 +96,8 @@ def main():
     if not ok:
         print(tail(out, 1500))
 
-    rc, out, dt = run([sys.executable, str(ROOT / "tools" / "eval_gate.py")])
+    rc, out, dt = run([sys.executable, str(ROOT / "tools" / "eval_gate.py")],
+                      env=go_env())
     steps.append(("eval_gate", rc == 0, dt, tail(out)))
     print(f"[{'OK' if rc == 0 else 'FAIL'}] 评测门禁  {dt:.1f}s")
     if rc != 0:
