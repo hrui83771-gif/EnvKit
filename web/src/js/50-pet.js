@@ -159,6 +159,10 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   function setSt(next){
     if(st==='sleep' && next!=='idle') pet.classList.remove('sleep');
     st = next;
+    pet.dataset.st = next;   // 八帧 sprite 靠它切格（规则见 app.css「桌宠表情帧」）
+    // 有情绪时先把朝向收回正面：行走中切到 error/success 时，
+    // 残留的 view-side 会把表情帧整块淡出，看起来像"没反应"。
+    if(next !== 'idle') setView('front');
     pet.classList.remove('thinking','busy','error','success','confirm','sleep','dizzy','show-badge','show-bubble','show-ring','show-tip');
     // 状态切换时清掉上一条气泡：confirm 结束后 DOM 里还留着「点我确认！」，
     // 虽然 CSS 隐藏了，但无障碍朗读 / 样式变化时它会被读出来，看着像还能点。
@@ -372,6 +376,8 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(act==='size-small'){ setPetSize('small'); }
     if(act==='size-normal'){ setPetSize('normal'); }
     if(act==='size-large'){ setPetSize('large'); }
+    if(act==='form-fish'){ setPetForm('fish'); }
+    if(act==='form-whale'){ setPetForm('whale'); }
     if(act==='passthrough'){ setPassthrough(!petPass); }
     if(act==='aierr'){ aiAnalyzeError(); }
     if(act==='tricks'){ say(t('连点 5 次我会回嘴，10 次撒花，15 次看我喷水；双击投喂，右键能换模式，按住 1.5 秒摸头，拖着我甩会晕'), true); }
@@ -452,6 +458,31 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     try{ localStorage.setItem('ek-pet-size', s); }catch(_){}
     petSizeButtons();
     say(t(s === 'small' ? '小一点，不吵你' : s === 'large' ? '变大啦，看得清吗' : '恢复原本大小'));
+  }
+  /* ---------- 形态：一形态（简笔大肥鱼）/ 二形态（进化后的鲸鱼娘） ---------- */
+  /* 二形态目前只有一张整身立绘、没有侧背图，所以走路时保持正面朝镜头 + 整体镜像，
+     不做三视图交叉淡化；一形态的八帧表情与侧身/背面照旧。 */
+  const PET_FORMS = ['fish', 'whale'];
+  let petForm = 'fish';
+  try{ petForm = localStorage.getItem('ek-pet-form') || 'fish'; }catch(_){}
+  if(PET_FORMS.indexOf(petForm) < 0) petForm = 'fish';
+  function petFormButtons(){
+    for(const f of PET_FORMS){
+      const b = ctxmenu.querySelector('[data-act="form-' + f + '"]');
+      if(b){
+        b.classList.toggle('cur', petForm === f);
+        b.setAttribute('aria-pressed', petForm === f ? 'true' : 'false');
+      }
+    }
+  }
+  function setPetForm(f, quiet){
+    if(PET_FORMS.indexOf(f) < 0) return;
+    petForm = f;
+    pet.dataset.form = f;
+    try{ localStorage.setItem('ek-pet-form', f); }catch(_){}
+    petFormButtons();
+    if(f === 'whale') setView('front');   // 二形态没有侧背图，先收回正面
+    if(!quiet) say(t(f === 'whale' ? '进化啦！以后我帮你看着 😌' : '还是简简单单的大肥鱼最好'));
   }
   /* ---------- 鼠标穿透（原版 set_passthrough） ---------- */
   /* 与 PySide6 原版的关键差别：原版是独立窗口，可用托盘菜单直接解除；
@@ -916,6 +947,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     const pos = JSON.parse(localStorage.getItem('ek-pet-pos')||'null');
     if(pos && pos.x && pos.y){ pet.style.left=pos.x; pet.style.top=pos.y; pet.style.right='auto'; pet.style.bottom='auto'; }
   }catch(_){}
+  setPetForm(petForm, true);   // 恢复上次的形态（静默，不打断开场问候）
 
   /* ---------- 开场问候 ---------- */
   setTimeout(()=>{

@@ -553,13 +553,28 @@
   .pet-fx span.conf{width:7px;height:10px;border-radius:2px;animation:petFxConfetti 1.4s ease-in forwards}
   .pet-fx span.paint{width:6px;height:6px;border-radius:50%;animation:petFxPaint .9s ease-out forwards}
   #pet.dizzy #pet-float{animation:petShake .45s ease-in-out infinite}
-  /* 三视图：交叉淡化（默认正面；侧面=行走/拖拽；背面=背身），还原原版转向过渡 */
+  /* 三视图 + 八帧表情（v4.0 重绘）：交叉淡化（默认正面；侧面=行走/拖拽；背面=背身） */
   .pet-view{opacity:0;transition:opacity .16s linear}
-  #pet-img{opacity:1}
+  #pet-win{opacity:1;transition:opacity .16s linear}
+  #pet-img{opacity:1;transform-origin:0 0}
   #pet.view-side #pet-img-side{opacity:1}
-  #pet.view-side #pet-img{opacity:0}
+  #pet.view-side #pet-win{opacity:0}
   #pet.view-back #pet-img-back{opacity:1}
-  #pet.view-back #pet-img{opacity:0}
+  #pet.view-back #pet-win{opacity:0}
+  /* 八帧 sprite 切格：4 列 2 行，每格 112.5×150，顺序
+     idle / thinking / busy / confirm（上排），warn / success / sleep / error（下排） */
+  #pet[data-st="thinking"] #pet-img{transform:translate(-112.5px,0)}
+  #pet[data-st="busy"] #pet-img{transform:translate(-225px,0)}
+  #pet[data-st="confirm"] #pet-img{transform:translate(-337.5px,0)}
+  #pet[data-st="warn"] #pet-img{transform:translate(0,-150px)}
+  #pet[data-st="success"] #pet-img{transform:translate(-112.5px,-150px)}
+  #pet[data-st="sleep"] #pet-img{transform:translate(-225px,-150px)}
+  #pet[data-st="error"] #pet-img{transform:translate(-337.5px,-150px)}
+  /* 二形态（进化后）：一形态三张让位，只留整身立绘；没有侧背图，转向交给整体镜像 */
+  #pet[data-form="whale"] #pet-img-side,
+  #pet[data-form="whale"] #pet-img-back,
+  #pet[data-form="whale"] #pet-win{opacity:0}
+  #pet[data-form="whale"] #pet-whale{opacity:1}
   /* 行走：快摇摆+上下起伏（原版 sway=sin(9t)*3.5deg / bob=-abs(sin(4.5t))*7px） */
   #pet.walking #pet-float{animation:petWalk .42s ease-in-out infinite}
   @keyframes petWalk{0%,100%{transform:translateY(0) rotate(-3.5deg)}25%{transform:translateY(-7px) rotate(0deg)}50%{transform:translateY(0) rotate(3.5deg)}75%{transform:translateY(-7px) rotate(0deg)}}

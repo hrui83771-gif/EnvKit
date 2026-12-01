@@ -4,7 +4,11 @@
 
 ## 大肥鱼桌宠形象与台词
 
-- **来源**：<https://github.com/1190fasheqi/dafeiyu-pet>
+- **形象来源**（v4.0 起）：一形态八帧表情、侧身 / 背面、二形态整身与八格头像，
+  均为以原形象为基准重新绘制（AI 生成）后做透明底处理的自有素材，
+  存于 `web/pet/`，经 `//go:embed` 打包进 exe，不再内嵌 base64。
+  v4.0 之前内嵌的 `dafeiyu-pet` 三视图已不再随包分发。
+- **台词与交互行为来源**：<https://github.com/1190fasheqi/dafeiyu-pet>
 - **作品**：「鲸鱼娘 · 大肥鱼」透明桌面宠物（DeepSeek V4 Pro 社区二创形象）
 - **许可**：MIT License（全文见下文）
 - **版权**：Copyright (c) 2026 dafeiyu-pet 作者及贡献者
@@ -13,7 +17,7 @@
 
 | 内容 | 来源文件 | 在本项目中的位置 |
 |---|---|---|
-| 桌宠形象三视图（正面 / 侧面 / 背面） | `sprites/正面_238.png`、`侧面_238.png`、`背面_238.png` | 以 base64 data URI 内嵌于 `web/index.html`，分别为 `#pet-img`、`#pet-img-side`、`#pet-img-back`；像素未作任何修改 |
+| 桌宠形象（一形态八帧 / 侧身 / 背面 / 二形态立绘与八格头像） | 本项目重绘，源图见 `.gotmp/pet-src/`（不随仓库分发） | `web/pet/*.webp`，由 `main.go` 的 `//go:embed` 打包，`/pet/` 路由输出；`#pet-img` 为 4×2 表情 sprite，切格见 `app.css`「桌宠表情帧」 |
 | 台词池（5 类） | `桌宠.py` 中 `LINES` / `REACT_LINES` / `INNER_LINES` / `DRAG_LINES` / `FOOD_LINES` 精选 | `web/index.html` 中 `FISH_LINES` / `FISH_REACT` / `FISH_INNER` / `FISH_DRAG` / `FISH_FOOD`，按本项目语境译为中英双语（英文见 `tools/i18n_en.json`） |
 | 交互行为设计 | `桌宠.py`（`TICK_INTERVAL` 定时器、`SIZE_LEVELS`、三种模式 wander / follow / still、拖拽侧面朝向、双击投喂、呼吸 / 摇摆 / 跳跃 / 拉伸动画） | 以行为规格为参考，在 `web/index.html` 的桌宠模块中用 DOM + CSS 重写实现（非逐行移植） |
 
