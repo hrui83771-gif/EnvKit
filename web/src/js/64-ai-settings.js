@@ -79,6 +79,9 @@ function aiRenderEffortPlan(ep){
   if(!el || !row) return;
   const note = (ep && ep.active && ep.note) ? t(ep.note) : '';
   el.textContent = note;
+  // 界面上只说"落了什么档"，字段名放 title：reasoning_effort 这类名字
+  // 对用户没有信息量，但排查"到底发没发、发的哪个字段"时又是唯一线索。
+  el.title = (ep && ep.raw) ? ep.raw : '';
   row.style.display = note ? '' : 'none';
 }
 

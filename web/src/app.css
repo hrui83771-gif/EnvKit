@@ -1105,6 +1105,9 @@
      （全局 input{width:100%} 也救不了）。必须逐张卡压回 0。 */
   .set-col > .set-card{min-width:0}
   .set-card{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 10px;break-inside:avoid;margin-bottom:7px}
+  /* 设置页顶部「直达」跳转后的落点高亮：滚动定位本身没有反馈，
+     用户会以为按钮没反应（页面已经在目标位置了，看不出变化）。 */
+  .set-card.jump-hl{border-color:var(--info);box-shadow:0 0 0 2px color-mix(in srgb,var(--info) 22%,transparent)}
   .set-card-head{display:flex;align-items:center;gap:8px;margin:0 0 2px}
   .set-card-head .t{font-size:13px;font-weight:700;color:var(--text)}
   .set-card-head .tag{margin-left:auto;font-size:11px;font-weight:600;color:var(--muted);background:var(--off);border-radius:999px;padding:2px 8px}

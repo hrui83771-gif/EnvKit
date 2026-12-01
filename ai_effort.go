@@ -141,7 +141,7 @@ func aiEffortPlanFor(provider, model, baseURL, level string, q AIQuirk) aiEffort
 	case "deepseek":
 		// 官方三档与配置值一一对应，不需要翻译
 		plan.Field, plan.Value = "reasoning_effort", level
-		plan.Note = "按 DeepSeek reasoning_effort 发送"
+		plan.Note = "已按所选档位发送"
 
 	case "openai":
 		// OpenAI 的顶档是 high（更强的叫 xhigh，稳定性未验证，不主动使用）
@@ -151,7 +151,7 @@ func aiEffortPlanFor(provider, model, baseURL, level string, q AIQuirk) aiEffort
 			plan.Value = "high"
 			plan.Note = "该模型最高到 high，max 已按 high 发送"
 		} else {
-			plan.Note = "按 OpenAI reasoning_effort 发送"
+			plan.Note = "已按所选档位发送"
 		}
 
 	case "gemini":
@@ -162,7 +162,7 @@ func aiEffortPlanFor(provider, model, baseURL, level string, q AIQuirk) aiEffort
 			plan.Value = "high"
 			plan.Note = "该模型最高到 high，max 已按 high 发送"
 		} else {
-			plan.Note = "按 Gemini thinking_level 发送"
+			plan.Note = "已按所选档位发送"
 		}
 
 	case "glm":
@@ -178,7 +178,7 @@ func aiEffortPlanFor(provider, model, baseURL, level string, q AIQuirk) aiEffort
 		// kimi / grok / custom / 未知：先按最通用的 reasoning_effort 发。
 		// 错了由 aiFixParamErrorFor 的 effort 分支降档 → 换字段 → 停发。
 		plan.Field, plan.Value = "reasoning_effort", level
-		plan.Note = "按 reasoning_effort 发送（该模型未逐一核实，失败会自动收敛）"
+		plan.Note = "已按所选档位发送（该模型未逐一核实，失败会自动降级）"
 	}
 
 	// 错误收敛学到的字段名覆盖一切（含 GLM 走 thinking_level 这类换字段的结果）
@@ -188,7 +188,7 @@ func aiEffortPlanFor(provider, model, baseURL, level string, q AIQuirk) aiEffort
 			plan.Value = "high"
 		}
 		plan.Extra = nil
-		plan.Note = "已按上游反馈改用 thinking_level"
+		plan.Note = "已按上游反馈切换了参数写法"
 	}
 	return plan
 }

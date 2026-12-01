@@ -783,14 +783,23 @@ func writeAIConfig(w http.ResponseWriter) {
 }
 
 // effortPlanJSON 把当前模型、当前档位的落点摊平成前端能直接显示的一行。
+// raw（字段名 + 取值）单独给出，前端放 title——界面上只说结论，
+// "reasoning_effort" 这类参数名对用户是无意义的噪音，排查时才需要。
 func effortPlanJSON(ac AIConfig) map[string]any {
 	plan := aiEffortPlanFor(ac.Provider, ac.Model, ac.BaseURL, ac.ReasoningEffort, ac.quirkRead())
+	raw := ""
+	if plan.Field != "" {
+		raw = plan.Field + ": " + plan.Value
+	} else if len(plan.Extra) > 0 {
+		raw = "thinking: enabled"
+	}
 	return map[string]any{
 		"family": plan.Family,
 		"field":  plan.Field,
 		"value":  plan.Value,
 		"extra":  plan.Extra,
 		"note":   plan.Note,
+		"raw":    raw,
 		"active": plan.Field != "" || len(plan.Extra) > 0,
 	}
 }

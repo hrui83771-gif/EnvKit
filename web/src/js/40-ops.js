@@ -1287,9 +1287,11 @@ $('#btn-backend-start').onclick = ()=>guardedStart('backend', ()=>post('/api/pro
 $('#btn-web-stop').onclick = ()=>stopPost('web');
 $('#btn-backend-stop').onclick = ()=>stopPost('backend');
 $('#btn-stop-all').onclick = ()=>stopPost('');
-$('#btn-quick-web').onclick = ()=>$('#btn-web-start').click();
-$('#btn-quick-backend').onclick = ()=>$('#btn-backend-start').click();
-$('#btn-quick-both').onclick = ()=>{ $('#btn-quick-web').click(); setTimeout(()=>$('#btn-quick-backend').click(), 800); };
+// 启动页只保留一组入口：全部启动 / 全部停止 + 每行服务自己的启动/停止。
+// 原来还有「启动前端 / 启动后端 / 全部启动」三个快捷按钮，与下面两行完全重复，
+// 用户点了「全部启动」又点「启动前端」等于对着同一个服务点两次。
+$('#btn-quick-both').onclick = ()=>{ $('#btn-web-start').click(); setTimeout(()=>$('#btn-backend-start').click(), 800); };
+$('#btn-quick-stop-all').onclick = ()=>stopPost('');
 
 /* ---------- 端口占用诊断 + 自定义启动脚本 ---------- */
 function psPorts(){

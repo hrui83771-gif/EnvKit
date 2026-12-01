@@ -1317,13 +1317,17 @@ async function aiLoadConfig(){
     $ai('ai_utility_model').value = c.utility_model || '';
     const q = c.quirk || {};
     const notes = [];
-    if(q.temp_mode === 'one') notes.push(t('temperature 固定为 1'));
-    if(q.temp_mode === 'none') notes.push(t('不发送 temperature（上游不接受）'));
-    if(q.max_tokens_field === 'max_completion_tokens') notes.push(t('使用 max_completion_tokens'));
-    if(q.no_tools) notes.push(t('该模型不支持工具调用（已降级为纯问答）'));
+    /* 这一行是给用户看的，不是给开发者看的。
+       原本文案是「不发送 temperature（上游不接受）」——目标用户里
+       没人知道 temperature 是什么，也就无法判断"这对我有什么影响"。
+       统一改成"哪个能力被跳过、影响是什么"的说法。 */
+    if(q.temp_mode === 'one') notes.push(t('该模型只接受固定温度，已自动采用'));
+    if(q.temp_mode === 'none') notes.push(t('该模型不接受温度设置，已自动跳过'));
+    if(q.max_tokens_field === 'max_completion_tokens') notes.push(t('该模型用另一套长度写法，已自动切换'));
+    if(q.no_tools) notes.push(t('该模型不能调用工具，已降级为纯问答（写操作请点界面按钮）'));
     // 思考强度被上游拒绝：配置还留着，只是不再发送——必须写出来，
     // 否则用户会以为"选了 max 却不生效"是 bug（其实是这个模型不认这参数）。
-    if(q.no_reasoning_effort) notes.push(t('该模型不接受思考强度参数（已停止发送，换回支持的模型自动恢复）'));
+    if(q.no_reasoning_effort) notes.push(t('该模型不支持思考强度，已停止发送（换回支持的模型会自动恢复）'));
     $ai('ai_quirk').textContent = notes.join('；');
     $ai('ai_quirk_row').style.display = notes.length ? '' : 'none';
   }catch(e){}

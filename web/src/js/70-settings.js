@@ -154,14 +154,22 @@ async function ekSetLoadBase(force){
     cfg = c;                       // 与全局快照对齐：老页面的 configBody() 才有完整底稿
     const p = c.projects || {}, px = c.proxy || {}, ch = c.chain || {};
     $('#s_install_dir').value   = c.install_dir || '';
-    $('#s_proxy_http').value    = px.http || '';
-    $('#s_proxy_https').value   = px.https || '';
-    $('#s_goproxy').value       = c.goproxy || '';
+    /* 下载源与前后端目录只回显、不再可编辑：它们的编辑权在
+       「环境安装 → 配置」与「程序配置 → 目录与库」。
+       这里原来是四个输入框 + 两个目录框，和那两页写同一份 config，
+       两页同时开着时后保存的一方会把另一方的改动静默覆盖掉。 */
+    ekRo('#s_build_view', [
+      {k:'GOPROXY', v:c.goproxy || t('未设置')},
+      {k:'npm 源',  v:c.npm_registry || t('未设置')},
+      {k:'HTTP 代理',  v:px.http || t('未设置')},
+      {k:'HTTPS 代理', v:px.https || t('未设置')}
+    ]);
+    ekRo('#s_path_view', [
+      {k:'前端目录', v:p.frontend_dir || ''},
+      {k:'后端目录', v:p.backend_dir || ''}
+    ]);
     $('#s_gosumdb').value       = c.gosumdb || '';
     $('#s_go_cgo').value        = c.go_cgo || '';
-    $('#s_npm_registry').value  = c.npm_registry || '';
-    $('#s_fe_dir').value        = p.frontend_dir || '';
-    $('#s_be_dir').value        = p.backend_dir || '';
     $('#s_backup_dir').value    = p.backup_dir || '';
     ekSetBackupHint(p.backup_dir || '');
     // scan_ports 是 []int，平时又允许手写 "8080, 8888"，统一按逗号空格还原成一行
@@ -215,7 +223,7 @@ async function ekSetLoadBase(force){
     if(st) st.textContent = t('已读取最新配置（{0}）', new Date().toLocaleTimeString());
     /* 长 URL（GOPROXY / npm 源）在窄卡片里会被截断：把完整值放进 title，
        悬停就能核对 —— 比为了看清而把卡片拉成整行更划算。 */
-    ['#s_goproxy','#s_gosumdb','#s_npm_registry','#s_proxy_http','#s_proxy_https','#s_install_dir','#s_fe_dir','#s_be_dir'].forEach(sel=>{
+    ['#s_gosumdb','#s_go_cgo','#s_install_dir'].forEach(sel=>{
       const el = $(sel);
       if(el) el.title = el.value || '';
     });
@@ -240,16 +248,22 @@ function ekSetPick(btn){
 async function ekSetSaveBase(){
   const st = $('#h-set-save');
   if(!EK_SET.base){ toast(t('还没读到配置，请先点「重新读取」'), 'err'); return; }
-  const c = JSON.parse(JSON.stringify(EK_SET.base));   // 深拷贝：失败时不留半改的底稿
+  /* 保存前先取一次服务端最新配置，再把本页负责的字段覆盖上去。
+     —— 为什么不能直接深拷贝 EK_SET.base：
+     base 是「进入设置页那一刻」的快照。用户先去「环境安装」改了代理/密码
+     （那边是 800ms 自动保存），再回设置页按「保存基础设置」，
+     整包提交就会用旧快照把对方刚存的值覆盖掉，而且两边都显示"已保存"。
+     本页字段以输入框为准（那是用户刚改的），其余字段以服务端最新为准。 */
+  let fresh = null;
+  try{ fresh = await (await fetch('/api/config')).json(); }catch(e){}
+  const c = JSON.parse(JSON.stringify(fresh || EK_SET.base));
   c.install_dir = $('#s_install_dir').value.trim();
-  c.proxy = {http:$('#s_proxy_http').value.trim(), https:$('#s_proxy_https').value.trim()};
-  c.goproxy = $('#s_goproxy').value.trim();
+  /* 不再写 c.proxy / c.goproxy / c.npm_registry / projects.frontend_dir /
+     backend_dir ——这几项由「环境安装」和「程序配置」负责，本页只回显。
+     上面刚取的最新配置里原值会原样提交。 */
   c.gosumdb = $('#s_gosumdb').value.trim();
   c.go_cgo  = $('#s_go_cgo').value.trim();
-  c.npm_registry = $('#s_npm_registry').value.trim();
   c.projects = c.projects || {};
-  c.projects.frontend_dir = $('#s_fe_dir').value.trim();
-  c.projects.backend_dir  = $('#s_be_dir').value.trim();
   c.projects.backup_dir   = $('#s_backup_dir').value.trim();
   /* 端口清单必须回成 []int：写字符串会让 Go 侧 json.Unmarshal 直接失败，
      整个保存被 400 拒掉，而错误落在 projects 上，提示是"某项格式不对"，
@@ -1036,3 +1050,19 @@ document.addEventListener('click', async e=>{
 });
 
 
+
+/* ---------- 设置页「直达」锚点 ----------
+   基础区 14 张卡、两列纵向堆，两列布局下插不了"分区大标题"
+   （标题只能落在某一列里，会被读成那一列的分区），所以用顶部一排 chips 滚动定位。
+   定位后给卡片加一圈高亮：平滑滚动到位时页面本身没有别的变化，
+   不给反馈的话用户会以为按钮没反应。 */
+document.querySelectorAll('#set-jump [data-jump]').forEach(function(b){
+  b.addEventListener('click', function(){
+    var el = document.getElementById(b.dataset.jump);
+    if(!el) return;
+    try{ el.scrollIntoView({behavior:'smooth', block:'start'}); }catch(e){ el.scrollIntoView(); }
+    el.classList.add('jump-hl');
+    clearTimeout(b._hlT);
+    b._hlT = setTimeout(function(){ el.classList.remove('jump-hl'); }, 1400);
+  });
+});
