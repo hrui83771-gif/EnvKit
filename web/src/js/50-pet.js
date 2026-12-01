@@ -195,7 +195,15 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   petShift = on => pet.classList.toggle('shifted', !!on);
   /* 供「今日饭票」面板调用：进化切形态、领饭撒花、说一句。
      面板是独立 IIFE，拿不到这里的闭包，只能走这个窄桥。 */
-  window.ekPet = { form: setPetForm, say: say, confetti: confetti, setSt: setSt };
+  window.ekPet = {
+    form: setPetForm, say: say, confetti: confetti, setSt: setSt,
+    size: setPetSize, mode: setPetMode, pass: applyPassthrough,
+    state: petState,
+    onChange: function (fn) {
+      petSubs.push(fn);
+      return function () { const i = petSubs.indexOf(fn); if (i >= 0) petSubs.splice(i, 1); };
+    }
+  };
   petNoteErr = (scope, node) => { lastErr = {scope, el:node}; };
   function deepLink(){
     if(!lastErr){ say(t('日志里暂时没有错误行'), false); return; }
@@ -369,6 +377,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   ctxmenu.addEventListener('click', e=>{
     const act = e.target.dataset && e.target.dataset.act; if(!act) return;
     ctxmenu.classList.remove('show');
+    if(act==='panel'){ if(window.ekRice) window.ekRice.open(); }
     if(act==='home'){ petHome(); }
     if(act==='hide'){ pet.classList.add('min'); setTimeout(()=>say(t('先收起来，需要时悬停右下角找我')), 420); }
     if(act==='say'){ say(fishLine(FISH_LINES)); }
@@ -421,6 +430,14 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(right) g.setAttribute('transform', 'translate(140,0) scale(-1,1)');
     else g.removeAttribute('transform');
   }
+  /* 外观状态的单一出口：面板（52-rice.js）不直接读闭包变量，只订阅这里。
+     反过来面板也只调 ekPet.xxx 这几个 setter，不碰 pet 的 class —— 否则
+     菜单和面板会互相覆写同一个 aria-pressed。 */
+  const petSubs = [];
+  function petSync(){ for(const f of petSubs){ try{ f(); }catch(_){} } }
+  function petState(){
+    return { form: petForm, size: petSize, mode: petMode, pass: petPass };
+  }
   function petModeButtons(){
     const map = {still:'mode-still', wander:'mode-wander', follow:'mode-follow'};
     for(const k in map){
@@ -431,12 +448,13 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       }
     }
   }
-  function setPetMode(m){
+  function setPetMode(m, quiet){
     petMode = m;
     try{ localStorage.setItem('ek-pet-mode', m); }catch(_){}
     petModeButtons();
     if(m === 'still'){ petTargetX = null; if(petWalking){ petWalking = false; pet.classList.remove('walking'); setView('front'); } }
     if(m === 'wander') petRestUntil = 0;
+    petSync();
   }
   /* ---------- 大小三档（原版 SIZE_LEVELS：小 .55 / 中 .7 / 大 .9，以中为基准等比） ---------- */
   /* 用 --pet-scale 承载倍率，walking/hop 等动画仍作用在内层 #pet-float 上，互不打架 */
@@ -453,14 +471,15 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       }
     }
   }
-  function setPetSize(s){
+  function setPetSize(s, quiet){
     if(PET_SIZES.indexOf(s) < 0) return;
     petSize = s;
     pet.classList.remove('pet-sz-small', 'pet-sz-normal', 'pet-sz-large');
     pet.classList.add('pet-sz-' + s);
     try{ localStorage.setItem('ek-pet-size', s); }catch(_){}
     petSizeButtons();
-    say(t(s === 'small' ? '小一点，不吵你' : s === 'large' ? '变大啦，看得清吗' : '恢复原本大小'));
+    if(!quiet) say(t(s === 'small' ? '小一点，不吵你' : s === 'large' ? '变大啦，看得清吗' : '恢复原本大小'));
+    petSync();
   }
   /* ---------- 形态：一形态（简笔大肥鱼）/ 二形态（进化后的鲸鱼娘） ---------- */
   /* 二形态目前只有一张整身立绘、没有侧背图，所以走路时保持正面朝镜头 + 整体镜像，
@@ -486,6 +505,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     petFormButtons();
     if(f === 'whale') setView('front');   // 二形态没有侧背图，先收回正面
     if(!quiet) say(t(f === 'whale' ? '进化啦！以后我帮你看着 😌' : '还是简简单单的大肥鱼最好'));
+    petSync();
   }
   /* ---------- 鼠标穿透（原版 set_passthrough） ---------- */
   /* 与 PySide6 原版的关键差别：原版是独立窗口，可用托盘菜单直接解除；
@@ -511,6 +531,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     } else {
       say(t('穿透已解除'));
     }
+    petSync();
   }
   function setPassthrough(on){ applyPassthrough(on); }
 

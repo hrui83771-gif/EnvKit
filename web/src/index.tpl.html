@@ -1590,39 +1590,17 @@
 </div>
 <div class="pet-ctx" id="pet-ctx">
   <div class="pet-ctx-grp">
-    <div class="pet-ctx-h">动作</div>
+    <button data-act="panel"><span class="ek" data-ek-icon="settings" data-ek-size="15"></span>打开「大肥鱼」</button>
+  </div>
+  <div class="pet-ctx-grp">
     <button data-act="home"><span class="ek" data-ek-icon="corner-down-left" data-ek-size="15"></span>归位</button>
     <button data-act="hide"><span class="ek" data-ek-icon="minimize-2" data-ek-size="15"></span>收起一会儿</button>
     <button data-act="say"><span class="ek" data-ek-icon="message-circle" data-ek-size="15"></span>听我说一句</button>
     <button data-act="weather" id="pet-act-weather" hidden><span class="ek" data-ek-icon="cloud-sun" data-ek-size="15"></span>查看天气</button>
   </div>
   <div class="pet-ctx-grp">
-    <div class="pet-ctx-h">陪伴</div>
-    <div class="pet-ctx-seg" data-seg="mode">
-      <button data-act="mode-still" data-seg-item="mode"><span class="ek" data-ek-icon="clock" data-ek-size="15"></span>原地待着</button>
-      <button data-act="mode-wander" data-seg-item="mode"><span class="ek" data-ek-icon="move" data-ek-size="15"></span>溜达</button>
-      <button data-act="mode-follow" data-seg-item="mode"><span class="ek" data-ek-icon="mouse-pointer-2" data-ek-size="15"></span>跟随鼠标</button>
-    </div>
-  </div>
-  <div class="pet-ctx-grp">
-    <div class="pet-ctx-h">外观</div>
-    <div class="pet-ctx-seg" data-seg="size">
-      <button data-act="size-small" data-seg-item="size"><span class="ek" data-ek-icon="minimize-2" data-ek-size="15"></span>变小一点</button>
-      <button data-act="size-normal" data-seg-item="size"><span class="ek" data-ek-icon="check" data-ek-size="15"></span>原始大小</button>
-      <button data-act="size-large" data-seg-item="size"><span class="ek" data-ek-icon="maximize-2" data-ek-size="15"></span>变大一点</button>
-    </div>
-    <div class="pet-ctx-seg" data-seg="form">
-      <button data-act="form-fish" data-seg-item="form"><span class="ek" data-ek-icon="smile" data-ek-size="15"></span>简单形态</button>
-      <button data-act="form-whale" data-seg-item="form"><span class="ek" data-ek-icon="sparkles" data-ek-size="15"></span>进化形态</button>
-    </div>
-  </div>
-  <div class="pet-ctx-grp">
-    <div class="pet-ctx-h">系统</div>
-    <button data-act="passthrough" data-seg-item="pass"><span class="ek" data-ek-icon="eye-off" data-ek-size="15"></span><span class="pet-ctx-t">鼠标穿透（点不到它）</span></button>
-    <button data-act="aierr"><span class="ek" data-ek-icon="zap" data-ek-size="15"></span>分析最近错误</button>
-    <button data-act="drawer"><span class="ek" data-ek-icon="terminal" data-ek-size="15"></span>打开 AI 抽屉</button>
     <button data-act="check"><span class="ek" data-ek-icon="refresh-cw" data-ek-size="15"></span>立即检测</button>
-    <button data-act="tricks"><span class="ek" data-ek-icon="circle-help" data-ek-size="15"></span>玩法说明</button>
+    <button data-act="aierr"><span class="ek" data-ek-icon="zap" data-ek-size="15"></span>分析最近错误</button>
   </div>
 </div>
 <div class="pet-food" id="pet-food">
@@ -2438,25 +2416,84 @@
     <div class="rice-head">
       <span class="rice-face" aria-hidden="true"></span>
       <div class="rice-headtxt">
-        <b id="rice-title">今日饭票</b>
-        <span id="rice-sub">做点小事，换一碗白饭</span>
+        <b id="rice-title" data-rice-title>大肥鱼</b>
+        <span id="rice-sub" data-rice-sub>今天 0/6 · 累计 0/20</span>
       </div>
       <button class="rice-x" id="rice-close" aria-label="关闭">×</button>
     </div>
 
-    <div class="rice-nums">
-      <div class="rice-num"><b id="rice-today">0</b><span>今天已领 / 6</span></div>
-      <div class="rice-num"><b id="rice-total">0</b><span>累计 / 20</span></div>
-      <div class="rice-num"><b id="rice-left">20</b><span>还差几碗进化</span></div>
+    <div class="rice-tabs" role="tablist" aria-label="大肥鱼">
+      <button class="rice-tab on" data-rtab="rice" role="tab" aria-selected="true">饭票</button>
+      <button class="rice-tab" data-rtab="look" role="tab" aria-selected="false">外观</button>
+      <button class="rice-tab" data-rtab="help" role="tab" aria-selected="false">说明</button>
     </div>
 
-    <div class="rice-bar" id="rice-bar" aria-hidden="true"></div>
+    <!-- ① 饭票：每天六碗 -->
+    <div class="rice-pane" data-rpane="rice">
+      <div class="rice-nums">
+        <div class="rice-num"><b id="rice-today">0</b><span>今天已领 / 6</span></div>
+        <div class="rice-num"><b id="rice-total">0</b><span>累计 / 20</span></div>
+        <div class="rice-num"><b id="rice-left">20</b><span>还差几碗进化</span></div>
+      </div>
+      <div class="rice-bar" id="rice-bar" aria-hidden="true"></div>
+      <div class="rice-list" id="rice-list"></div>
+      <div class="rice-foot">
+        <button class="rice-evo" id="rice-evo" hidden>让它进化</button>
+        <span class="rice-hint" id="rice-hint">每天最多领 6 碗，攒够 20 碗可以进化</span>
+      </div>
+    </div>
 
-    <div class="rice-list" id="rice-list"></div>
+    <!-- ② 外观：原来散在右键菜单里的东西都收在这儿 -->
+    <div class="rice-pane" data-rpane="look" hidden>
+      <div class="rice-set">
+        <span class="rice-k">形态</span>
+        <div class="rice-seg" id="rice-seg-form">
+          <button type="button" data-rform="fish">简单</button>
+          <button type="button" data-rform="whale">进化<b class="rice-lock" id="rice-lock">锁</b></button>
+        </div>
+      </div>
+      <div class="rice-set">
+        <span class="rice-k">大小</span>
+        <div class="rice-seg" id="rice-seg-size">
+          <button type="button" data-rsize="small">小</button>
+          <button type="button" data-rsize="normal">中</button>
+          <button type="button" data-rsize="large">大</button>
+        </div>
+      </div>
+      <div class="rice-set">
+        <span class="rice-k">行为</span>
+        <div class="rice-seg" id="rice-seg-mode">
+          <button type="button" data-rmode="still">待着</button>
+          <button type="button" data-rmode="wander">溜达</button>
+          <button type="button" data-rmode="follow">跟鼠标</button>
+        </div>
+      </div>
+      <div class="rice-set">
+        <span class="rice-k">鼠标穿透</span>
+        <label class="switch rice-sw"><input type="checkbox" id="rice-pass"><span class="sl"></span></label>
+        <span class="rice-tip">仅本次页面有效</span>
+      </div>
+      <p class="rice-note" id="rice-note">改动立刻生效，不用关面板。</p>
+    </div>
 
-    <div class="rice-foot">
-      <button class="rice-evo" id="rice-evo" hidden>让它进化</button>
-      <span class="rice-hint" id="rice-hint">每天最多领 6 碗，攒够 20 碗可以进化</span>
+    <!-- ③ 说明：原来那句一次性的气泡台词，拆成能慢慢看的条目 -->
+    <div class="rice-pane rice-help" data-rpane="help" hidden>
+      <h4>怎么攒白饭</h4>
+      <ul>
+        <li>每天 6 个任务：3 个固定（体检、启动、陪玩）+ 3 个每天换的。</li>
+        <li>做完一个领一碗，一天最多 6 碗。</li>
+        <li>累计 20 碗可以进化；不想变也行，隔 7 天再问一次。</li>
+      </ul>
+      <h4>它会什么</h4>
+      <ul>
+        <li>点一下：回你一句。连点 5 次回嘴，10 次撒花，15 次喷水。</li>
+        <li>双击：打开投喂面板。</li>
+        <li>按住 1.5 秒：摸头。</li>
+        <li>拖着甩：会晕，甩太狠要缓一会儿。</li>
+        <li>把配置文件或 SQL 拖到它身上：它能接住。</li>
+      </ul>
+      <h4>关于「进化」</h4>
+      <p>进化只是换一副样子，功能和饭票进度都保留，随时能在外观页切回来。</p>
     </div>
   </div>
 </div>

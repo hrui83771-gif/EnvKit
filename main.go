@@ -124,6 +124,8 @@ var (
 	petWhaleStand []byte
 	//go:embed web/pet/whale-faces.webp
 	petWhaleFaces []byte
+	//go:embed web/pet/avatar-fish.webp
+	petAvatarFish []byte
 )
 
 // AI 回答的净化兜底（v3.9.0）：自研白名单 walk 处理不了浏览器解析变形
@@ -273,6 +275,7 @@ func main() {
 	http.HandleFunc("/pet/fish-back.webp", staticBytes("image/webp", petFishBack))
 	http.HandleFunc("/pet/whale-stand.webp", staticBytes("image/webp", petWhaleStand))
 	http.HandleFunc("/pet/whale-faces.webp", staticBytes("image/webp", petWhaleFaces))
+	http.HandleFunc("/pet/avatar-fish.webp", staticBytes("image/webp", petAvatarFish))
 	http.HandleFunc("/api/config/export", handleConfigExport)
 	http.HandleFunc("/api/config/import", handleConfigImport)
 	http.HandleFunc("/api/config/backups", handleConfigBackups)

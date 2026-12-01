@@ -54,8 +54,66 @@
   function idxOf(arr, id) { return arr.indexOf(id); }
 
   function refreshSub() {
-    var sub = $('btn-rice-sub');
-    if (sub) sub.textContent = '今天 ' + stat.today + '/' + stat.perDay + ' · 累计 ' + stat.rice + '/' + stat.goal;
+    var txt = '今天 ' + stat.today + '/' + stat.perDay + ' · 累计 ' + stat.rice + '/' + stat.goal;
+    var a = $('btn-rice-sub');
+    if (a) a.textContent = txt;
+    var b = $('rice-sub');
+    if (b) b.textContent = txt;
+  }
+
+  /* ---------- 页签 ---------- */
+  var curTab = 'rice';
+  function setTab(name) {
+    curTab = name;
+    var tabs = panel.querySelectorAll('[data-rtab]');
+    for (var i = 0; i < tabs.length; i++) {
+      var on = tabs[i].getAttribute('data-rtab') === name;
+      tabs[i].classList.toggle('on', on);
+      tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    var panes = panel.querySelectorAll('[data-rpane]');
+    for (var j = 0; j < panes.length; j++) {
+      panes[j].hidden = panes[j].getAttribute('data-rpane') !== name;
+    }
+    if (name === 'look') syncLook();
+  }
+
+  /* ---------- 外观页：只是桌宠状态的镜子，不自己存任何值 ---------- */
+  function syncLook() {
+    var pet = window.ekPet;
+    if (!pet || !pet.state) return;
+    var s = pet.state();
+
+    var forms = panel.querySelectorAll('[data-rform]');
+    for (var i = 0; i < forms.length; i++) {
+      forms[i].classList.toggle('on', forms[i].getAttribute('data-rform') === s.form);
+    }
+    var sizes = panel.querySelectorAll('[data-rsize]');
+    for (var j = 0; j < sizes.length; j++) {
+      sizes[j].classList.toggle('on', sizes[j].getAttribute('data-rsize') === s.size);
+    }
+    var modes = panel.querySelectorAll('[data-rmode]');
+    for (var k = 0; k < modes.length; k++) {
+      modes[k].classList.toggle('on', modes[k].getAttribute('data-rmode') === s.mode);
+    }
+    var pass = $('rice-pass');
+    if (pass) pass.checked = !!s.pass;
+
+    // 没进化过就不给切，锁着；点一下不是没反应，而是跳回饭票页告诉他差多少
+    var lock = $('rice-lock');
+    if (lock) lock.hidden = !!stat.evolved;
+    var wb = panel.querySelector('[data-rform="whale"]');
+    if (wb) wb.classList.toggle('locked', !stat.evolved);
+  }
+
+  function nudgeRice() {
+    setTab('rice');
+    var hint = $('rice-hint');
+    if (hint) {
+      hint.textContent = '还差 ' + Math.max(0, stat.goal - stat.rice) + ' 碗就能解锁进化形态';
+      hint.classList.add('rice-hint-hl');
+      setTimeout(function () { hint.classList.remove('rice-hint-hl'); }, 2200);
+    }
   }
 
   function render() {
@@ -193,6 +251,7 @@
     panel.hidden = false;
     document.body.style.overflow = 'hidden';
     load();
+    if (curTab === 'look') syncLook();
   }
 
   function close() {
@@ -225,6 +284,48 @@
 
     var petEl = $('pet');
     if (petEl) petEl.addEventListener('dblclick', function () { markDone('play'); });
+
+    /* 页签 */
+    panel.addEventListener('click', function (e) {
+      var tb = e.target.closest && e.target.closest('[data-rtab]');
+      if (tb) setTab(tb.getAttribute('data-rtab'));
+    });
+
+    /* 外观页三个分段 + 穿透开关。改动直接落到桌宠身上，面板不关。 */
+    var formBox = $('rice-seg-form');
+    if (formBox) formBox.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('button');
+      if (!b) return;
+      var f = b.getAttribute('data-rform');
+      if (f === 'whale' && !stat.evolved) { nudgeRice(); return; }
+      if (window.ekPet) window.ekPet.form(f, true);
+      syncLook();
+    });
+
+    var sizeBox = $('rice-seg-size');
+    if (sizeBox) sizeBox.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('button');
+      if (!b) return;
+      if (window.ekPet) window.ekPet.size(b.getAttribute('data-rsize'), true);
+      syncLook();
+    });
+
+    var modeBox = $('rice-seg-mode');
+    if (modeBox) modeBox.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('button');
+      if (!b) return;
+      if (window.ekPet) window.ekPet.mode(b.getAttribute('data-rmode'), true);
+      syncLook();
+    });
+
+    var pass = $('rice-pass');
+    if (pass) pass.addEventListener('change', function () {
+      if (window.ekPet) window.ekPet.pass(pass.checked);
+      syncLook();
+    });
+
+    // 桌宠那边状态一变（右键菜单、键盘、别处调用），面板跟着刷新
+    if (window.ekPet && window.ekPet.onChange) window.ekPet.onChange(syncLook);
 
     load();
     setInterval(load, 60000);   // 跨天或换端领过之后，摘要还能自己追上

@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大肥鱼养成系统 · 交互与素材设计稿 v2</title>
+<style>
+  :root{
+    --bg:#f7f4ef; --card:#fff; --line:#e8e2d9; --text:#2f3742; --muted:#8c96a2;
+    --gold:#dfb76a; --gold-soft:#f7e9cd; --gold-line:#d6b273;
+    --blue:#526e96; --blue-soft:#eef2f8; --blue-line:#dbe4f0;
+    --green:#5b7a4f; --green-soft:#eaf1e5; --warn:#b06a45; --warn-soft:#fbf0e8;
+    --red:#b4553f; --red-soft:#fbeeea;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.75 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:40px 20px 80px;display:grid;
+    grid-template-columns:200px minmax(0,1fr);gap:34px;align-items:start}
+  nav{position:sticky;top:28px;font-size:13px}
+  nav b{display:block;font-size:11px;letter-spacing:.08em;color:var(--muted);margin-bottom:10px;font-weight:600}
+  nav a{display:block;padding:5px 0 5px 10px;color:var(--muted);text-decoration:none;border-left:2px solid transparent}
+  nav a:hover{color:var(--text);border-left-color:var(--gold)}
+  header{grid-column:1/-1;margin-bottom:6px}
+  h1{font-size:27px;line-height:1.3;margin:0 0 8px;letter-spacing:-.01em}
+  .lede{color:var(--muted);font-size:14px;margin:0}
+  .meta{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+  .tag{font-size:11.5px;padding:3px 9px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
+  .tag.g{background:var(--gold-soft);border-color:var(--gold-line);color:#7e5f26}
+  section{grid-column:2;background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:24px 26px;margin-bottom:18px}
+  h2{font-size:18px;margin:0 0 4px;display:flex;align-items:center;gap:9px}
+  h2 i{font-style:normal;width:22px;height:22px;border-radius:7px;background:var(--gold-soft);
+    border:1px solid var(--gold-line);color:#7e5f26;font-size:12px;display:flex;
+    align-items:center;justify-content:center;flex:none}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 16px;padding-left:31px}
+  h3{font-size:14px;margin:22px 0 8px}
+  h3:first-of-type{margin-top:8px}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:20px}
+  li{margin:4px 0}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:#f4f1ec;
+    padding:1px 5px;border-radius:4px;color:#6b5a3f}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin:10px 0}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11.5px;color:var(--muted);font-weight:600;background:#fbf9f6}
+  td b{font-weight:600}
+  .note{background:#fbf9f6;border-left:3px solid var(--gold);padding:10px 14px;border-radius:0 8px 8px 0;
+    font-size:13px;color:#6b6252;margin:12px 0}
+  .note.bad{border-left-color:var(--red);background:var(--red-soft);color:#8a4636}
+  .note.ok{border-left-color:var(--green);background:var(--green-soft);color:#4a6340}
+
+  /* 面板线框 */
+  .mock{background:#faf8f5;border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+  .mock-card{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;
+    box-shadow:0 8px 24px rgba(60,50,30,.06);max-width:420px;margin:0 auto}
+  .m-head{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .m-face{width:40px;height:40px;border-radius:11px;flex:none;
+    background:radial-gradient(circle at 50% 38%,#9db2ce 0 30%,#6d84a8 31% 100%);
+    position:relative;border:1px solid var(--blue-line)}
+  .m-face::after{content:"";position:absolute;left:50%;top:52%;width:14px;height:4px;
+    transform:translateX(-50%);border-radius:0 0 8px 8px;background:#f2f6fb;opacity:.85}
+  .m-ht{flex:1;min-width:0}
+  .m-ht b{display:block;font-size:14px}
+  .m-ht span{font-size:11px;color:var(--muted)}
+  .m-x{color:var(--muted);font-size:16px;padding:0 4px}
+  .m-tabs{display:flex;gap:4px;padding:9px 12px;border-bottom:1px solid var(--line);background:#fdfcfa}
+  .m-tab{font-size:12px;padding:4px 12px;border-radius:999px;color:var(--muted);border:1px solid transparent}
+  .m-tab.on{background:var(--gold-soft);border-color:var(--gold-line);color:#7e5f26;font-weight:600}
+  .m-body{padding:12px 14px 14px}
+  .m-bar{display:flex;gap:2px;margin-bottom:12px}
+  .m-bar i{flex:1;height:7px;border-radius:2px;background:#eee9e1}
+  .m-bar i.on{background:linear-gradient(180deg,#f7e7c4,#e3c284);border:1px solid var(--gold-line)}
+  .m-row{display:flex;align-items:center;gap:8px;padding:7px 4px;font-size:12px}
+  .m-row+.m-row{border-top:1px dashed #f0ece5}
+  .m-tag{width:18px;height:18px;border-radius:6px;background:#f1ece5;color:#8a7f70;font-size:10px;
+    display:flex;align-items:center;justify-content:center;flex:none}
+  .m-row b{flex:1;font-weight:500;font-size:12px}
+  .m-btn{font-size:11px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .m-btn.ready{border-color:var(--gold-line);background:var(--gold-soft);color:#7e5f26;font-weight:600}
+  .m-foot{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:#fdfcfa}
+  .m-evo{font-size:12px;padding:6px 15px;border-radius:999px;background:#8a7040;color:#fff;font-weight:600}
+  .m-hint{margin-left:auto;font-size:11px;color:var(--muted)}
+  .cap{text-align:center;font-size:11.5px;color:var(--muted);margin-top:8px}
+
+  /* 外观页设置行 */
+  .set{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed #f0ece5;font-size:12.5px}
+  .set:last-child{border-bottom:0}
+  .set .k{width:74px;color:var(--muted);flex:none;font-size:12px}
+  .seg{display:flex;gap:3px}
+  .seg span{font-size:11.5px;padding:3px 10px;border-radius:7px;border:1px solid var(--line);color:var(--muted)}
+  .seg span.on{background:var(--blue-soft);border-color:var(--blue-line);color:var(--blue);font-weight:600}
+  .sw{width:34px;height:19px;border-radius:999px;background:#e6e1d9;position:relative}
+  .sw::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .sw.on{background:#8ca6c6}
+  .sw.on::after{left:17px}
+
+  /* 帧表 */
+  .frames{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+  .fr{border:1px solid var(--line);border-radius:10px;padding:8px;background:#fbf9f6}
+  .fr .box{height:66px;border-radius:7px;background:#f2eee7;display:flex;align-items:center;justify-content:center;
+    font-size:20px;color:#b8ab95}
+  .fr b{display:block;font-size:11px;margin-top:6px}
+  .fr span{display:block;font-size:10px;color:var(--muted);line-height:1.4}
+  .fr.add{background:#fdf8ee;border-color:var(--gold-line)}
+  .fr.add .box{background:#f7e9cd;color:#a9853f}
+
+  /* 时序 */
+  .flow{display:flex;align-items:stretch;gap:0;margin:14px 0;flex-wrap:wrap}
+  .step{flex:1;min-width:120px;background:#fbf9f6;border:1px solid var(--line);
+    padding:10px 12px;position:relative;font-size:12px}
+  .step:first-child{border-radius:10px 0 0 10px}
+  .step:last-child{border-radius:0 10px 10px 0}
+  .step+.step{border-left:0}
+  .step b{display:block;font-size:11.5px;color:var(--blue);margin-bottom:2px}
+  .step span{color:var(--muted);line-height:1.5}
+
+  .pri{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:999px;font-weight:600}
+  .p0{background:#f0ede8;color:#8c96a2}
+  .p1{background:var(--blue-soft);color:var(--blue)}
+  .p2{background:var(--gold-soft);color:#7e5f26}
+  .p3{background:#f3e3e0;color:#8f4a3c}
+
+  @media (max-width:820px){
+    .wrap{grid-template-columns:minmax(0,1fr);padding:26px 14px 60px;gap:16px}
+    nav{display:none}
+    section{grid-column:1;padding:18px 16px}
+    .frames{grid-template-columns:repeat(2,1fr)}
+    .flow{flex-direction:column}
+    .step{border-radius:8px!important;border-left:1px solid var(--line)!important;margin-bottom:6px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>大肥鱼养成系统 · 交互与素材设计稿 v2</h1>
+    <p class="lede">面板收编、手感修复、反馈分级、素材增补——这一版只谈怎么改，不动仓库里的代码。</p>
+    <div class="meta">
+      <span class="tag g">feat/4.0-contract</span>
+      <span class="tag">基于 23469cd</span>
+      <span class="tag">桌面 + 手机</span>
+      <span class="tag">先评审后实施</span>
+    </div>
+  </header>
+
+  <nav>
+    <b>目录</b>
+    <a href="#s1">1 · 面板收编</a>
+    <a href="#s2">2 · 右键菜单瘦身</a>
+    <a href="#s3">3 · 拖动与行走手感</a>
+    <a href="#s4">4 · 反馈分级与事件表</a>
+    <a href="#s5">5 · 素材清单</a>
+    <a href="#s6">6 · 数据与埋点</a>
+    <a href="#s7">7 · 实施顺序</a>
+  </nav>
+
+  <!-- ===== 1 ===== -->
+  <section id="s1">
+    <h2><i>1</i>面板收编：让「今日饭票」变成大肥鱼的家</h2>
+    <p class="sub">形态、大小、穿透、玩法说明全部搬进来，面板从「领饭的地方」升级成「管它的地方」。</p>
+
+    <p>现在这四件事散在不同入口：形态在大小的旁边、穿透在菜单最下面、玩法说明是一句气泡台词（说完就没）。用户要改点什么都得先想起"右键找一下"。收进面板后，右键只留临时动作，长期设置都在面板里。</p>
+
+    <div class="mock">
+      <div class="mock-card">
+        <div class="m-head">
+          <span class="m-face"></span>
+          <div class="m-ht"><b>大肥鱼</b><span>今天 3/6 · 累计 12/20</span></div>
+          <span class="m-x">×</span>
+        </div>
+        <div class="m-tabs">
+          <span class="m-tab on">饭票</span>
+          <span class="m-tab">外观</span>
+          <span class="m-tab">说明</span>
+        </div>
+        <div class="m-body">
+          <div class="m-bar">
+            <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+            <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <div class="m-row"><span class="m-tag">✓</span><b>体检一次</b><span class="m-btn">已领</span></div>
+          <div class="m-row"><span class="m-tag">2</span><b>启动一次</b><span class="m-btn ready">领白饭</span></div>
+          <div class="m-row"><span class="m-tag">3</span><b>陪它玩一次</b><span class="m-btn">待完成</span></div>
+        </div>
+        <div class="m-foot"><span class="m-evo">让它进化</span><span class="m-hint">还差 8 碗</span></div>
+      </div>
+      <p class="cap">饭票页（默认）· 与现在的实现基本一致，只多了一个页签栏</p>
+    </div>
+
+    <h3>外观页</h3>
+    <div class="mock">
+      <div class="mock-card">
+        <div class="m-body">
+          <div class="set"><span class="k">形态</span>
+            <span class="seg"><span class="on">简单</span><span>进化 🔒</span></span></div>
+          <div class="set"><span class="k">大小</span>
+            <span class="seg"><span>小</span><span class="on">中</span><span>大</span></span></div>
+          <div class="set"><span class="k">行为</span>
+            <span class="seg"><span>待着</span><span class="on">溜达</span><span>跟鼠标</span></span></div>
+          <div class="set"><span class="k">鼠标穿透</span>
+            <span class="sw"></span>
+            <span style="font-size:11px;color:var(--muted);margin-left:auto">仅本次页面有效</span></div>
+        </div>
+      </div>
+      <p class="cap">外观页 · 形态按钮带锁，解锁条件写在下面小字里</p>
+    </div>
+
+    <p>两个关键细节：</p>
+    <ul>
+      <li><b>形态没解锁时按钮不消失，带锁显示</b>，点一下不是灰着没反应，而是滚回饭票页并高亮"还差 8 碗"。让它知道东西在哪、差多少。</li>
+      <li><b>一键试穿</b>：在面板里改大小/形态，桌宠立刻变，面板不关。改坏了有「恢复默认」一行。</li>
+      <li><b>手机端</b>：外观页只有一行灰字「桌宠设置需要在电脑上改」，不显示空壳开关——手机上本来就没有桌宠。</li>
+    </ul>
+  </section>
+
+  <!-- ===== 2 ===== -->
+  <section id="s2">
+    <h2><i>2</i>右键菜单瘦身：13 项 → 6 项</h2>
+    <p class="sub">菜单是"现在用它一下"，面板是"长期怎么养它"。按这个标准切一刀。</p>
+
+    <table>
+      <tr><th style="width:34%">菜单项</th><th style="width:16%">去向</th><th>理由</th></tr>
+      <tr><td>归位 / 收起一会儿 / 说句话</td><td><b>留在菜单</b></td><td>一次性动作，进面板反而多两步</td></tr>
+      <tr><td>打开「大肥鱼」面板</td><td><b>新增，置顶</b></td><td>面板的唯一入口，排第一</td></tr>
+      <tr><td>全链路体检</td><td><b>留在菜单</b></td><td>应急动作，桌宠身上点最快</td></tr>
+      <tr><td>AI 分析最近错误</td><td><b>留在菜单</b></td><td>同上，出问题时人就在鱼身上</td></tr>
+      <tr><td>形态 / 大小 / 穿透 / 玩法说明</td><td><b>进面板</b></td><td>长期设置，设一次就不动了</td></tr>
+      <tr><td>三种模式（待着/溜达/跟鼠标）</td><td><b>进面板 · 外观页</b></td><td>属于行为偏好，和形态同类</td></tr>
+      <tr><td>天气</td><td><b>进面板 · 说明页</b></td><td>低频，且已有设置页开关</td></tr>
+    </table>
+
+    <div class="note">
+      菜单保留 6 项，用两条分隔线分三组：<b>打开面板</b> ｜ <b>归位 · 收起 · 说句话</b> ｜ <b>体检 · 分析错误</b>。分组比排序更能减少扫视成本。
+    </div>
+
+    <p>顺带修一个现有的小别扭：玩法说明现在是往气泡里塞一整句长台词（"连点 5 次我会回嘴，10 次撒花…"），读到一半气泡就收了。改成说明页里的条目列表，能慢慢看。</p>
+  </section>
+
+  <!-- ===== 3 ===== -->
+  <section id="s3">
+    <h2><i>3</i>拖动与行走：五个具体的"生硬"</h2>
+    <p class="sub">不是感觉问题，五个都能指到代码行。参数都给到可以照着改的程度。</p>
+
+    <h3>① 步频和速度完全脱钩</h3>
+    <p>现在 <code>.walking</code> 的动画周期写死 <code>0.42s</code>，而位移速度是 <code>PET_SPEED = 380</code> 恒定，只靠 <code>petVX += (sign*380 - petVX) * min(1, dt*6)</code> 做约 0.17s 的软加速。一旦发生减速（接近目标、跟鼠标停下、边界夹住），脚步还在按 0.42s 迈——看起来就是"轮子在转，车没动"。</p>
+    <p><b>改法：</b>用 CSS 变量把步频交给速度。</p>
+    <ul>
+      <li>JS 每 100ms 算一次 <code>--step-dur = clamp(0.30s, 0.42s * (380 / speed), 0.62s)</code>，慢走就慢迈腿</li>
+      <li>速度 &lt; 40px/s 时切到「小碎步」档（0.62s + 摆幅减半），避免蜗牛速还在夸张摇摆</li>
+      <li>起步 60ms 内不切 <code>.walking</code>，先给一个 3° 前倾（<code>.lean</code>），再开始迈步</li>
+    </ul>
+
+    <h3>② 到点急停，没有任何收势</h3>
+    <p><code>if(Math.abs(dx) &lt; 6)</code> 就直接 <code>setView('front')</code>，而此刻 <code>petVX</code> 还是接近 380。等于全速撞墙。</p>
+    <p><b>改法：</b>加一个 90px 的减速带。</p>
+    <ul>
+      <li>进减速带后 <code>vmax = min(380, |dx| * 4.2)</code>，最后 8px 速度自然降到 40 以下</li>
+      <li>真停下时播 0.12s 的落地压缩（<code>scale(.94,1.06)</code> → 回弹），脚下阴影同时变实一点</li>
+      <li>停稳 240ms 后才允许切表情，否则「刚站稳就笑」也会显得跳</li>
+    </ul>
+
+    <h3>③ 转身是硬翻面</h3>
+    <p>行走循环里每帧都调 <code>setFacing(petVX &lt; 0)</code>，翻转靠 <code>#pet-flip</code> 的 <code>scaleX</code>。速度在目标附近来回抖时，朝向可能连续翻——视觉上就是"抖着翻面"。</p>
+    <p><b>改法：</b>朝向只在<b>速度符号稳定 120ms</b> 后才写一次，且翻转带 <code>transition: transform .16s</code>；翻转中途（约 80ms）插一帧侧身图，形成"转过去"而不是"翻过来"。</p>
+
+    <h3>④ 拖拽是零重量贴手</h3>
+    <p><code>pet.style.left += (clientX - drag.x)</code> 是 1:1 直接跟手，没有任何滞后；倾斜角 <code>rotate(clamp(±16, vx*36))</code> 里 vx 单位是 px/ms，1.6px/ms（约 1600px/s）就顶到 16°，正常甩一下就满格。</p>
+    <p><b>改法：</b></p>
+    <ul>
+      <li>拖拽改<b>滞后跟随</b>：目标点跟手，实际位置每帧 <code>lerp(pos, target, 0.42)</code>，产生"被拎着走"的重量感</li>
+      <li>倾斜系数 <code>36 → 22</code>，上限 <code>16° → 12°</code>，抖动幅度明显下降</li>
+      <li>松手时保留当前倾角，用 0.28s 的 spring 回正（现在 <code>svg.style.transform=''</code> 是瞬回，那一下就是"顿"）</li>
+      <li>松手带惯性：<code>vx * 0.35</code> 的初速，每帧衰减 0.9，撞到边界缓停（不是硬夹）</li>
+    </ul>
+
+    <h3>⑤ 走路随机蹦跳太勤</h3>
+    <p><code>Math.random() &lt; dt * 0.35</code> 意味着每秒约 0.35 次 <code>petHop()</code>，一条 3 秒的路能蹦一下，而且不加判断地叠加在行走动画上。</p>
+    <p><b>改法：</b>只在<b>单段路程 &gt; 300px</b> 时，于中点触发一次；同一次行走不重复。</p>
+
+    <div class="note ok">
+      改完的体感目标：起步有预备、走起来步频跟得上、到点会减速站稳、拖起来有重量、松手会自己滑一小段再停。这五条都是纯前端动画，不碰服务端。
+    </div>
+  </section>
+
+  <!-- ===== 4 ===== -->
+  <section id="s4">
+    <h2><i>4</i>反馈分级：什么时候该说话，什么时候闭嘴</h2>
+    <p class="sub">现在的问题是"该响的不响，不该响的乱响"——检测跑完没动静，随便点一下就冒台词。</p>
+
+    <p>先给所有反馈定四个打扰级别。级别决定它能不能打断你手上的事，而不是由代码里谁先调用决定。</p>
+
+    <table>
+      <tr><th style="width:14%">级别</th><th style="width:24%">行为</th><th>适用</th></tr>
+      <tr><td><span class="pri p3">P3 抢镜</span></td><td>立即打断，气泡强制置顶</td><td>服务崩了、进化完成、首次凑够 20 碗</td></tr>
+      <tr><td><span class="pri p2">P2 稍后</span></td><td>等用户停工 1.5s 再说；打字中顺延</td><td>检测通过/失败、有更新、任务全部完成</td></tr>
+      <tr><td><span class="pri p1">P1 排队</span></td><td>进队列，队列最多 2 条，超出丢最旧</td><td>领到一碗、记下任务、每日问候</td></tr>
+      <tr><td><span class="pri p0">静默</span></td><td>只做表情和小动作，不出气泡</td><td>闲置打盹、被摸头（冷却内）、走路蹦跳</td></tr>
+    </table>
+
+    <h3>事件 → 表现对照表</h3>
+    <table>
+      <tr><th style="width:22%">事件</th><th style="width:16%">表情</th><th style="width:26%">动作</th><th>台词（口吻：不谄媚、不说教）</th><th style="width:8%">级别</th></tr>
+      <tr><td>检测开始</td><td>thinking</td><td>原地小幅摆</td><td>正在体检，等我一会儿</td><td><span class="pri p1">P1</span></td></tr>
+      <tr><td>检测全绿</td><td>success</td><td>跳两下 + 撒花 12 片</td><td>全绿，收工</td><td><span class="pri p2">P2</span></td></tr>
+      <tr><td>检测有红灯</td><td>error</td><td>抖三下 + 三颗星</td><td>有 3 项没过，我标在面板上了</td><td><span class="pri p2">P2</span></td></tr>
+      <tr><td>后端崩溃</td><td>error</td><td>跑到状态区旁边站定</td><td>后端掉了，我先守着</td><td><span class="pri p3">P3</span></td></tr>
+      <tr><td>完成一个任务</td><td>confirm</td><td>举手 0.5s</td><td>记下了，去领饭</td><td><span class="pri p1">P1</span></td></tr>
+      <tr><td>领到一碗</td><td>eating（新帧）</td><td>咀嚼 2 帧 + 碗飞入米条</td><td>今天第 3 碗</td><td><span class="pri p1">P1</span></td></tr>
+      <tr><td>当天第 6 碗</td><td>sleep</td><td>趴下，尾巴慢摆</td><td>吃不下了，明天见</td><td><span class="pri p1">P1</span></td></tr>
+      <tr><td>累计够 20 碗</td><td>success</td><td>光效 + 轻微震动</td><td>我好像要变了</td><td><span class="pri p3">P3</span></td></tr>
+      <tr><td>进化完成</td><td>—</td><td>白闪 0.6s → 二形态淡入</td><td>以后换我盯着</td><td><span class="pri p3">P3</span></td></tr>
+      <tr><td>拒绝进化</td><td>sleep→idle</td><td>转背 1.2s 再转回来</td><td>也行，我这样挺好</td><td><span class="pri p1">P1</span></td></tr>
+      <tr><td>今日首次打开</td><td>idle</td><td>伸懒腰</td><td>今天有 6 碗饭可以挣</td><td><span class="pri p1">P1</span></td></tr>
+      <tr><td>闲置 90s</td><td>sleep</td><td>打盹 + Zzz</td><td>—</td><td><span class="pri p0">静默</span></td></tr>
+      <tr><td>23 点后仍在用</td><td>sleep</td><td>眯眼</td><td>这么晚还不睡</td><td><span class="pri p1">P1</span></td></tr>
+    </table>
+
+    <h3>三条硬规则</h3>
+    <ul>
+      <li><b>同一条消息 10 分钟内不重复。</b>现在走路时候的随口台词就是缺这个，导致"赶都赶不走"连说三遍。</li>
+      <li><b>用户 3 秒内有输入（键盘/鼠标点击）时，P1 及以上全部降为静默</b>，只变表情不出气泡。正在填表单被鱼打断是最烦的。</li>
+      <li><b>连续 2 次气泡未被任何交互回应，当天自动降一级。</b>不要用"它多可爱"去换用户容忍度。</li>
+    </ul>
+
+    <h3>领饭这条链路要走完整</h3>
+    <div class="flow">
+      <div class="step"><b>① 点任务</b><span>桌宠转 confirm，气泡"记下了"</span></div>
+      <div class="step"><b>② 面板亮起</b><span>对应行的按钮从"待完成"变"领白饭"，脉冲一次</span></div>
+      <div class="step"><b>③ 领饭</b><span>碗从按钮飞向米条，落格时弹一下，鱼的 eating 帧同步</span></div>
+      <div class="step"><b>④ 数字变化</b><span>"今天"和"累计"两个数字做 0.25s 的滚动，不是瞬切</span></div>
+    </div>
+    <p>现在第三步是缺的——点了"领白饭"，只有数字变了，鱼在右下角完全没反应。而鱼才是这套系统的本体。</p>
+  </section>
+
+  <!-- ===== 5 ===== -->
+  <section id="s5">
+    <h2><i>5</i>素材清单：八帧不够用，补到十二帧</h2>
+    <p class="sub">现在的八帧全是"情绪"，没有一个"动作"。吃、被拎、落地这三种状态现在只能拿 idle 硬顶。</p>
+
+    <h3>一形态：4×3 = 12 帧</h3>
+    <p>上排和中排完全保留现有八帧，只在下排加四格。图集从 <code>1120×746</code> 改到 <code>1280×900</code>（每格 320×300，显示 112×140，约 2.9 倍余量）。</p>
+    <div class="frames">
+      <div class="fr"><div class="box">◡</div><b>idle</b><span>现有</span></div>
+      <div class="fr"><div class="box">◔</div><b>thinking</b><span>现有</span></div>
+      <div class="fr"><div class="box">◕</div><b>busy</b><span>现有</span></div>
+      <div class="fr"><div class="box">▽</div><b>confirm</b><span>现有</span></div>
+      <div class="fr"><div class="box">!</div><b>warn</b><span>现有</span></div>
+      <div class="fr"><div class="box">✦</div><b>success</b><span>现有</span></div>
+      <div class="fr"><div class="box">z</div><b>sleep</b><span>现有</span></div>
+      <div class="fr"><div class="box">◎</div><b>error</b><span>现有</span></div>
+      <div class="fr add"><div class="box">๑</div><b>eating-a</b><span>新增 · 张嘴对着碗</span></div>
+      <div class="fr add"><div class="box">•</div><b>eating-b</b><span>新增 · 闭嘴腮帮鼓</span></div>
+      <div class="fr add"><div class="box">⌄</div><b>hang</b><span>新增 · 被拎起，手脚下垂</span></div>
+      <div class="fr add"><div class="box">⌄</div><b>land</b><span>新增 · 落地压缩（可省，CSS 也能做）</span></div>
+    </div>
+    <p class="cap">标黄的四格需要重新出图，其余复用</p>
+
+    <h3>二形态：一张立绘 → 四张</h3>
+    <table>
+      <tr><th style="width:22%">素材</th><th style="width:22%">规格</th><th>用途</th></tr>
+      <tr><td>whale-stand</td><td>720×1080 WebP</td><td>现有，静止/走路（正面 + 镜像）</td></tr>
+      <tr><td>whale-eat</td><td>720×1080</td><td>捧碗吃，领饭时用</td></tr>
+      <tr><td>whale-hang</td><td>720×1080</td><td>被拎起，拖拽时用（替代现在拖拽还在正常站姿）</td></tr>
+      <tr><td>whale-happy</td><td>720×1080</td><td>双手举起，检测通过/进化完成</td></tr>
+    </table>
+
+    <h3>界面元素：改成手绘 SVG，不用 emoji</h3>
+    <p>现在米条格子里塞过 <code>🍚</code>，14px 高度下渲染成一个红橙色色块，已经撤掉了。同类问题还会出现在"领 🍚"按钮和胜利特效里。统一换成线条 SVG，跟着主题色走：</p>
+    <ul>
+      <li><b>饭碗</b>：三笔勾的碗 + 两道米粒弧线，<code>stroke-width 1.5</code>，金色</li>
+      <li><b>锁</b>：未解锁形态按钮用，12px 描边</li>
+      <li><b>勾</b>：已领状态，2px 描边，绿色</li>
+      <li><b>光效</b>：进化那一下用纯 CSS（径向渐变 + 缩放），不占体积</li>
+    </ul>
+
+    <div class="note">
+      出图方式沿用上次：先生成白底 PNG，再走 mediakit 抠透明底，最后按 alpha 包围盒归一、脚底对齐。上次"人物忽大忽小"就是因为跳过了归一（<code>success</code> 高 1757、<code>sleep</code> 1462）。这批同样必须跑一遍。
+    </div>
+  </section>
+
+  <!-- ===== 6 ===== -->
+  <section id="s6">
+    <h2><i>6</i>数据与埋点：把散的接起来</h2>
+    <p class="sub">不加新表、不引新依赖，只在现有结构上补两个字段和一层事件桥。</p>
+
+    <h3>pet-stat.json 扩两个字段</h3>
+    <p>现在是 <code>rice / day / done / claimed / evolved</code>，够用。补：</p>
+    <table>
+      <tr><th style="width:26%">字段</th><th style="width:20%">类型</th><th>用途</th></tr>
+      <tr><td><code>refusedAt</code></td><td>string · 日期</td><td>拒绝进化的时间。攒够之后不再天天弹，7 天后再问一次</td></tr>
+      <tr><td><code>seenDay</code></td><td>string · 日期</td><td>今天是否已经打过招呼，决定"首次打开"那句要不要说</td></tr>
+    </table>
+    <p>形态/大小/模式/穿透<b>继续留在 localStorage</b>。它们是每台机器的偏好，不是账号数据，跨设备同步反而会让手机端莫名其妙。</p>
+
+    <h3>任务埋点收敛到一个函数</h3>
+    <p>现在的做法是在 <code>document</code> 上挂一次点击委托，匹配 8 个选择器。优点是业务代码零改动，缺点是"点了但操作失败"也算完成（比如体检请求 500 了）。</p>
+    <p>保留委托作为兜底，同时开一个显式入口 <code>ekTaskDone(id)</code>，在 8 个业务点真正成功的那一行调用它；委托命中时如果 800ms 内已经有显式上报，就丢弃这次猜测。改动量是 8 个单行调用。</p>
+
+    <h3>桌宠 ↔ 面板的单向桥</h3>
+    <p>现在面板通过 <code>window.ekPet</code> 能调 <code>form / say / confetti</code>。补三个：</p>
+    <ul>
+      <li><code>ekPet.act(name)</code> —— 播一次动作（hop / stretch / eat / land）</li>
+      <li><code>ekPet.sayTo(html, level)</code> —— 带打扰级别的说，级别交给桌宠内部排队</li>
+      <li><code>ekPet.event(name, payload)</code> —— 系统事件入口（check.ok / check.fail / svc.down…），由桌宠自己决定怎么表现</li>
+    </ul>
+    <p class="sub" style="padding-left:0">方向必须单向：面板只发事件，桌宠自己决定表情和台词。反过来让面板直接写表情，迟早会出现两个模块抢同一个 class。</p>
+  </section>
+
+  <!-- ===== 7 ===== -->
+  <section id="s7">
+    <h2><i>7</i>实施顺序与风险</h2>
+    <p class="sub">四步，每步都能独立验收，不做大爆炸合并。</p>
+
+    <table>
+      <tr><th style="width:8%">步骤</th><th style="width:30%">内容</th><th style="width:22%">验收方式</th><th>风险</th></tr>
+      <tr><td><b>一</b></td><td>面板加页签，外观页收编形态/大小/模式/穿透</td><td>三种设置改完刷新仍在；手机端不出空壳</td><td>低。只搬家，逻辑函数不动</td></tr>
+      <tr><td><b>二</b></td><td>右键菜单砍到 6 项，说明页替代 tricks 台词</td><td>菜单高度减半；旧入口全部可达</td><td>低。注意别把"穿透"关掉后没出口——面板就是新出口</td></tr>
+      <tr><td><b>三</b></td><td>手感五条（步频/减速/转身/拖拽/蹦跳）</td><td>录屏对比：拖、放、走、停四个动作</td><td>中。改的是 rAF 主循环和 pointer 事件，容易碰出位置抖动，需要真机试</td></tr>
+      <tr><td><b>四</b></td><td>反馈分级 + 领饭动效 + 新素材落地</td><td>P3 能打断、P1 会排队、打字时不打扰</td><td>中高。要新出四帧 + 三张二形态，素材质量是唯一不可控项</td></tr>
+    </table>
+
+    <div class="note bad">
+      唯一我不建议一起做的事：<b>别在这一轮顺手改右键菜单的图标体系</b>。菜单要瘦一半，图标同时换会让人分不清"是变好看了还是少东西了"。
+    </div>
+
+    <p>面板文案目前只有中文，英文模式下会原样显示中文。i18n 键要补约 20 条，建议放在第一步里顺手做完，别拖到后面（那时文案还会再改一轮）。</p>
+  </section>
+
+</div>
+</body>
+</html>

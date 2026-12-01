@@ -3087,8 +3087,11 @@ body.pws-open{overflow:hidden}
 .rice-card{width:min(560px,100%);max-height:min(86vh,780px);display:flex;flex-direction:column;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.26);overflow:hidden}
 
 .rice-head{display:flex;align-items:center;gap:11px;padding:15px 16px 12px;border-bottom:1px solid var(--line)}
-.rice-face{width:46px;height:46px;border-radius:13px;flex:none;border:1px solid var(--line);background-color:var(--soft);
-  background-image:url(/pet/whale-faces.webp);background-repeat:no-repeat;background-size:400% 200%;background-position:33.33% 100%}
+/* 头像用一形态的 idle 帧裁出来的独立小图（web/pet/avatar-fish.webp，128²）。
+   不直接在 CSS 里放大精灵表再裁——那等于先把 280px 的格子放大 3 倍再取一块，糊。 */
+.rice-face{width:46px;height:46px;border-radius:13px;flex:none;border:1px solid var(--line);
+  background-color:var(--soft);background-image:url(/pet/avatar-fish.webp);
+  background-repeat:no-repeat;background-size:cover;background-position:50% 42%}
 .rice-headtxt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .rice-headtxt b{font-size:15px}
 .rice-headtxt span{font-size:11.5px;color:var(--muted)}
@@ -3119,6 +3122,39 @@ body.pws-open{overflow:hidden}
 .rice-act.done{border-color:transparent;background:transparent;color:var(--muted);cursor:default;font-weight:400}
 .rice-item.claimed .rice-info b{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line)}
 @keyframes ricePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+
+/* --- 页签 / 外观页 / 说明页（v2：把右键菜单里的长期设置收进来） --- */
+.rice-tabs{display:flex;gap:4px;padding:10px 14px 0;border-bottom:1px solid var(--line)}
+.rice-tab{font-size:12px;padding:6px 14px;border-radius:9px 9px 0 0;border:1px solid transparent;border-bottom:0;
+  background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;transition:background .16s,color .16s}
+.rice-tab:hover{color:var(--text)}
+.rice-tab.on{background:var(--soft);border-color:var(--line);color:var(--text);font-weight:600}
+.rice-pane{display:flex;flex-direction:column;min-height:0;flex:1}
+.rice-pane[hidden]{display:none}
+.rice-set{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line)}
+.rice-set:last-of-type{border-bottom:0}
+.rice-k{width:64px;flex:none;font-size:12px;color:var(--muted)}
+.rice-seg{display:flex;gap:4px;flex-wrap:wrap}
+.rice-seg button{font-size:12px;padding:5px 13px;border-radius:8px;border:1px solid var(--line);
+  background:var(--card);color:var(--muted);cursor:pointer;font-family:inherit;
+  display:flex;align-items:center;gap:4px;transition:border-color .16s,color .16s,background .16s}
+.rice-seg button:hover{border-color:var(--brand)}
+.rice-seg button.on{background:color-mix(in srgb,var(--brand) 12%,var(--card));
+  border-color:color-mix(in srgb,var(--brand) 42%,var(--line));color:var(--brand);font-weight:600}
+.rice-seg button.locked{opacity:.62}
+.rice-lock{font-size:9.5px;padding:1px 5px;border-radius:5px;background:var(--soft);
+  border:1px solid var(--line);color:var(--muted);font-weight:400;line-height:1.5}
+.rice-lock[hidden]{display:none}
+.rice-tip{font-size:11px;color:var(--muted);margin-left:auto}
+.rice-note{padding:10px 16px 14px;margin:0;font-size:11px;color:var(--muted)}
+.rice-sw{flex:none}
+.rice-help{padding:14px 18px 18px;overflow:auto}
+.rice-help h4{font-size:12.5px;margin:0 0 6px;color:var(--text)}
+.rice-help h4:not(:first-child){margin-top:16px}
+.rice-help ul{margin:0;padding-left:16px}
+.rice-help li{font-size:12px;color:var(--muted);line-height:1.75}
+.rice-help p{font-size:12px;color:var(--muted);margin:0}
+.rice-hint-hl{color:var(--brand);font-weight:600}
 
 .rice-foot{display:flex;align-items:center;gap:10px;padding:11px 16px 14px;border-top:1px solid var(--line)}
 .rice-evo{padding:8px 18px;border-radius:999px;border:0;color:#fff;font-weight:700;font-size:12.5px;cursor:pointer;
