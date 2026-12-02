@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 玩耍模式 P0 的三条验收：work 前缀逐字节不变、play = work + 语气 + 状态、
@@ -182,5 +183,37 @@ func TestPetPlayTemperature(t *testing.T) {
 	p := aiPayload(nil, nil, AIQuirk{TempMode: "one"}, -1, false)
 	if v, _ := p["temperature"].(float64); v != 1.0 {
 		t.Fatalf("TempMode=one 的模型应发 1.0，实得 %#v", p["temperature"])
+	}
+}
+
+// TestTimeAnchors 「现在」只有一个来源，两处提示都必须带它。
+//
+// 实测（2026-12-02）：快照里链端 at=23:19:52 是上一次检测的时刻（缓存值），
+// 模型把它当成了现在，把 20:31 说成「23 点多了」。时间不能塞进 L0（共享前缀，
+// 每轮变一次就把所有用户缓存打冷），只能挂在两处易变快照上。
+func TestTimeAnchors(t *testing.T) {
+	withPetCfg(t, PetConfig{Mode: "play"})
+	now := time.Now().Format("2006-01-02 15:04")
+
+	// 环境快照前言：work 与 play 共用，必须带当前时间，且前缀不能变
+	//（ai_body_test 靠这个前缀识别"这是系统注入的快照"）
+	n := envStateNotice()
+	if !strings.HasPrefix(n, "（系统注入的当前环境快照") {
+		t.Fatalf("env_state 前言前缀变了，会漏判快照消息：%q", n[:40])
+	}
+	if !strings.Contains(n, now) {
+		t.Fatalf("env_state 前言缺当前时间 %s：%q", now, n)
+	}
+	if !strings.Contains(n, "不是现在") {
+		t.Fatalf("env_state 前言没说明 at 不是现在：%q", n)
+	}
+
+	// pet_state：play 模式下也必须说清「唯一可信的现在」
+	st := petStateDirective()
+	if !strings.Contains(st, now) {
+		t.Fatalf("pet_state 缺当前时间 %s", now)
+	}
+	if !strings.Contains(st, "唯一可信") {
+		t.Fatalf("pet_state 没把时间定成唯一基准：%q", st)
 	}
 }

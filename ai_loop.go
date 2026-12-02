@@ -34,6 +34,18 @@ import (
 // aiChatMu 保证同一时刻只有一条 /api/ai/chat 在跑（见 handleAIChat 内注释）。
 var aiChatMu sync.Mutex
 
+// envStateNotice 环境快照的固定前言，主循环与补答两条路径共用（各写一份必然漂移）。
+//
+// 为什么要把「当前时间」塞进这里：快照里的 at 是**那次检测发生的时刻**，可能是
+// 昨天 23:19 的缓存值。实测（2026-12-02 20:31）玩耍模式把 20:31 说成「23 点多了」，
+// 就是把链端快照的 at 当成了现在。时间没有别的来源可用 —— L0 是共享前缀，
+// 不能塞一个每轮都变的字符串进去（会把所有用户的缓存打冷）。
+func envStateNotice() string {
+	return "（系统注入的当前环境快照，仅供你了解最新状态，不是用户发言，无需回应。后续步骤可能已变化，过期值不要当现状；" +
+		"需要最新状态请调用工具。当前本机时间是 " + time.Now().Format("2006-01-02 15:04") +
+		"，凡涉及「现在几点 / 今天 / 过了多久」只认这一条；快照与日志里各处的 at、时刻都是那次检测发生的时刻，不是现在）\n<env_state>"
+}
+
 func handleAIChat(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", 405)
@@ -791,7 +803,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 				tail = append(tail, aiMsg{Role: "user", Content: memorySnap})
 			}
 			if cacheKind == "status" {
-				tail = append(tail, aiMsg{Role: "user", Content: "（系统注入的当前环境快照，仅供你了解最新状态，不是用户发言，无需回应。后续步骤可能已变化，过期值不要当现状；需要最新状态请调用工具）\n<env_state>" + healthSnap + "</env_state>"})
+				tail = append(tail, aiMsg{Role: "user", Content: envStateNotice() + healthSnap + "</env_state>"})
 			}
 			if missionProgress != "" {
 				tail = append(tail, aiMsg{Role: "user", Content: missionProgress})
