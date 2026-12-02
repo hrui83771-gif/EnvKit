@@ -1583,9 +1583,12 @@
         <svg id="pet-win" x="14" y="0" width="112.5" height="150" viewBox="0 0 112.5 150" overflow="hidden">
           <image id="pet-img" x="0" y="0" width="450" height="300" preserveAspectRatio="none" href="/pet/fish-frames.webp"/>
         </svg>
-        <!-- 二形态：整身立绘 107.5×210（原图 520×1015，等比）。平时按 viewBox 0 0 140 150 显示会被裁，
-             切到 whale 时 JS 把 viewBox/高度一起放到 210，一形态的图坐标不用动 -->
-        <image id="pet-whale" class="pet-view pet-whale" x="16.25" y="0" width="107.5" height="210" preserveAspectRatio="none" href="/pet/whale-stand.webp"/>
+        <!-- 二形态：同一套三视图切出来的正面/侧面/背面（各按 210 高、等比居中）。
+             平时正面朝人，行走切侧面、背身切背面 —— 不再像上一版那样只有一张侧身、
+             站着也拿侧脸对着用户。 -->
+        <image id="pet-whale" class="pet-view pet-whale" x="33.4" y="0" width="73.2" height="210" preserveAspectRatio="none" href="/pet/whale-front.webp"/>
+        <image id="pet-whale-side" class="pet-view pet-whale-v" x="34.9" y="0" width="70.3" height="210" preserveAspectRatio="none" href="/pet/whale-side.webp"/>
+        <image id="pet-whale-back" class="pet-view pet-whale-v" x="36.3" y="0" width="67.4" height="210" preserveAspectRatio="none" href="/pet/whale-back.webp"/>
       </g>
     </g>
   </svg>

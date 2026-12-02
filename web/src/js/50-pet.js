@@ -526,7 +526,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     }
     try{ localStorage.setItem('ek-pet-form', f); }catch(_){}
     petFormButtons();
-    if(f === 'whale') setView('front');   // 二形态没有侧背图，先收回正面
+    if(f === 'whale') setView('front');   // 人一出现先正脸看人，走动时再自然转侧面
     if(!quiet) say(t(f === 'whale' ? '进化啦！以后我帮你看着 😌' : '还是简简单单的大肥鱼最好'));
     petSync();
   }
