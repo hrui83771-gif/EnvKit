@@ -1366,6 +1366,16 @@ async function psScan(){
     psRenderResult(rows);
     const occ=rows.filter(p=>p.state==='LISTENING').length;
     psSetSt(occ>0 ? t('{0} 个被占用', occ) : t('全部空闲'), occ>0 ? 'warn' : 'ok');
+    /* 扫描结果同步给桌宠：这是"用户主动跑了一次检查"的天然表情位，
+       原来结果只在状态标上，鱼全程一声不吭。 */
+    if(window.ekPet){
+      if(occ>0){
+        const names = rows.filter(p=>p.state==='LISTENING').map(p=>p.port).slice(0,3).join('、');
+        if(window.ekPet.warn) window.ekPet.warn(t('{0} 个端口被占用：{1}', occ, names));
+      } else if(window.ekPet.ok){
+        window.ekPet.ok(t('端口全部空闲，可以放心启动'));
+      }
+    }
   }catch(e){ psSetSt(t('扫描失败'),'fail'); toast(t('扫描失败：{0}', e.message),'err'); }
 }
 function psOwnerLabel(r){

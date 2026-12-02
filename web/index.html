@@ -467,6 +467,10 @@
   .vtag{font-size:12px;padding:2px 8px;border-radius:999px;font-weight:600;white-space:nowrap}
   /* ===== AI 桌宠「小画师」（v1.9.6 接入，替代原右下角悬浮球）===== */
   #pet{position:fixed;right:14px;bottom:6px;width:140px;height:150px;z-index:60;cursor:grab;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none;transition:transform .35s,opacity .35s,right .28s,filter .3s;transform-origin:50% 100%}
+  /* 二形态是一张 107.5×210 的整身立绘（一形态只有 150）。容器跟着长高，
+     一形态的图坐标不用动：JS 切形态时把 SVG 的 viewBox/height 一起换掉，
+     150 时原图正好铺满，210 时一形态整体在顶部、被 whale 的 opacity 盖住也看不见。 */
+  #pet[data-form="whale"]{height:210px}
   /* 大小三档：用 --pet-scale 承载倍率，不碰 #pet 自己的 transform（.dot/.min 要用） */
   #pet.pet-sz-small{--pet-scale:.78}
   #pet.pet-sz-normal{--pet-scale:1}
@@ -589,9 +593,16 @@
   #pet[data-st="error"] #pet-img{transform:translate(-337.5px,-150px)}
   /* 二形态（进化后）：一形态三张让位，只留整身立绘；没有侧背图，转向交给整体镜像 */
   #pet[data-form="whale"] #pet-img-side,
+  #pet[data-form="whale"] #pet-img-side2,
   #pet[data-form="whale"] #pet-img-back,
   #pet[data-form="whale"] #pet-win{opacity:0}
   #pet[data-form="whale"] #pet-whale{opacity:1}
+  /* 迈步：侧身两张图按步频交替（一张 19° 一张 -13° 的腿）。
+     step-end 让切换是硬切，不做淡入淡出 —— 淡化会看起来像两张图在呼吸，不像迈步。 */
+  #pet.walking.view-side #pet-img-side{animation:petStepA var(--step-dur,.42s) step-end infinite}
+  #pet.walking.view-side #pet-img-side2{opacity:1;animation:petStepB var(--step-dur,.42s) step-end infinite}
+  @keyframes petStepA{0%,49.9%{opacity:1}50%,100%{opacity:0}}
+  @keyframes petStepB{0%,49.9%{opacity:0}50%,100%{opacity:1}}
   /* 二形态人物头顶几乎贴到容器顶，气泡沿用一形态的 -14px 会压在脸上 */
   #pet[data-form="whale"] .pet-bubble{top:-34px}
   /* 行走：快摇摆+上下起伏（原版 sway=sin(9t)*3.5deg / bob=-abs(sin(4.5t))*7px）
@@ -615,6 +626,16 @@
   @keyframes petSwayAct{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
   #pet.eating #pet-float{animation:petChew .26s ease-in-out 3}
   @keyframes petChew{0%,100%{transform:scale(1,1)}50%{transform:scale(1.05,.93)}}
+  /* 原地转一圈：scaleX 从 1 → 0 → -1 → 0 → 1，读起来是绕身体轴转了 360°。
+     比 rotateY 稳 —— 这里没有 3D 上下文，CSS 3D 对 SVG 子元素的支持在各浏览器上不一致。 */
+  #pet.spin #pet-float{animation:petSpin .95s cubic-bezier(.5,0,.5,1) 1}
+  @keyframes petSpin{
+    0%{transform:scaleX(1)}
+    22%{transform:scaleX(.06)}
+    49%{transform:scaleX(-1)}
+    74%{transform:scaleX(-.06)}
+    100%{transform:scaleX(1)}
+  }
   /* 心声气泡：灰色斜体（原版 bubble_inner 样式） */
   .pet-bubble.inner{background:#F0EBE3;color:#746E66;font-style:italic}
   .pet-bubble.inner::after{border-top-color:#F0EBE3}
@@ -639,8 +660,13 @@
         两列约 72×92，贴左下方刚好挨着身子，也不顶到天气气泡。 */
   .pet-food{position:fixed;z-index:999;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:5px;display:none;grid-template-columns:repeat(2,1fr);gap:2px;box-shadow:0 8px 28px rgba(0,0,0,.5)}
   .pet-food.show{display:grid}
-  .pet-food button{font-size:18px;line-height:1;background:none;border:none;cursor:pointer;padding:4px;border-radius:10px;transition:transform .15s,background .15s}
+  .pet-food button{position:relative;font-size:18px;line-height:1;background:none;border:none;cursor:pointer;padding:4px;border-radius:10px;transition:transform .15s,background .15s}
   .pet-food button:hover{background:rgba(127,127,127,.15);transform:scale(1.18)}
+  /* 白饭碗的存量角标：0 的时候整格压暗 + 点不动（没领就没得喂） */
+  .pet-food button .n{position:absolute;right:-1px;top:-3px;min-width:13px;height:13px;padding:0 3px;border-radius:999px;
+    background:var(--brand);color:#fff;font-size:9px;line-height:13px;font-weight:700;text-align:center;font-style:normal}
+  .pet-food button.empty{opacity:.35;filter:grayscale(1)}
+  .pet-food button.empty .n{display:none}
   /* 鲸式喷水：水柱+泡泡（连击 15 次彩蛋，替代已退役的彩虹滤镜） */
   @keyframes petFxJet{0%{transform:translateY(8px) scaleY(.4);opacity:0}30%{opacity:.95}100%{transform:translateY(-30px) scaleY(1.2);opacity:0}}
   .pet-fx span.jet{width:8px;height:22px;background:linear-gradient(#DCE9F6,#8CA6C6);border-radius:50% 50% 45% 45%/60% 60% 40% 40%;animation:petFxJet .8s ease-out forwards}
@@ -4771,10 +4797,14 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
       <g id="pet-flip">
         <image id="pet-img-back" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-back.webp"/>
         <image id="pet-img-side" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-side.webp"/>
+        <!-- 迈步第二帧：同一姿势的左右腿错开 19°/-13°，行走时按 --step-dur 与上面交替 -->
+        <image id="pet-img-side2" class="pet-view pet-step" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-side-b.webp"/>
         <svg id="pet-win" x="14" y="0" width="112.5" height="150" viewBox="0 0 112.5 150" overflow="hidden">
           <image id="pet-img" x="0" y="0" width="450" height="300" preserveAspectRatio="none" href="/pet/fish-frames.webp"/>
         </svg>
-        <image id="pet-whale" class="pet-view pet-whale" x="20.4" y="0" width="99.2" height="150" preserveAspectRatio="none" href="/pet/whale-stand.webp"/>
+        <!-- 二形态：整身立绘 107.5×210（原图 520×1015，等比）。平时按 viewBox 0 0 140 150 显示会被裁，
+             切到 whale 时 JS 把 viewBox/高度一起放到 210，一形态的图坐标不用动 -->
+        <image id="pet-whale" class="pet-view pet-whale" x="16.25" y="0" width="107.5" height="210" preserveAspectRatio="none" href="/pet/whale-stand.webp"/>
       </g>
     </g>
   </svg>
@@ -4797,6 +4827,8 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
   </div>
 </div>
 <div class="pet-food" id="pet-food">
+  <!-- 白饭：面板里领到的饭票先存进碗里，这里投喂才算吃 -->
+  <button data-food="🍚" id="pet-food-rice" title="白饭（面板领的）">🍚<b class="n" id="pet-rice-n">0</b></button>
   <button data-food="🐟" title="小鱼干">🐟</button>
   <button data-food="🍰" title="蛋糕">🍰</button>
   <button data-food="🍭" title="棒棒糖">🍭</button>
@@ -10519,6 +10551,16 @@ async function psScan(){
     psRenderResult(rows);
     const occ=rows.filter(p=>p.state==='LISTENING').length;
     psSetSt(occ>0 ? t('{0} 个被占用', occ) : t('全部空闲'), occ>0 ? 'warn' : 'ok');
+    /* 扫描结果同步给桌宠：这是"用户主动跑了一次检查"的天然表情位，
+       原来结果只在状态标上，鱼全程一声不吭。 */
+    if(window.ekPet){
+      if(occ>0){
+        const names = rows.filter(p=>p.state==='LISTENING').map(p=>p.port).slice(0,3).join('、');
+        if(window.ekPet.warn) window.ekPet.warn(t('{0} 个端口被占用：{1}', occ, names));
+      } else if(window.ekPet.ok){
+        window.ekPet.ok(t('端口全部空闲，可以放心启动'));
+      }
+    }
   }catch(e){ psSetSt(t('扫描失败'),'fail'); toast(t('扫描失败：{0}', e.message),'err'); }
 }
 function psOwnerLabel(r){
@@ -11250,7 +11292,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(st==='busy'){ pet.classList.add('busy'); paintLoop(); }
     if(st==='confirm'){ pet.classList.add('confirm','show-badge'); badge.classList.add('blue'); say(t('点我确认！'), true); }
     if(st==='success'){ pet.classList.add('success','show-badge'); badge.classList.add('green'); badge.textContent='✓';
-      hideBubble(); if(!REDUCED) confetti(); setTimeout(()=>{ if(st==='success') setSt('idle'); }, 2400); }
+      hideBubble(); if(!REDUCED) confetti(); setTimeout(()=>{ if(st==='success') setSt('idle'); }, 5000); }
     if(st==='error'){ pet.classList.add('error','show-badge'); badge.classList.add('red');
       say(t('出错了…点我看日志'), false); if(!REDUCED) sweat(); }
     if(st==='warn'){ pet.classList.add('error','show-badge'); badge.classList.add('warn');
@@ -11275,6 +11317,11 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     form: setPetForm, say: say, confetti: confetti, setSt: setSt,
     size: setPetSize, mode: setPetMode, pass: applyPassthrough,
     state: petState,
+    addBowl: addBowl, feedRice: feedRice, bowl: function(){ return bowl; },
+    /* 业务侧的两个语义出口：warn 要带自己的文案（warnDetail 是闭包变量，外面改不到），
+       ok 要能顺带说一句。确认卡挂起或正忙时都不打断 —— 那时候桌宠有更要紧的事。 */
+    warn: function(txt){ if(st==='confirm'||st==='busy'||st==='thinking') return; warnDetail = txt || ''; setSt('warn'); },
+    ok: function(txt){ if(st==='confirm'||st==='busy'||st==='thinking') return; setSt('success'); if(txt) say(txt, false); },
     onChange: function (fn) {
       petSubs.push(fn);
       return function () { const i = petSubs.indexOf(fn); if (i >= 0) petSubs.splice(i, 1); };
@@ -11482,7 +11529,10 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
 
   /* ---------- 三视图 + 行动（还原原版：散步/跟随/原地，细节见 THIRD-PARTY-NOTICE.md） ---------- */
   /* 侧面图自然朝左（与原版 facing=1 一致）：朝右行走/拖拽时 #pet-flip 整体水平镜像 */
-  const PET_W = 140, PET_H = 150, PET_SPEED = 380;
+  const PET_W = 140, PET_SPEED = 380;
+  /* 容器高度随形态变：一形态 150，二形态那张整身立绘要 210（见 app.css #pet[data-form=whale]）。
+     贴底夹取、拖拽边界都得按当前形态算，写死 150 会让二形态有一截跑到屏幕外。 */
+  function petH(){ return petForm === 'whale' ? 210 : 150; }
   let petX = 0, petY = 0, petVX = 0, petTargetX = null, petRestUntil = 0, petWalking = false, mouseX = null, petPosReady = false;
   let petMode = 'still';
   try{ petMode = localStorage.getItem('ek-pet-mode') || 'still'; }catch(_){}
@@ -11581,13 +11631,30 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   }
   function setPetForm(f, quiet){
     if(PET_FORMS.indexOf(f) < 0) return;
+    const prevH = petH();
     petForm = f;
     pet.dataset.form = f;
+    applyPetBox();
+    /* 拖拽过之后位置是 inline top/bottom 写死的：形态一变高，底边就往下长一截。
+       以原来的底边为基准重算 top，别让二形态的脚陷到屏幕外面去。 */
+    if(pet.style.top){
+      const r = pet.getBoundingClientRect();
+      petY = Math.max(4, Math.min(r.bottom - petH(), innerHeight - petH() - 4));
+      pet.style.top = petY + 'px';
+    }
     try{ localStorage.setItem('ek-pet-form', f); }catch(_){}
     petFormButtons();
     if(f === 'whale') setView('front');   // 二形态没有侧背图，先收回正面
     if(!quiet) say(t(f === 'whale' ? '进化啦！以后我帮你看着 😌' : '还是简简单单的大肥鱼最好'));
     petSync();
+  }
+  /* 一形态 150 高、二形态 210 高：SVG 的 viewBox 与 height 跟着换。
+     一形态的图坐标都从 y=0 起、正好铺满 150，所以换 viewBox 不用动任何 image 的 y。 */
+  function applyPetBox(){
+    const h = petH();
+    svg.setAttribute('viewBox', '0 0 140 ' + h);
+    svg.setAttribute('height', h);
+    svg.setAttribute('width', PET_W);
   }
   /* ---------- 鼠标穿透（原版 set_passthrough） ---------- */
   /* 与 PySide6 原版的关键差别：原版是独立窗口，可用托盘菜单直接解除；
@@ -11686,6 +11753,15 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   }
   /* 待机小动作（原版 _maybe_idle_action：蹦跳/摇摆/伸懒腰/日常台词/心声） */
   function petHop(){ pet.classList.add('hop'); setTimeout(()=>pet.classList.remove('hop'), 660); }
+  /* 原地转一圈（连点第 2 下的反馈）。先摘类再强制回流，否则连点时第二次加类
+     不会重启动画 —— 用户会看到"只有第一次转"。 */
+  function petSpin(){
+    if(REDUCED) return;
+    pet.classList.remove('spin');
+    void pet.getBoundingClientRect();
+    pet.classList.add('spin');
+    setTimeout(()=>pet.classList.remove('spin'), 1000);
+  }
   function petStretch(){ pet.classList.add('stretch'); setTimeout(()=>pet.classList.remove('stretch'), 920); }
   function petSwayAct(){ pet.classList.add('swayact'); setTimeout(()=>pet.classList.remove('swayact'), 820); }
   function petIdleAction(){
@@ -11734,7 +11810,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     const vmax = Math.min(PET_SPEED, adx * 4.2);
     petVX += (Math.sign(dx) * vmax - petVX) * Math.min(1, dt * (adx < 90 ? 11 : 6));
     petX = petClampX(petX + petVX * dt);
-    petY = Math.max(4, Math.min(petY, innerHeight - PET_H - 4));
+    petY = Math.max(4, Math.min(petY, innerHeight - petH() - 4));
     petWritePos();
     if(!petWalking){ petWalking = true; pet.classList.add('walking'); petWalkFrom = petX; petHopped = false; }
     setView('side'); setFacing(petVX < 0 ? false : true);
@@ -11768,12 +11844,28 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   addEventListener('resize', ()=>{
     if(!pet.style.left && !pet.style.top) return;
     petReadPos();
-    petX = petClampX(petX); petY = Math.max(4, Math.min(petY, innerHeight - PET_H - 4));
+    petX = petClampX(petX); petY = Math.max(4, Math.min(petY, innerHeight - petH() - 4));
     petWritePos();
   });
 
   /* ---------- 投喂（还原原版双击喂食：5 种食物 + 专属台词 + 进食动画） ---------- */
   const foodPanel = el('pet-food');
+  /* 白饭碗：面板里"领白饭"只是把饭盛进碗，双击投喂时才吃。
+     数量存 localStorage —— 服务端 /api/pet/stat 的 rice 是累计进度，
+     和"碗里还剩几碗"是两件事，混在一起会让刷新页面就变回一满碗。 */
+  let bowl = 0;
+  try{ bowl = Math.max(0, parseInt(localStorage.getItem('ek-pet-bowl') || '0', 10) || 0); }catch(_){}
+  function saveBowl(){ try{ localStorage.setItem('ek-pet-bowl', String(bowl)); }catch(_){} }
+  function refreshBowl(){
+    const b = el('pet-food-rice'), n = el('pet-rice-n');
+    if(n) n.textContent = bowl;
+    if(b) b.classList.toggle('empty', bowl <= 0);
+  }
+  function addBowl(n){
+    bowl = Math.max(0, bowl + (n || 1));
+    saveBowl(); refreshBowl();
+    return bowl;
+  }
   /* 面板放鱼的**侧面**（v3.6.2）。
      原来是居中悬在头顶（top: r.top-48），双击的同时它会喊"咔嚓咔嚓谢谢投喂"，
      气泡正好被这块面板盖住——用户只能看到一排食物，看不到它说话。
@@ -11784,6 +11876,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
            Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
   }
   function openFood(){
+    refreshBowl();
     foodPanel.classList.add('show');        // 先显示再量：display:none 时 offsetWidth 恒为 0
     const r = pet.getBoundingClientRect();
     const pw = foodPanel.offsetWidth || 72, ph = foodPanel.offsetHeight || 92;
@@ -11812,8 +11905,31 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       if(st === 'idle') petHop();
     }, 420);
   }
+  function feedRice(){
+    wake();
+    pet.classList.add('eating');
+    setTimeout(()=>pet.classList.remove('eating'), 820);
+    spawn('food', {left:'46%', top:'2%', fontSize:'20px'}, 900, '🍚');
+    setTimeout(()=>{
+      say(t('这碗白饭我吃啦，谢谢你 🍚'));
+      if(st === 'idle') petHop();
+      if(!REDUCED) confetti(6);
+    }, 420);
+  }
   foodPanel.addEventListener('click', e=>{
-    const f = e.target.dataset && e.target.dataset.food; if(!f) return;
+    const btn = e.target.closest && e.target.closest('[data-food]'); if(!btn) return;
+    const f = btn.getAttribute('data-food');
+    if(f === '🍚'){
+      if(bowl <= 0){
+        foodPanel.classList.remove('show');
+        say(t('碗里还没饭呢，去右侧「大肥鱼 → 今日饭票」领一碗'));
+        return;
+      }
+      bowl--; saveBowl(); refreshBowl();
+      foodPanel.classList.remove('show');
+      feedRice();
+      return;
+    }
     foodPanel.classList.remove('show');
     feedFish(f);
   });
@@ -11888,12 +12004,16 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     }
     if(pet.classList.contains('dizzy')){ say(t('晕着呢…让我缓一缓'), true); return; }
     const now = Date.now();
-    if(now - comboT > 800) combo = 0;
+    if(now - comboT > 900) combo = 0;
     comboT = now; combo++;
-    if(pendingOpen){ clearTimeout(pendingOpen); pendingOpen = null; return; }   // 双击第二下：不开抽屉，计数照常（喂食见 dblclick）
     if(combo === 1){ pendingOpen = setTimeout(()=>{ pendingOpen = null; aiOpen(); }, 320); return; }   // 单击开抽屉（延迟 320ms 等双击判定）
-    if(combo === 3){ say(t('嗯？一直点我干嘛👀')); }
-    if(combo === 5){ say(fishLine(FISH_REACT)); if(!REDUCED){ confetti(6); notes(1); } }
+    /* 第 2 下：这一串是连点，不是"点一下开抽屉" —— 撤掉那颗定时器，
+       换成看得见的东西。原来这里只是 return，连点除了开抽屉什么反应都没有。 */
+    if(pendingOpen){ clearTimeout(pendingOpen); pendingOpen = null; }
+    if(combo === 2){ petSpin(); say(t('转一圈～')); return; }
+    if(combo === 3){ if(st === 'idle') setSt('success'); say(t('嗯？一直点我干嘛👀')); return; }
+    if(combo === 5){ say(fishLine(FISH_REACT)); if(!REDUCED){ confetti(6); notes(1); } return; }
+    if(combo === 8){ enterDizzy(); return; }
     if(combo === 10){ if(!REDUCED){ confetti(10); } }
     if(combo >= 15){ combo = 0; spoutMode(); }
   });
@@ -12263,7 +12383,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
         act.textContent = '已领';
         act.disabled = true;
       } else if (done) {
-        act.textContent = '领白饭';
+        act.textContent = '收进碗';
         act.addEventListener('click', function () { claim(task.id); });
       } else {
         act.textContent = '待完成';
@@ -12334,8 +12454,11 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       var s = res && res.stat ? res.stat : res;
       if (s && s.rice !== undefined) apply(s);
       if (res && res.error) { load(); return; }
+      /* 领到的不直接吃：先盛进碗里，双击桌宠打开投喂面板、点🍚才真正吃。
+         这样"领饭"和"喂饭"是两个动作，碗里剩多少也看得见。 */
       var pet = window.ekPet;
-      if (pet && pet.say) pet.say('谢谢！这碗白饭我收下了 🍚');
+      if (pet && pet.addBowl) pet.addBowl(1);
+      if (pet && pet.say) pet.say('给你盛碗里了，双击我点 🍚 喂我');
       if (pet && pet.confetti) pet.confetti();
     }).catch(function () {});
   }

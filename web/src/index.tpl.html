@@ -1578,10 +1578,14 @@
       <g id="pet-flip">
         <image id="pet-img-back" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-back.webp"/>
         <image id="pet-img-side" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-side.webp"/>
+        <!-- 迈步第二帧：同一姿势的左右腿错开 19°/-13°，行走时按 --step-dur 与上面交替 -->
+        <image id="pet-img-side2" class="pet-view pet-step" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-side-b.webp"/>
         <svg id="pet-win" x="14" y="0" width="112.5" height="150" viewBox="0 0 112.5 150" overflow="hidden">
           <image id="pet-img" x="0" y="0" width="450" height="300" preserveAspectRatio="none" href="/pet/fish-frames.webp"/>
         </svg>
-        <image id="pet-whale" class="pet-view pet-whale" x="20.4" y="0" width="99.2" height="150" preserveAspectRatio="none" href="/pet/whale-stand.webp"/>
+        <!-- 二形态：整身立绘 107.5×210（原图 520×1015，等比）。平时按 viewBox 0 0 140 150 显示会被裁，
+             切到 whale 时 JS 把 viewBox/高度一起放到 210，一形态的图坐标不用动 -->
+        <image id="pet-whale" class="pet-view pet-whale" x="16.25" y="0" width="107.5" height="210" preserveAspectRatio="none" href="/pet/whale-stand.webp"/>
       </g>
     </g>
   </svg>
@@ -1604,6 +1608,8 @@
   </div>
 </div>
 <div class="pet-food" id="pet-food">
+  <!-- 白饭：面板里领到的饭票先存进碗里，这里投喂才算吃 -->
+  <button data-food="🍚" id="pet-food-rice" title="白饭（面板领的）">🍚<b class="n" id="pet-rice-n">0</b></button>
   <button data-food="🐟" title="小鱼干">🐟</button>
   <button data-food="🍰" title="蛋糕">🍰</button>
   <button data-food="🍭" title="棒棒糖">🍭</button>

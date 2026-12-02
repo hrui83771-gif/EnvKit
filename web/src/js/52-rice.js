@@ -159,7 +159,7 @@
         act.textContent = '已领';
         act.disabled = true;
       } else if (done) {
-        act.textContent = '领白饭';
+        act.textContent = '收进碗';
         act.addEventListener('click', function () { claim(task.id); });
       } else {
         act.textContent = '待完成';
@@ -230,8 +230,11 @@
       var s = res && res.stat ? res.stat : res;
       if (s && s.rice !== undefined) apply(s);
       if (res && res.error) { load(); return; }
+      /* 领到的不直接吃：先盛进碗里，双击桌宠打开投喂面板、点🍚才真正吃。
+         这样"领饭"和"喂饭"是两个动作，碗里剩多少也看得见。 */
       var pet = window.ekPet;
-      if (pet && pet.say) pet.say('谢谢！这碗白饭我收下了 🍚');
+      if (pet && pet.addBowl) pet.addBowl(1);
+      if (pet && pet.say) pet.say('给你盛碗里了，双击我点 🍚 喂我');
       if (pet && pet.confetti) pet.confetti();
     }).catch(function () {});
   }
