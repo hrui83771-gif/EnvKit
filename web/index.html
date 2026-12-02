@@ -628,6 +628,16 @@
   #pet[data-st="sleep"] #pet-whale-back{opacity:0}
   #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
   #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
+  /* 醒来：躺→睁眼→坐起→站好。两帧都盖在睡姿的位置上，
+     所以命中时先把 sleep 帧关掉，再开对应形态的睁眼/坐起帧。 */
+  #pet[data-form="fish"].waking-open #petSvg #pet-img-sleep,
+  #pet[data-form="fish"].waking-sit #petSvg #pet-img-sleep,
+  #pet[data-form="whale"].waking-open #petSvg #pet-whale-sleep,
+  #pet[data-form="whale"].waking-sit #petSvg #pet-whale-sleep{opacity:0}
+  #pet[data-form="fish"].waking-open #petSvg #pet-img-eyes,
+  #pet[data-form="fish"].waking-sit #petSvg #pet-img-sit,
+  #pet[data-form="whale"].waking-open #petSvg #pet-whale-eyes,
+  #pet[data-form="whale"].waking-sit #petSvg #pet-whale-sit{opacity:1}
   /* 动作帧（v4.3）：摸头 / 鼓脸 / 端碗 / 扒饭 是四张整身单帧，和八帧 sprite 同一套画风。
      动作类命中时，常规视图（含 sprite 容器 #pet-win）整体让位；二形态没有对应帧，
      所以所有规则都挂在 data-form="fish" 上，进化后自动回落到立绘。 */
@@ -719,9 +729,7 @@
   /* 唤醒四拍 0-150 抽动 / 150-420 提亮睁眼 / 420-780 撑起 / 780 后切 idle */
   #pet.waking #pet-float{animation:petWakeShiver .075s linear 2}
   @keyframes petWakeShiver{0%,100%{transform:translate(0,0)}50%{transform:translate(1.4px,-1px) rotate(.5deg)}}
-  #pet.waking-up #petSvg{filter:brightness(1.09) saturate(1.05)}
-  #pet.waking-up #pet-float{animation:petSitUp .64s cubic-bezier(.3,1.3,.5,1) forwards}
-  @keyframes petSitUp{0%{transform:translateY(2px) scaleY(.98)}55%{transform:translateY(-6px) scaleY(1.03)}100%{transform:translateY(0) scaleY(1)}}
+  /* v4.3 起睁眼/坐起用专属帧，不再靠"提亮 + 拉高"冒充；旧的 .waking-up 规则已删 */
   #pet.wake-in #pet-float{animation:petWakeIn .3s ease-out}
   @keyframes petWakeIn{0%{transform:translateY(-3px) scaleY(1.02)}100%{transform:translateY(0) scaleY(1)}}
   /* 摸头：头顶被揉，整只往下沉一点、朝手的方向偏 2°，带一点"被揉顺了"的弹性 */
@@ -4935,6 +4943,16 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
              一形态抱着小鲸鱼蜷成一团，二形态侧躺把长发铺开。 -->
         <image id="pet-img-sleep" class="pet-view" x="6" y="53" width="128" height="97" preserveAspectRatio="none" href="/pet/fish-sleep.webp"/>
         <image id="pet-whale-sleep" class="pet-view" x="2" y="42" width="136" height="168" preserveAspectRatio="none" href="/pet/whale-sleep.webp"/>
+        <!-- 醒来两拍（v4.3）：睁眼还在躺、然后撑着坐起来。两张都拿现有睡姿当参考重画，
+             姿势、构图、画风与 sleep 帧严丝合缝 —— 不能用姿态板那两格（那是对着"伸展躺姿"
+             画的，切过来会突然换个姿势）。 -->
+        <!-- 坐起帧的尺寸不是"填满容器"，而是按真人坐姿比例定：坐着只有站着身高的七成，
+             底边和站姿的脚底落在同一条地面线上，站起来那一刻身高长高、脚不动。
+             之前按 140×140 / 136×180 铺满，坐着比站着还高，像被谁拎起来一截。 -->
+        <image id="pet-img-eyes" class="pet-act" x="6" y="53" width="128" height="97" preserveAspectRatio="none" href="/pet/fish-eyes-open.webp"/>
+        <image id="pet-img-sit" class="pet-act" x="16" y="42" width="108" height="108" preserveAspectRatio="none" href="/pet/fish-sit-up.webp"/>
+        <image id="pet-whale-eyes" class="pet-act" x="2" y="42" width="136" height="168" preserveAspectRatio="none" href="/pet/whale-eyes-open.webp"/>
+        <image id="pet-whale-sit" class="pet-act" x="13.4" y="60" width="113.2" height="150" preserveAspectRatio="none" href="/pet/whale-sit-up.webp"/>
         <!-- 拖拽：被拎起来的姿态（双脚离地、重心下垂、表情失真）。
              松手落地后切回站立帧；左右镜像跟着 #pet-flip，不用第二张素材。 -->
         <image id="pet-img-drag" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-drag.webp"/>
@@ -12380,7 +12398,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   (function idleLoop(){ setTimeout(()=>{ idleBehavior(); idleLoop(); }, 8000+Math.random()*8000); })();
 
   /* ---------- 打瞌睡 ---------- */
-  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, lastWakeAt = 0;
+  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, lastWakeAt = 0;
   function armSleep(){
     clearTimeout(sleepTimer); clearInterval(zzzT);
     if(REDUCED) return;
@@ -12419,9 +12437,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       armRoll();
     }, 45000 + Math.random()*25000);
   }
-  /* 唤醒（v4.1）：900ms 四拍 —— 抽一下 → 亮眼 → 撑起来 → 站好。
-     睁眼帧和坐起帧还没画（P5），这里先用睡姿抬高 2px + 提亮冒充"撑起来"；
-     帧到位后只改 .waking-up 的 CSS，这段 JS 不用动。 */
+  /* 唤醒（v4.3）：900ms 四拍 —— 抽一下 → 睁眼（还躺着）→ 撑着坐起 → 站好。
+     睁眼和坐起都是拿睡姿重画的专属帧，不是"提亮一下冒充睁眼"。
+     一秒内被碰第二次直接惊醒，跳过中间两帧。 */
   function wake(){
     const now = Date.now();
     // 一秒内被碰第二次：不再慢慢醒，直接"惊醒"
@@ -12442,20 +12460,23 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       svg.style.transform = '';            // 翻身留下的镜像要先归位，否则站起来是反的
       sleepFlipped = false;
       const late = isLateNight();
-      clearTimeout(wakeT); clearTimeout(wakeT2);
-      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-up'); }, 150);
+      clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
+      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 150);
       wakeT2 = setTimeout(()=>{
+        if(st === 'sleep'){ pet.classList.remove('waking-open'); pet.classList.add('waking-sit'); }
+      }, 480);
+      wakeT3 = setTimeout(()=>{
         if(st === 'sleep') finishWake(false, late);
-      }, 780);
+      }, 900);
       return;
     }
     armSleep();      // 醒着时的任何交互，只把睡眠计时往后推
   }
   function finishWake(twice, late){
-    clearTimeout(wakeT); clearTimeout(wakeT2);
+    clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
     if(st === 'sleep'){
       st = 'idle'; pet.dataset.st = 'idle';
-      pet.classList.remove('sleep','waking','waking-up','dozing');
+      pet.classList.remove('sleep','waking','waking-open','waking-sit','waking-up','dozing');
       pet.classList.add('wake-in');
       setTimeout(()=>pet.classList.remove('wake-in'), 300);
       notes(1);

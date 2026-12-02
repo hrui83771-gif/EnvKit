@@ -1122,7 +1122,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   (function idleLoop(){ setTimeout(()=>{ idleBehavior(); idleLoop(); }, 8000+Math.random()*8000); })();
 
   /* ---------- 打瞌睡 ---------- */
-  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, lastWakeAt = 0;
+  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, lastWakeAt = 0;
   function armSleep(){
     clearTimeout(sleepTimer); clearInterval(zzzT);
     if(REDUCED) return;
@@ -1161,9 +1161,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       armRoll();
     }, 45000 + Math.random()*25000);
   }
-  /* 唤醒（v4.1）：900ms 四拍 —— 抽一下 → 亮眼 → 撑起来 → 站好。
-     睁眼帧和坐起帧还没画（P5），这里先用睡姿抬高 2px + 提亮冒充"撑起来"；
-     帧到位后只改 .waking-up 的 CSS，这段 JS 不用动。 */
+  /* 唤醒（v4.3）：900ms 四拍 —— 抽一下 → 睁眼（还躺着）→ 撑着坐起 → 站好。
+     睁眼和坐起都是拿睡姿重画的专属帧，不是"提亮一下冒充睁眼"。
+     一秒内被碰第二次直接惊醒，跳过中间两帧。 */
   function wake(){
     const now = Date.now();
     // 一秒内被碰第二次：不再慢慢醒，直接"惊醒"
@@ -1184,20 +1184,23 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       svg.style.transform = '';            // 翻身留下的镜像要先归位，否则站起来是反的
       sleepFlipped = false;
       const late = isLateNight();
-      clearTimeout(wakeT); clearTimeout(wakeT2);
-      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-up'); }, 150);
+      clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
+      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 150);
       wakeT2 = setTimeout(()=>{
+        if(st === 'sleep'){ pet.classList.remove('waking-open'); pet.classList.add('waking-sit'); }
+      }, 480);
+      wakeT3 = setTimeout(()=>{
         if(st === 'sleep') finishWake(false, late);
-      }, 780);
+      }, 900);
       return;
     }
     armSleep();      // 醒着时的任何交互，只把睡眠计时往后推
   }
   function finishWake(twice, late){
-    clearTimeout(wakeT); clearTimeout(wakeT2);
+    clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
     if(st === 'sleep'){
       st = 'idle'; pet.dataset.st = 'idle';
-      pet.classList.remove('sleep','waking','waking-up','dozing');
+      pet.classList.remove('sleep','waking','waking-open','waking-sit','waking-up','dozing');
       pet.classList.add('wake-in');
       setTimeout(()=>pet.classList.remove('wake-in'), 300);
       notes(1);

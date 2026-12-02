@@ -1603,6 +1603,16 @@
              一形态抱着小鲸鱼蜷成一团，二形态侧躺把长发铺开。 -->
         <image id="pet-img-sleep" class="pet-view" x="6" y="53" width="128" height="97" preserveAspectRatio="none" href="/pet/fish-sleep.webp"/>
         <image id="pet-whale-sleep" class="pet-view" x="2" y="42" width="136" height="168" preserveAspectRatio="none" href="/pet/whale-sleep.webp"/>
+        <!-- 醒来两拍（v4.3）：睁眼还在躺、然后撑着坐起来。两张都拿现有睡姿当参考重画，
+             姿势、构图、画风与 sleep 帧严丝合缝 —— 不能用姿态板那两格（那是对着"伸展躺姿"
+             画的，切过来会突然换个姿势）。 -->
+        <!-- 坐起帧的尺寸不是"填满容器"，而是按真人坐姿比例定：坐着只有站着身高的七成，
+             底边和站姿的脚底落在同一条地面线上，站起来那一刻身高长高、脚不动。
+             之前按 140×140 / 136×180 铺满，坐着比站着还高，像被谁拎起来一截。 -->
+        <image id="pet-img-eyes" class="pet-act" x="6" y="53" width="128" height="97" preserveAspectRatio="none" href="/pet/fish-eyes-open.webp"/>
+        <image id="pet-img-sit" class="pet-act" x="16" y="42" width="108" height="108" preserveAspectRatio="none" href="/pet/fish-sit-up.webp"/>
+        <image id="pet-whale-eyes" class="pet-act" x="2" y="42" width="136" height="168" preserveAspectRatio="none" href="/pet/whale-eyes-open.webp"/>
+        <image id="pet-whale-sit" class="pet-act" x="13.4" y="60" width="113.2" height="150" preserveAspectRatio="none" href="/pet/whale-sit-up.webp"/>
         <!-- 拖拽：被拎起来的姿态（双脚离地、重心下垂、表情失真）。
              松手落地后切回站立帧；左右镜像跟着 #pet-flip，不用第二张素材。 -->
         <image id="pet-img-drag" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-drag.webp"/>

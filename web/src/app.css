@@ -622,6 +622,16 @@
   #pet[data-st="sleep"] #pet-whale-back{opacity:0}
   #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
   #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
+  /* 醒来：躺→睁眼→坐起→站好。两帧都盖在睡姿的位置上，
+     所以命中时先把 sleep 帧关掉，再开对应形态的睁眼/坐起帧。 */
+  #pet[data-form="fish"].waking-open #petSvg #pet-img-sleep,
+  #pet[data-form="fish"].waking-sit #petSvg #pet-img-sleep,
+  #pet[data-form="whale"].waking-open #petSvg #pet-whale-sleep,
+  #pet[data-form="whale"].waking-sit #petSvg #pet-whale-sleep{opacity:0}
+  #pet[data-form="fish"].waking-open #petSvg #pet-img-eyes,
+  #pet[data-form="fish"].waking-sit #petSvg #pet-img-sit,
+  #pet[data-form="whale"].waking-open #petSvg #pet-whale-eyes,
+  #pet[data-form="whale"].waking-sit #petSvg #pet-whale-sit{opacity:1}
   /* 动作帧（v4.3）：摸头 / 鼓脸 / 端碗 / 扒饭 是四张整身单帧，和八帧 sprite 同一套画风。
      动作类命中时，常规视图（含 sprite 容器 #pet-win）整体让位；二形态没有对应帧，
      所以所有规则都挂在 data-form="fish" 上，进化后自动回落到立绘。 */
@@ -713,9 +723,7 @@
   /* 唤醒四拍 0-150 抽动 / 150-420 提亮睁眼 / 420-780 撑起 / 780 后切 idle */
   #pet.waking #pet-float{animation:petWakeShiver .075s linear 2}
   @keyframes petWakeShiver{0%,100%{transform:translate(0,0)}50%{transform:translate(1.4px,-1px) rotate(.5deg)}}
-  #pet.waking-up #petSvg{filter:brightness(1.09) saturate(1.05)}
-  #pet.waking-up #pet-float{animation:petSitUp .64s cubic-bezier(.3,1.3,.5,1) forwards}
-  @keyframes petSitUp{0%{transform:translateY(2px) scaleY(.98)}55%{transform:translateY(-6px) scaleY(1.03)}100%{transform:translateY(0) scaleY(1)}}
+  /* v4.3 起睁眼/坐起用专属帧，不再靠"提亮 + 拉高"冒充；旧的 .waking-up 规则已删 */
   #pet.wake-in #pet-float{animation:petWakeIn .3s ease-out}
   @keyframes petWakeIn{0%{transform:translateY(-3px) scaleY(1.02)}100%{transform:translateY(0) scaleY(1)}}
   /* 摸头：头顶被揉，整只往下沉一点、朝手的方向偏 2°，带一点"被揉顺了"的弹性 */
