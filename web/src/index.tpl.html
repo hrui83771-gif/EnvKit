@@ -1586,6 +1586,13 @@
         <svg id="pet-win" x="14" y="0" width="112.5" height="150" viewBox="0 0 112.5 150" overflow="hidden">
           <image id="pet-img" x="0" y="0" width="450" height="300" preserveAspectRatio="none" href="/pet/fish-frames.webp"/>
         </svg>
+        <!-- 动作帧（v4.3）：从姿态板上裁下来的整身单帧，和八帧 sprite 同一套画风。
+             只有"表情差分"表达不了"在做一件事"——端碗、扒饭、被揉、鼓脸各一张。
+             class 用 pet-act 而不是 pet-view：它们由动作类单独开关，不参与状态显隐。 -->
+        <image id="pet-img-happy" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-happy.webp"/>
+        <image id="pet-img-puff" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-puff.webp"/>
+        <image id="pet-img-eat1" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-eat-1.webp"/>
+        <image id="pet-img-eat2" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-eat-2.webp"/>
         <!-- 二形态：同一套三视图切出来的正面/侧面/背面（各按 210 高、等比居中）。
              平时正面朝人，行走切侧面、背身切背面 —— 不再像上一版那样只有一张侧身、
              站着也拿侧脸对着用户。 -->

@@ -751,7 +751,8 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     annoyedCd = now + 8000;
     pet.classList.add('annoyed');
     setTimeout(()=>pet.classList.remove('annoyed'), 1600);
-    spawn('up', {left:'64%', top:'8%', color:'#D98C96', fontSize:'17px'}, 1400, '💢');
+    // 位置要避开头顶的气泡（气泡居中、宽常超过鱼身），挂在脸的右侧
+    spawn('up', {left:'74%', top:'30%', color:'#D98C96', fontSize:'17px'}, 1400, '💢');
     say(fishLine([t('别戳了'), t('再戳就咬你'), t('你这是手痒？')]), false);
   }
   function petStretch(){ pet.classList.add('stretch'); setTimeout(()=>pet.classList.remove('stretch'), 920); }
@@ -893,29 +894,41 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       if(below + ph <= innerHeight - 6) foodPanel.style.top = below + 'px';
     }
   }
-  /* 吃东西（v4.1）：原来是 820ms 的整只上下抖三下，看着像"打了个嗝"。
-     改成三段：端碗（420ms，食物从头顶落到嘴前）→ 扒饭（560ms，碗挡住半张脸，
-     四颗米粒往外蹦）→ 满足（420ms，闭眼、往后一仰、蹦一下）。
-     三帧（eat-1/2/3）还没画，先用 eating（咀嚼）与 eat-done（满足）两个类顶；
-     帧到位后把 eating 拆成 eating-1/2/3 即可，节奏不用动。 */
+  /* 吃东西（v4.3）：三段不再是"同一个姿势抖三下"，而是真的换三张画——
+     端碗（画里捧着碗看）→ 扒饭（低头凑到碗边）→ 满足（闭眼笑）。
+     一形态的碗画在帧里，所以不再叠 emoji 碗（两层碗会打架）；二形态还是立绘，
+     靠 .pet-dish 这颗 emoji 碗 + 倾斜表达。 */
   let eatBusy = false;
   function petEat(food, isRice){
     if(eatBusy) return;
     eatBusy = true;
     wake();
-    pet.classList.add('eating');
-    if(food) spawn('food', {left:'46%', top:'2%', fontSize:'20px'}, 900, food);
+    const whale = petForm === 'whale';
+    pet.classList.add('eating', 's1');
     say(t('啊——'), true);
-    // 扒饭：米粒从碗边蹦出来（白饭才有，别的食物是一点点碎屑）
+    if(whale){
+      const dish = document.createElement('span');
+      dish.className = 'pet-dish';
+      dish.textContent = isRice ? '🍚' : (food || '🍙');
+      dish.style.top = '33%';
+      fx.appendChild(dish);
+      requestAnimationFrame(()=>requestAnimationFrame(()=>dish.classList.add('in')));
+      setTimeout(()=>{ dish.classList.add('out'); setTimeout(()=>dish.remove(), 280); }, 1160);
+    }
+    // 第二拍：低头扒饭，米粒从碗沿往外蹦
+    setTimeout(()=>{ pet.classList.remove('s1'); pet.classList.add('s2'); }, 400);
     setTimeout(()=>{
-      const bits = isRice ? 4 : 2;
+      const bits = isRice ? 5 : 2;
       for(let i=0;i<bits;i++){
-        spawn('conf', {left:(42+i*4)+'%', top:'34%', background:'#F1E7D6', width:'4px', height:'4px',
-          '--cx':((Math.random()*30)-15)+'px', '--cr':'0deg', animationDuration:'.6s'}, 700);
+        spawn('conf', {left:(43+Math.random()*14)+'%', top:whale ? '30%' : '44%', background:'#F1E7D6',
+          width:'4px', height:'4px', '--cx':((Math.random()*34)-17)+'px', '--cr':(Math.random()*40-20)+'deg',
+          animationDuration:'.55s'}, 650);
       }
-    }, 420);
+    }, 460);
+    // 第三拍：抬头，闭眼满足
+    setTimeout(()=>{ pet.classList.remove('s2'); pet.classList.add('s3'); }, 1000);
     setTimeout(()=>{
-      pet.classList.remove('eating');
+      pet.classList.remove('eating', 's1', 's2', 's3');
       pet.classList.add('eat-done');
       setTimeout(()=>pet.classList.remove('eat-done'), 640);
       say(isRice ? t('这碗白饭我吃啦，谢谢你 🍚') : fishLine(FISH_FOOD[food] || [t('好吃！')]), false);
@@ -1033,6 +1046,10 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   pet.addEventListener('dblclick', ()=>{
     if(pet.classList.contains('min')) return;   // 收起态交给 click 恢复
     if(st === 'confirm' || st === 'busy') return;
+    /* 双击是"投喂"，不是"开抽屉"。正常双击的第二下 click 会清掉 pendingOpen，
+       但触摸/某些合成事件只发一次 click + 一次 dblclick，320ms 后抽屉照样弹出来
+       把鱼盖住 —— 用户看到的就是"点了没反应"。这里补一刀。 */
+    if(pendingOpen){ clearTimeout(pendingOpen); pendingOpen = null; }
     openFood();   // 还原原版「双击喂食」
   });
 

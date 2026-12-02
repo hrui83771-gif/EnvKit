@@ -628,6 +628,25 @@
   #pet[data-st="sleep"] #pet-whale-back{opacity:0}
   #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
   #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
+  /* 动作帧（v4.3）：摸头 / 鼓脸 / 端碗 / 扒饭 是四张整身单帧，和八帧 sprite 同一套画风。
+     动作类命中时，常规视图（含 sprite 容器 #pet-win）整体让位；二形态没有对应帧，
+     所以所有规则都挂在 data-form="fish" 上，进化后自动回落到立绘。 */
+  .pet-act{opacity:0;transition:opacity .14s linear}
+  #pet[data-form="fish"].petting #petSvg #pet-win,
+  #pet[data-form="fish"].petting #petSvg .pet-view,
+  #pet[data-form="fish"].annoyed #petSvg #pet-win,
+  #pet[data-form="fish"].annoyed #petSvg .pet-view,
+  #pet[data-form="fish"].eating #petSvg #pet-win,
+  #pet[data-form="fish"].eating #petSvg .pet-view{opacity:0}
+  #pet[data-form="fish"].petting #petSvg #pet-img-happy,
+  #pet[data-form="fish"].annoyed #petSvg #pet-img-puff{opacity:1}
+  #pet[data-form="fish"].eating.s1 #petSvg #pet-img-eat1,
+  #pet[data-form="fish"].eating.s2 #petSvg #pet-img-eat2,
+  #pet[data-form="fish"].eating.s3 #petSvg #pet-img-happy{opacity:1}
+  /* 边被戳烦边被揉：鼓脸优先，别两张脸叠在一起 */
+  #pet[data-form="fish"].annoyed #petSvg #pet-img-happy{opacity:0}
+  /* 最后一拍已经是"闭眼笑"，再点头就成了抽搐 */
+  #pet[data-form="fish"].eating.s3 #pet-float{animation:none}
   /* 拖拽：整身换成"被拎起来"的姿态。
      特异性必须压过上面的 .view-side 规则（拖动时 JS 仍会调 setView('side')），
      所以这里多带一级 #petSvg。transition 一并关掉，避免切帧瞬间两张都半透明。 */
@@ -670,8 +689,21 @@
   @keyframes petStretch{0%,100%{transform:scale(1,1)}50%{transform:scale(.97,1.06)}}
   #pet.swayact #pet-float{animation:petSwayAct .8s ease-in-out 1}
   @keyframes petSwayAct{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
-  #pet.eating #pet-float{animation:petChew .28s ease-in-out 4}
-  @keyframes petChew{0%,100%{transform:scale(1,1)}50%{transform:scale(1.05,.93)}}
+  /* 咀嚼：必须让它"点头"。上一版只缩 5%、不位移，140px 高的人偶上等于没动。
+     现在是朝碗里低 5px 再回来，0.3s 一次、连四下（约 1.2s，正好盖住扒饭段）。 */
+  #pet.eating #pet-float{animation:petChew .3s ease-in-out 4}
+  @keyframes petChew{
+    0%,100%{transform:translateY(0) scale(1,1)}
+    30%{transform:translateY(5px) scale(1.03,.93)}
+    62%{transform:translateY(2px) scale(1.01,.97)}}
+  /* 碗：在 .pet-fx 层（z-index 8），从下方端到嘴边并停住，挡住下半张脸，
+     吃完才放下。emoji 宽度不一，用 translateX(-50%) 居中而不是猜 margin。 */
+  .pet-fx span.pet-dish{left:50%;font-size:38px;line-height:1;margin:0;opacity:0;
+    transform:translate(-50%,24px) scale(.66);
+    transition:transform .3s cubic-bezier(.3,1.5,.5,1),opacity .18s linear;
+    filter:drop-shadow(0 3px 5px rgba(0,0,0,.22))}
+  .pet-fx span.pet-dish.in{opacity:1;transform:translate(-50%,0) scale(1)}
+  .pet-fx span.pet-dish.out{opacity:0;transform:translate(-50%,12px) scale(.9);transition-duration:.26s}
   /* ---------- 交互 v4.1：入睡 / 唤醒 / 摸头 / 被戳烦 / 吃饭收尾 / 进化 ----------
      全部只动 #pet-float 与 #petSvg 的 filter，不碰 svg 的 inline transform ——
      那个属性被拖拽倾斜和睡眠翻身用着，两边一起抢就会互相抹掉。 */
@@ -698,9 +730,13 @@
   /* 被戳烦：鼓脸 + 左右甩两下。0.9s 版本给"连摸第二次"用，靠 animation 提前结束也行 */
   #pet.annoyed #pet-float{animation:petAnnoy 1.6s ease-in-out}
   @keyframes petAnnoy{0%,100%{transform:rotate(0) scale(1,1)}8%{transform:rotate(-2.6deg) scale(1.02,.98)}22%{transform:rotate(2.6deg) scale(1.02,.98)}36%{transform:rotate(-2.6deg)}50%{transform:rotate(2.6deg)}64%{transform:rotate(-1.1deg)}80%{transform:rotate(.7deg)}}
-  /* 吃完最后一口：往后一仰，满足 */
-  #pet.eat-done #pet-float{animation:petEatDone .6s cubic-bezier(.3,1.5,.5,1)}
-  @keyframes petEatDone{0%{transform:translateY(0) scale(1,1)}40%{transform:translateY(-4px) scale(.98,1.04)}100%{transform:translateY(0) scale(1,1)}}
+  /* 吃完最后一口：往后一仰 + 整只鼓一下，比原来那 4px 抬头明显 */
+  #pet.eat-done #pet-float{animation:petEatDone .64s cubic-bezier(.3,1.6,.5,1)}
+  @keyframes petEatDone{
+    0%{transform:translateY(0) scale(1,1)}
+    34%{transform:translateY(-6px) scale(1.05,.96)}
+    66%{transform:translateY(1px) scale(.99,1.02)}
+    100%{transform:translateY(0) scale(1,1)}}
   /* 进化：前 1s 高频微抖，1000ms 处换形态（被白光挡着），2.4s 收场 */
   #pet.evolving #pet-float{animation:petEvolveShiver .08s linear 12}
   @keyframes petEvolveShiver{0%,100%{transform:translate(0,0)}50%{transform:translate(1.6px,-1.2px) rotate(.6deg)}}
@@ -4882,6 +4918,13 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
         <svg id="pet-win" x="14" y="0" width="112.5" height="150" viewBox="0 0 112.5 150" overflow="hidden">
           <image id="pet-img" x="0" y="0" width="450" height="300" preserveAspectRatio="none" href="/pet/fish-frames.webp"/>
         </svg>
+        <!-- 动作帧（v4.3）：从姿态板上裁下来的整身单帧，和八帧 sprite 同一套画风。
+             只有"表情差分"表达不了"在做一件事"——端碗、扒饭、被揉、鼓脸各一张。
+             class 用 pet-act 而不是 pet-view：它们由动作类单独开关，不参与状态显隐。 -->
+        <image id="pet-img-happy" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-happy.webp"/>
+        <image id="pet-img-puff" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-puff.webp"/>
+        <image id="pet-img-eat1" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-eat-1.webp"/>
+        <image id="pet-img-eat2" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-eat-2.webp"/>
         <!-- 二形态：同一套三视图切出来的正面/侧面/背面（各按 210 高、等比居中）。
              平时正面朝人，行走切侧面、背身切背面 —— 不再像上一版那样只有一张侧身、
              站着也拿侧脸对着用户。 -->
@@ -11966,7 +12009,8 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     annoyedCd = now + 8000;
     pet.classList.add('annoyed');
     setTimeout(()=>pet.classList.remove('annoyed'), 1600);
-    spawn('up', {left:'64%', top:'8%', color:'#D98C96', fontSize:'17px'}, 1400, '💢');
+    // 位置要避开头顶的气泡（气泡居中、宽常超过鱼身），挂在脸的右侧
+    spawn('up', {left:'74%', top:'30%', color:'#D98C96', fontSize:'17px'}, 1400, '💢');
     say(fishLine([t('别戳了'), t('再戳就咬你'), t('你这是手痒？')]), false);
   }
   function petStretch(){ pet.classList.add('stretch'); setTimeout(()=>pet.classList.remove('stretch'), 920); }
@@ -12108,29 +12152,41 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       if(below + ph <= innerHeight - 6) foodPanel.style.top = below + 'px';
     }
   }
-  /* 吃东西（v4.1）：原来是 820ms 的整只上下抖三下，看着像"打了个嗝"。
-     改成三段：端碗（420ms，食物从头顶落到嘴前）→ 扒饭（560ms，碗挡住半张脸，
-     四颗米粒往外蹦）→ 满足（420ms，闭眼、往后一仰、蹦一下）。
-     三帧（eat-1/2/3）还没画，先用 eating（咀嚼）与 eat-done（满足）两个类顶；
-     帧到位后把 eating 拆成 eating-1/2/3 即可，节奏不用动。 */
+  /* 吃东西（v4.3）：三段不再是"同一个姿势抖三下"，而是真的换三张画——
+     端碗（画里捧着碗看）→ 扒饭（低头凑到碗边）→ 满足（闭眼笑）。
+     一形态的碗画在帧里，所以不再叠 emoji 碗（两层碗会打架）；二形态还是立绘，
+     靠 .pet-dish 这颗 emoji 碗 + 倾斜表达。 */
   let eatBusy = false;
   function petEat(food, isRice){
     if(eatBusy) return;
     eatBusy = true;
     wake();
-    pet.classList.add('eating');
-    if(food) spawn('food', {left:'46%', top:'2%', fontSize:'20px'}, 900, food);
+    const whale = petForm === 'whale';
+    pet.classList.add('eating', 's1');
     say(t('啊——'), true);
-    // 扒饭：米粒从碗边蹦出来（白饭才有，别的食物是一点点碎屑）
+    if(whale){
+      const dish = document.createElement('span');
+      dish.className = 'pet-dish';
+      dish.textContent = isRice ? '🍚' : (food || '🍙');
+      dish.style.top = '33%';
+      fx.appendChild(dish);
+      requestAnimationFrame(()=>requestAnimationFrame(()=>dish.classList.add('in')));
+      setTimeout(()=>{ dish.classList.add('out'); setTimeout(()=>dish.remove(), 280); }, 1160);
+    }
+    // 第二拍：低头扒饭，米粒从碗沿往外蹦
+    setTimeout(()=>{ pet.classList.remove('s1'); pet.classList.add('s2'); }, 400);
     setTimeout(()=>{
-      const bits = isRice ? 4 : 2;
+      const bits = isRice ? 5 : 2;
       for(let i=0;i<bits;i++){
-        spawn('conf', {left:(42+i*4)+'%', top:'34%', background:'#F1E7D6', width:'4px', height:'4px',
-          '--cx':((Math.random()*30)-15)+'px', '--cr':'0deg', animationDuration:'.6s'}, 700);
+        spawn('conf', {left:(43+Math.random()*14)+'%', top:whale ? '30%' : '44%', background:'#F1E7D6',
+          width:'4px', height:'4px', '--cx':((Math.random()*34)-17)+'px', '--cr':(Math.random()*40-20)+'deg',
+          animationDuration:'.55s'}, 650);
       }
-    }, 420);
+    }, 460);
+    // 第三拍：抬头，闭眼满足
+    setTimeout(()=>{ pet.classList.remove('s2'); pet.classList.add('s3'); }, 1000);
     setTimeout(()=>{
-      pet.classList.remove('eating');
+      pet.classList.remove('eating', 's1', 's2', 's3');
       pet.classList.add('eat-done');
       setTimeout(()=>pet.classList.remove('eat-done'), 640);
       say(isRice ? t('这碗白饭我吃啦，谢谢你 🍚') : fishLine(FISH_FOOD[food] || [t('好吃！')]), false);
@@ -12248,6 +12304,10 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   pet.addEventListener('dblclick', ()=>{
     if(pet.classList.contains('min')) return;   // 收起态交给 click 恢复
     if(st === 'confirm' || st === 'busy') return;
+    /* 双击是"投喂"，不是"开抽屉"。正常双击的第二下 click 会清掉 pendingOpen，
+       但触摸/某些合成事件只发一次 click + 一次 dblclick，320ms 后抽屉照样弹出来
+       把鱼盖住 —— 用户看到的就是"点了没反应"。这里补一刀。 */
+    if(pendingOpen){ clearTimeout(pendingOpen); pendingOpen = null; }
     openFood();   // 还原原版「双击喂食」
   });
 
