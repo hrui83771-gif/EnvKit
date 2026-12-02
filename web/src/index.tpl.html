@@ -1570,6 +1570,9 @@
   </div>
   <div class="pet-bubble" id="pet-bubble"></div>
   <button class="pet-badge" id="pet-badge">!</button>
+  <!-- 成年形态的表情头像：整身 210 高时脸只有十几像素，八种表情画在脸上看不出来，
+       所以单挂一枚圆头像，状态一变就换格。一形态有整身表情帧，CSS 里已隐藏它。 -->
+  <div class="pet-face" id="pet-face" aria-hidden="true"><i id="pet-face-img"></i></div>
   <svg id="petSvg" width="140" height="150" viewBox="0 0 140 150" xmlns:xlink="http://www.w3.org/1999/xlink">
     <!-- 形象（v4.0 重绘）：一形态 = 八帧表情 sprite（正面，4x2 网格）+ 侧身/背面独立图；
          二形态 = 进化后的整身立绘。图片走 /pet/ 静态路由，帧切换由 data-st + CSS transform

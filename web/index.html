@@ -561,6 +561,19 @@
   #pet.show-badge .pet-badge{transform:scale(1)}
   @keyframes petBadgePop{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
   #pet.show-badge .pet-badge{animation:petBadgePop 1.4s ease-in-out infinite}
+  /* 成年形态的表情头像：整身 210 高时脸只有 17px 左右，表情画在脸上等于看不见，
+     所以单独挂一枚 52px 圆头像（八格 sprite，4x2）。一形态有自己的整身表情帧，
+     这个元素直接 display:none，不吃 click、不参与布局。 */
+  .pet-face{position:absolute;left:-17px;top:-13px;width:46px;height:46px;border-radius:50%;background:#fff;overflow:hidden;
+    opacity:0;transform:scale(.35) translateY(8px);transform-origin:50% 100%;
+    transition:transform .28s cubic-bezier(.3,1.7,.5,1),opacity .16s linear;
+    box-shadow:0 3px 11px rgba(0,0,0,.34),0 0 0 2px #fff inset,0 0 0 2px rgba(255,255,255,.9);
+    z-index:7;pointer-events:none}
+  .pet-face i{display:block;width:100%;height:100%;background-image:url(/pet/whale-face-8.webp);background-size:400% 200%;background-repeat:no-repeat}
+  #pet.show-face .pet-face{opacity:1;transform:scale(1) translateY(0)}
+  #pet[data-form="fish"] .pet-face{display:none}
+  #pet.pet-sz-small .pet-face{width:40px;height:40px;left:-15px;top:-11px}
+  #pet.pet-sz-large .pet-face{width:56px;height:56px;left:-21px;top:-16px}
   .pet-fx{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:visible}
   @keyframes petFxUp{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translateY(-46px) scale(1.15);opacity:0}}
   @keyframes petFxZzz{0%{transform:translate(0,0) scale(.5);opacity:0}20%{opacity:.9}100%{transform:translate(16px,-40px) scale(1.3);opacity:0}}
@@ -4801,6 +4814,9 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
   </div>
   <div class="pet-bubble" id="pet-bubble"></div>
   <button class="pet-badge" id="pet-badge">!</button>
+  <!-- 成年形态的表情头像：整身 210 高时脸只有十几像素，八种表情画在脸上看不出来，
+       所以单挂一枚圆头像，状态一变就换格。一形态有整身表情帧，CSS 里已隐藏它。 -->
+  <div class="pet-face" id="pet-face" aria-hidden="true"><i id="pet-face-img"></i></div>
   <svg id="petSvg" width="140" height="150" viewBox="0 0 140 150" xmlns:xlink="http://www.w3.org/1999/xlink">
     <!-- 形象（v4.0 重绘）：一形态 = 八帧表情 sprite（正面，4x2 网格）+ 侧身/背面独立图；
          二形态 = 进化后的整身立绘。图片走 /pet/ 静态路由，帧切换由 data-st + CSS transform
@@ -11165,6 +11181,17 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   const el = id => document.getElementById(id);
   const pet = el('pet'); if(!pet) return;
   const svg = el('petSvg'), fx = el('pet-fx'), bubble = el('pet-bubble'), badge = el('pet-badge');
+  const faceEl = el('pet-face'), faceImg = el('pet-face-img');
+  /* 二形态的表情头像：八格 sprite（4x2），索引与排版顺序一致。
+     整身 210 高时脸只有 17px 上下，表情必须放大到独立圆头像里才看得见。 */
+  const FACE_IDX = { idle:0, success:1, warn:2, error:3, busy:4, thinking:5, confirm:6, sleep:7 };
+  function paintFace(s){
+    if(!faceEl) return;
+    if(!(s in FACE_IDX)){ pet.classList.remove('show-face'); return; }
+    const i = FACE_IDX[s];
+    faceImg.style.backgroundPosition = ((i%4)*33.3333) + '% ' + (Math.floor(i/4)*100) + '%';
+    pet.classList.toggle('show-face', s !== 'idle');
+  }
   const ringFg = el('pet-ringFg'), minicard = el('pet-mc'), mcTtl = el('pet-mcTtl'), mcTxt = el('pet-mcTxt'),
         mcYes = el('pet-mcYes'), mcNo = el('pet-mcNo');
   const ctxmenu = el('pet-ctx');
@@ -11296,7 +11323,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     // 有情绪时先把朝向收回正面：行走中切到 error/success 时，
     // 残留的 view-side 会把表情帧整块淡出，看起来像"没反应"。
     if(next !== 'idle') setView('front');
-    pet.classList.remove('thinking','busy','error','success','confirm','sleep','dizzy','show-badge','show-bubble','show-ring','show-tip');
+    pet.classList.remove('thinking','busy','error','success','confirm','sleep','dizzy','show-badge','show-bubble','show-ring','show-tip','show-face');
     // 状态切换时清掉上一条气泡：confirm 结束后 DOM 里还留着「点我确认！」，
     // 虽然 CSS 隐藏了，但无障碍朗读 / 样式变化时它会被读出来，看着像还能点。
     bubble.textContent = '';
@@ -11314,6 +11341,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       say(warnDetail, true); if(!REDUCED) sweat();
       setTimeout(()=>{ if(st==='warn') setSt('idle'); }, 7000); }
     if(st==='idle'){ hideBubble(); }
+    paintFace(st);
   }
   function paintLoop(){ clearInterval(paintT); if(REDUCED) return;
     paintT = setInterval(()=>{ if(st==='busy') paintDrops(); else clearInterval(paintT); }, 300); }
@@ -11971,6 +11999,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   function enterDizzy(){
     dizzyStage = 1;
     pet.classList.add('dizzy');
+    paintFace('error');   // 圈圈眼那一格：甩晕不走 setSt，得单独点一次
     say(t('晕了晕了…别晃了~'), true);
     for(let i=0;i<3;i++) spawn('up',{left:(28+i*20)+'%',top:'12%',animationDelay:(i*.15)+'s',color:'#D6B27C'},1600,'★');
     clearTimeout(dizzyT); dizzyT = setTimeout(recoverDizzy, 2200);
@@ -11981,6 +12010,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     }
     pet.classList.remove('dizzy');
     wobble = 0; dizzyStage = 0;
+    paintFace(st);
     say(t('呼…活过来了'));
   }
 

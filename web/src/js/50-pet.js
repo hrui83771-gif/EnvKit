@@ -32,6 +32,17 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   const el = id => document.getElementById(id);
   const pet = el('pet'); if(!pet) return;
   const svg = el('petSvg'), fx = el('pet-fx'), bubble = el('pet-bubble'), badge = el('pet-badge');
+  const faceEl = el('pet-face'), faceImg = el('pet-face-img');
+  /* 二形态的表情头像：八格 sprite（4x2），索引与排版顺序一致。
+     整身 210 高时脸只有 17px 上下，表情必须放大到独立圆头像里才看得见。 */
+  const FACE_IDX = { idle:0, success:1, warn:2, error:3, busy:4, thinking:5, confirm:6, sleep:7 };
+  function paintFace(s){
+    if(!faceEl) return;
+    if(!(s in FACE_IDX)){ pet.classList.remove('show-face'); return; }
+    const i = FACE_IDX[s];
+    faceImg.style.backgroundPosition = ((i%4)*33.3333) + '% ' + (Math.floor(i/4)*100) + '%';
+    pet.classList.toggle('show-face', s !== 'idle');
+  }
   const ringFg = el('pet-ringFg'), minicard = el('pet-mc'), mcTtl = el('pet-mcTtl'), mcTxt = el('pet-mcTxt'),
         mcYes = el('pet-mcYes'), mcNo = el('pet-mcNo');
   const ctxmenu = el('pet-ctx');
@@ -163,7 +174,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     // 有情绪时先把朝向收回正面：行走中切到 error/success 时，
     // 残留的 view-side 会把表情帧整块淡出，看起来像"没反应"。
     if(next !== 'idle') setView('front');
-    pet.classList.remove('thinking','busy','error','success','confirm','sleep','dizzy','show-badge','show-bubble','show-ring','show-tip');
+    pet.classList.remove('thinking','busy','error','success','confirm','sleep','dizzy','show-badge','show-bubble','show-ring','show-tip','show-face');
     // 状态切换时清掉上一条气泡：confirm 结束后 DOM 里还留着「点我确认！」，
     // 虽然 CSS 隐藏了，但无障碍朗读 / 样式变化时它会被读出来，看着像还能点。
     bubble.textContent = '';
@@ -181,6 +192,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       say(warnDetail, true); if(!REDUCED) sweat();
       setTimeout(()=>{ if(st==='warn') setSt('idle'); }, 7000); }
     if(st==='idle'){ hideBubble(); }
+    paintFace(st);
   }
   function paintLoop(){ clearInterval(paintT); if(REDUCED) return;
     paintT = setInterval(()=>{ if(st==='busy') paintDrops(); else clearInterval(paintT); }, 300); }
@@ -838,6 +850,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   function enterDizzy(){
     dizzyStage = 1;
     pet.classList.add('dizzy');
+    paintFace('error');   // 圈圈眼那一格：甩晕不走 setSt，得单独点一次
     say(t('晕了晕了…别晃了~'), true);
     for(let i=0;i<3;i++) spawn('up',{left:(28+i*20)+'%',top:'12%',animationDelay:(i*.15)+'s',color:'#D6B27C'},1600,'★');
     clearTimeout(dizzyT); dizzyT = setTimeout(recoverDizzy, 2200);
@@ -848,6 +861,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     }
     pet.classList.remove('dizzy');
     wobble = 0; dizzyStage = 0;
+    paintFace(st);
     say(t('呼…活过来了'));
   }
 

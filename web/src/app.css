@@ -555,6 +555,19 @@
   #pet.show-badge .pet-badge{transform:scale(1)}
   @keyframes petBadgePop{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
   #pet.show-badge .pet-badge{animation:petBadgePop 1.4s ease-in-out infinite}
+  /* 成年形态的表情头像：整身 210 高时脸只有 17px 左右，表情画在脸上等于看不见，
+     所以单独挂一枚 52px 圆头像（八格 sprite，4x2）。一形态有自己的整身表情帧，
+     这个元素直接 display:none，不吃 click、不参与布局。 */
+  .pet-face{position:absolute;left:-17px;top:-13px;width:46px;height:46px;border-radius:50%;background:#fff;overflow:hidden;
+    opacity:0;transform:scale(.35) translateY(8px);transform-origin:50% 100%;
+    transition:transform .28s cubic-bezier(.3,1.7,.5,1),opacity .16s linear;
+    box-shadow:0 3px 11px rgba(0,0,0,.34),0 0 0 2px #fff inset,0 0 0 2px rgba(255,255,255,.9);
+    z-index:7;pointer-events:none}
+  .pet-face i{display:block;width:100%;height:100%;background-image:url(/pet/whale-face-8.webp);background-size:400% 200%;background-repeat:no-repeat}
+  #pet.show-face .pet-face{opacity:1;transform:scale(1) translateY(0)}
+  #pet[data-form="fish"] .pet-face{display:none}
+  #pet.pet-sz-small .pet-face{width:40px;height:40px;left:-15px;top:-11px}
+  #pet.pet-sz-large .pet-face{width:56px;height:56px;left:-21px;top:-16px}
   .pet-fx{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:visible}
   @keyframes petFxUp{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translateY(-46px) scale(1.15);opacity:0}}
   @keyframes petFxZzz{0%{transform:translate(0,0) scale(.5);opacity:0}20%{opacity:.9}100%{transform:translate(16px,-40px) scale(1.3);opacity:0}}
