@@ -298,4 +298,8 @@ evolving(3200) > dragging(不定) > annoyed(1600/3000) > eating(2400) > waking(9
 验收（`.gotmp/interact_live.js`，CDP 真发鼠标事件）全绿：
 `A1` 静置 31s 入睡 → `A2` 空白处移动 20 次仍睡 → `B` 按下 900ms 内 `waking`→`idle`、zzz=0 → `C` 指针本来就在鱼上时轻拨 34px 也能醒 → `D` 揉头出现 `petting` → `E` 连点 3 下出现 `annoyed` → `F` 投喂 `eating`→`eat-done` → `G` `evolving` 且 1.0s 换 `whale`。截图见 `.gotmp/shots/it-*.png`。
 
+六态实机对照板（同一套 CDP 脚本截的，不是示意图）：
+
+![交互六态实机截图](assets/pet-interactions-board.webp)
+
 **待补**：11 张姿态图到位后，替换 `.waking-up` 的提亮冒充、`petting` 的 `pet-happy` 帧、`annoyed` 的 `puff` 帧、`eating` 的三帧，节奏与判据不变。
