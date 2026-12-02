@@ -626,6 +626,10 @@
      step-end 让切换是硬切，不做淡入淡出 —— 淡化会看起来像两张图在呼吸，不像迈步。 */
   #pet.walking.view-side #pet-img-side{animation:petStepA var(--step-dur,.42s) step-end infinite}
   #pet.walking.view-side #pet-img-side2{opacity:1;animation:petStepB var(--step-dur,.42s) step-end infinite}
+  /* 迈步两帧靠 opacity 硬切，行走期间必须关掉 .pet-view 的 0.16s 淡入：
+     淡入和关键帧同时作用于同一个 opacity，起步那一两帧会出现两张都半透明的中间态。 */
+  #pet.walking.view-side #pet-img-side,
+  #pet.walking.view-side #pet-img-side2{transition:none}
   @keyframes petStepA{0%,49.9%{opacity:1}50%,100%{opacity:0}}
   @keyframes petStepB{0%,49.9%{opacity:0}50%,100%{opacity:1}}
   /* 二形态不切腿（精细立绘一对腿拆开就断），走路改成克制的起伏：
@@ -658,16 +662,6 @@
   @keyframes petSwayAct{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
   #pet.eating #pet-float{animation:petChew .26s ease-in-out 3}
   @keyframes petChew{0%,100%{transform:scale(1,1)}50%{transform:scale(1.05,.93)}}
-  /* 原地转一圈：scaleX 从 1 → 0 → -1 → 0 → 1，读起来是绕身体轴转了 360°。
-     比 rotateY 稳 —— 这里没有 3D 上下文，CSS 3D 对 SVG 子元素的支持在各浏览器上不一致。 */
-  #pet.spin #pet-float{animation:petSpin .95s cubic-bezier(.5,0,.5,1) 1}
-  @keyframes petSpin{
-    0%{transform:scaleX(1)}
-    22%{transform:scaleX(.06)}
-    49%{transform:scaleX(-1)}
-    74%{transform:scaleX(-.06)}
-    100%{transform:scaleX(1)}
-  }
   /* 心声气泡：灰色斜体（原版 bubble_inner 样式） */
   .pet-bubble.inner{background:#F0EBE3;color:#746E66;font-style:italic}
   .pet-bubble.inner::after{border-top-color:#F0EBE3}

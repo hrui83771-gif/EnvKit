@@ -647,15 +647,6 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   }
   /* 待机小动作（原版 _maybe_idle_action：蹦跳/摇摆/伸懒腰/日常台词/心声） */
   function petHop(){ pet.classList.add('hop'); setTimeout(()=>pet.classList.remove('hop'), 660); }
-  /* 原地转一圈（连点第 2 下的反馈）。先摘类再强制回流，否则连点时第二次加类
-     不会重启动画 —— 用户会看到"只有第一次转"。 */
-  function petSpin(){
-    if(REDUCED) return;
-    pet.classList.remove('spin');
-    void pet.getBoundingClientRect();
-    pet.classList.add('spin');
-    setTimeout(()=>pet.classList.remove('spin'), 1000);
-  }
   function petStretch(){ pet.classList.add('stretch'); setTimeout(()=>pet.classList.remove('stretch'), 920); }
   function petSwayAct(){ pet.classList.add('swayact'); setTimeout(()=>pet.classList.remove('swayact'), 820); }
   function petIdleAction(){
@@ -708,18 +699,24 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     petWritePos();
     if(!petWalking){ petWalking = true; pet.classList.add('walking'); petWalkFrom = petX; petHopped = false; }
     setView('side'); setFacing(petVX < 0 ? false : true);
-    /* 步频跟速度走：每 100ms 写一次变量就够，不必每帧触发样式重算 */
+    /* 步频分三档，不做连续调速。--step-dur 是 CSS animation-duration，
+       每个不同的值都会让浏览器重排那条动画的时间轴 —— 之前每 100ms 按当前速度
+       写一个新值，等于每 100ms 重启一次关键帧，放大看就是"走一步闪一下"。
+       只在这三档之间跳，常态值一个周期内不变，帧才连得上。 */
     if(now - lastStepAt > 100){
       lastStepAt = now;
       const sp = Math.abs(petVX);
-      const stepDur = Math.min(.62, Math.max(.30, .42 * PET_SPEED / Math.max(sp, 70)));
-      pet.style.setProperty('--step-dur', stepDur.toFixed(3) + 's');
-      pet.style.setProperty('--sway', sp < 130 ? '.55' : '1');
+      const key = sp < 130 ? 'slow' : (sp > 300 ? 'fast' : 'mid');
+      if(key !== lastStepKey){
+        lastStepKey = key;
+        pet.style.setProperty('--step-dur', key === 'slow' ? '.56s' : key === 'fast' ? '.32s' : '.44s');
+        pet.style.setProperty('--sway', sp < 130 ? '.55' : '1');
+      }
     }
     /* 蹦一下只给长距离行走一次，原来是 dt*0.35 —— 每秒三成概率，太吵 */
     if(!petHopped && Math.abs(petX - petWalkFrom) > 300){ petHopped = true; petHop(); }
   }
-  let lastFrame = performance.now(), lastStepAt = 0, petWalkFrom = 0, petHopped = false;
+  let lastFrame = performance.now(), lastStepAt = 0, lastStepKey = '', petWalkFrom = 0, petHopped = false;
   requestAnimationFrame(petMotion);
   document.addEventListener('mousemove', e=>{ mouseX = e.clientX; });
   /* 抽屉在右侧打开：走动后的鱼别被盖住（默认锚点交给 #pet.shifted CSS） */
@@ -906,7 +903,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     /* 第 2 下：这一串是连点，不是"点一下开抽屉" —— 撤掉那颗定时器，
        换成看得见的东西。原来这里只是 return，连点除了开抽屉什么反应都没有。 */
     if(pendingOpen){ clearTimeout(pendingOpen); pendingOpen = null; }
-    if(combo === 2){ petSpin(); say(t('转一圈～')); return; }
+    if(combo === 2){ say(fishLine(FISH_REACT)); notes(1); return; }
     if(combo === 3){ if(st === 'idle') setSt('success'); say(t('嗯？一直点我干嘛👀')); return; }
     if(combo === 5){ say(fishLine(FISH_REACT)); if(!REDUCED){ confetti(6); notes(1); } return; }
     if(combo === 8){ enterDizzy(); return; }

@@ -632,6 +632,10 @@
      step-end 让切换是硬切，不做淡入淡出 —— 淡化会看起来像两张图在呼吸，不像迈步。 */
   #pet.walking.view-side #pet-img-side{animation:petStepA var(--step-dur,.42s) step-end infinite}
   #pet.walking.view-side #pet-img-side2{opacity:1;animation:petStepB var(--step-dur,.42s) step-end infinite}
+  /* 迈步两帧靠 opacity 硬切，行走期间必须关掉 .pet-view 的 0.16s 淡入：
+     淡入和关键帧同时作用于同一个 opacity，起步那一两帧会出现两张都半透明的中间态。 */
+  #pet.walking.view-side #pet-img-side,
+  #pet.walking.view-side #pet-img-side2{transition:none}
   @keyframes petStepA{0%,49.9%{opacity:1}50%,100%{opacity:0}}
   @keyframes petStepB{0%,49.9%{opacity:0}50%,100%{opacity:1}}
   /* 二形态不切腿（精细立绘一对腿拆开就断），走路改成克制的起伏：
@@ -664,16 +668,6 @@
   @keyframes petSwayAct{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
   #pet.eating #pet-float{animation:petChew .26s ease-in-out 3}
   @keyframes petChew{0%,100%{transform:scale(1,1)}50%{transform:scale(1.05,.93)}}
-  /* 原地转一圈：scaleX 从 1 → 0 → -1 → 0 → 1，读起来是绕身体轴转了 360°。
-     比 rotateY 稳 —— 这里没有 3D 上下文，CSS 3D 对 SVG 子元素的支持在各浏览器上不一致。 */
-  #pet.spin #pet-float{animation:petSpin .95s cubic-bezier(.5,0,.5,1) 1}
-  @keyframes petSpin{
-    0%{transform:scaleX(1)}
-    22%{transform:scaleX(.06)}
-    49%{transform:scaleX(-1)}
-    74%{transform:scaleX(-.06)}
-    100%{transform:scaleX(1)}
-  }
   /* 心声气泡：灰色斜体（原版 bubble_inner 样式） */
   .pet-bubble.inner{background:#F0EBE3;color:#746E66;font-style:italic}
   .pet-bubble.inner::after{border-top-color:#F0EBE3}
@@ -11813,15 +11807,6 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   }
   /* 待机小动作（原版 _maybe_idle_action：蹦跳/摇摆/伸懒腰/日常台词/心声） */
   function petHop(){ pet.classList.add('hop'); setTimeout(()=>pet.classList.remove('hop'), 660); }
-  /* 原地转一圈（连点第 2 下的反馈）。先摘类再强制回流，否则连点时第二次加类
-     不会重启动画 —— 用户会看到"只有第一次转"。 */
-  function petSpin(){
-    if(REDUCED) return;
-    pet.classList.remove('spin');
-    void pet.getBoundingClientRect();
-    pet.classList.add('spin');
-    setTimeout(()=>pet.classList.remove('spin'), 1000);
-  }
   function petStretch(){ pet.classList.add('stretch'); setTimeout(()=>pet.classList.remove('stretch'), 920); }
   function petSwayAct(){ pet.classList.add('swayact'); setTimeout(()=>pet.classList.remove('swayact'), 820); }
   function petIdleAction(){
@@ -11874,18 +11859,24 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     petWritePos();
     if(!petWalking){ petWalking = true; pet.classList.add('walking'); petWalkFrom = petX; petHopped = false; }
     setView('side'); setFacing(petVX < 0 ? false : true);
-    /* 步频跟速度走：每 100ms 写一次变量就够，不必每帧触发样式重算 */
+    /* 步频分三档，不做连续调速。--step-dur 是 CSS animation-duration，
+       每个不同的值都会让浏览器重排那条动画的时间轴 —— 之前每 100ms 按当前速度
+       写一个新值，等于每 100ms 重启一次关键帧，放大看就是"走一步闪一下"。
+       只在这三档之间跳，常态值一个周期内不变，帧才连得上。 */
     if(now - lastStepAt > 100){
       lastStepAt = now;
       const sp = Math.abs(petVX);
-      const stepDur = Math.min(.62, Math.max(.30, .42 * PET_SPEED / Math.max(sp, 70)));
-      pet.style.setProperty('--step-dur', stepDur.toFixed(3) + 's');
-      pet.style.setProperty('--sway', sp < 130 ? '.55' : '1');
+      const key = sp < 130 ? 'slow' : (sp > 300 ? 'fast' : 'mid');
+      if(key !== lastStepKey){
+        lastStepKey = key;
+        pet.style.setProperty('--step-dur', key === 'slow' ? '.56s' : key === 'fast' ? '.32s' : '.44s');
+        pet.style.setProperty('--sway', sp < 130 ? '.55' : '1');
+      }
     }
     /* 蹦一下只给长距离行走一次，原来是 dt*0.35 —— 每秒三成概率，太吵 */
     if(!petHopped && Math.abs(petX - petWalkFrom) > 300){ petHopped = true; petHop(); }
   }
-  let lastFrame = performance.now(), lastStepAt = 0, petWalkFrom = 0, petHopped = false;
+  let lastFrame = performance.now(), lastStepAt = 0, lastStepKey = '', petWalkFrom = 0, petHopped = false;
   requestAnimationFrame(petMotion);
   document.addEventListener('mousemove', e=>{ mouseX = e.clientX; });
   /* 抽屉在右侧打开：走动后的鱼别被盖住（默认锚点交给 #pet.shifted CSS） */
@@ -12072,7 +12063,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     /* 第 2 下：这一串是连点，不是"点一下开抽屉" —— 撤掉那颗定时器，
        换成看得见的东西。原来这里只是 return，连点除了开抽屉什么反应都没有。 */
     if(pendingOpen){ clearTimeout(pendingOpen); pendingOpen = null; }
-    if(combo === 2){ petSpin(); say(t('转一圈～')); return; }
+    if(combo === 2){ say(fishLine(FISH_REACT)); notes(1); return; }
     if(combo === 3){ if(st === 'idle') setSt('success'); say(t('嗯？一直点我干嘛👀')); return; }
     if(combo === 5){ say(fishLine(FISH_REACT)); if(!REDUCED){ confetti(6); notes(1); } return; }
     if(combo === 8){ enterDizzy(); return; }
