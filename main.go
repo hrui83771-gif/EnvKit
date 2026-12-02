@@ -1,7 +1,7 @@
 package main
 
 import (
-	_ "embed"
+	"embed"
 	"fmt"
 	"io"
 	"net"
@@ -110,23 +110,17 @@ var (
 	fuzzysortJS []byte
 )
 
-// 桌宠形象（v4.0 重做）：一形态八帧表情表 + 侧身/背面，二形态整身立绘与八格头像。
+// 桌宠形象（v4.0 重做）：一形态八帧表情表 + 侧身/背面/睡姿，二形态三视图 + 睡姿 + 八格头像。
 // 全部为按形象基准重新绘制并做透明底处理（来源与协议见 THIRD-PARTY-NOTICE.md），
 // 走 /pet/ 同域静态路由，与 /vendor/ 一样不依赖 exe 同目录是否还留着图片文件。
-var (
-	//go:embed web/pet/fish-frames.webp
-	petFishFrames []byte
-	//go:embed web/pet/fish-side.webp
-	petFishSide []byte
-	//go:embed web/pet/fish-back.webp
-	petFishBack []byte
-	//go:embed web/pet/whale-stand.webp
-	petWhaleStand []byte
-	//go:embed web/pet/whale-faces.webp
-	petWhaleFaces []byte
-	//go:embed web/pet/avatar-fish.webp
-	petAvatarFish []byte
-)
+//
+// **整目录嵌入，不再逐个文件登记。** 上一版是一张图一个 go:embed + 一条 HandleFunc，
+// v4.0 一次性加了三视图、睡姿、迈步第二帧共 6 张，只改了 HTML/CSS 没补登记 ——
+// 用 http.server 预览（直接读磁盘文件）看着一切正常，打进 exe 后这 6 张全部 404：
+// 桌宠站着/走路/睡觉全空白，只剩飘着的 z。加图要改两处的地方，早晚会漏。
+//
+//go:embed web/pet
+var petAssets embed.FS
 
 // AI 回答的净化兜底（v3.9.0）：自研白名单 walk 处理不了浏览器解析变形
 // （mXSS 这类——同一段字符串进 template 再读出会变成另一棵树），DOMPurify
@@ -170,7 +164,7 @@ func main() {
 	// 只在启动与设置页保存后各推一次。
 	refreshLogQuota(devSnap())
 	os.MkdirAll(cfg.InstallDir, 0755)
-	petStatLoad()   // 今日饭票：跨重启保留累计白饭
+	petStatLoad() // 今日饭票：跨重启保留累计白饭
 	isAdminFlag = isAdmin()
 	if !isAdminFlag {
 		// 一个进程只提示一次：原先 warn 写在 for 循环里，配置里若挂了多个
@@ -270,12 +264,7 @@ func main() {
 	http.HandleFunc("/vendor/hotkeys.min.js", staticBytes("application/javascript; charset=utf-8", hotkeysJS))
 	http.HandleFunc("/vendor/fuzzysort.min.js", staticBytes("application/javascript; charset=utf-8", fuzzysortJS))
 	http.HandleFunc("/vendor/purify.min.js", staticBytes("application/javascript; charset=utf-8", purifyJS))
-	http.HandleFunc("/pet/fish-frames.webp", staticBytes("image/webp", petFishFrames))
-	http.HandleFunc("/pet/fish-side.webp", staticBytes("image/webp", petFishSide))
-	http.HandleFunc("/pet/fish-back.webp", staticBytes("image/webp", petFishBack))
-	http.HandleFunc("/pet/whale-stand.webp", staticBytes("image/webp", petWhaleStand))
-	http.HandleFunc("/pet/whale-faces.webp", staticBytes("image/webp", petWhaleFaces))
-	http.HandleFunc("/pet/avatar-fish.webp", staticBytes("image/webp", petAvatarFish))
+	http.HandleFunc("/pet/", handlePetAsset)
 	http.HandleFunc("/api/config/export", handleConfigExport)
 	http.HandleFunc("/api/config/import", handleConfigImport)
 	http.HandleFunc("/api/config/backups", handleConfigBackups)
@@ -603,6 +592,25 @@ func staticBytes(ct string, b []byte) http.HandlerFunc {
 		w.Header().Set("Content-Type", ct)
 		_, _ = w.Write(b)
 	}
+}
+
+// handlePetAsset 桌宠图片：从嵌入的 web/pet 目录里按文件名取。
+//
+// 只放单层的 .webp —— 不允许子路径、不允许目录列举（后者会把整个素材清单列出来），
+// 取不到一律 404，不泄露"有哪些文件"。加新图只要扔进 web/pet，不用再改任何 Go 代码。
+func handlePetAsset(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/pet/")
+	if name == "" || strings.ContainsAny(name, `/\`) || !strings.HasSuffix(name, ".webp") {
+		http.NotFound(w, r)
+		return
+	}
+	b, err := petAssets.ReadFile("web/pet/" + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/webp")
+	_, _ = w.Write(b)
 }
 
 // setTrayHidden 记住窗口显隐状态（下次启动沿用）。
