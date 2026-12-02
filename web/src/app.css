@@ -664,8 +664,49 @@
   @keyframes petStretch{0%,100%{transform:scale(1,1)}50%{transform:scale(.97,1.06)}}
   #pet.swayact #pet-float{animation:petSwayAct .8s ease-in-out 1}
   @keyframes petSwayAct{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
-  #pet.eating #pet-float{animation:petChew .26s ease-in-out 3}
+  #pet.eating #pet-float{animation:petChew .28s ease-in-out 4}
   @keyframes petChew{0%,100%{transform:scale(1,1)}50%{transform:scale(1.05,.93)}}
+  /* ---------- 交互 v4.1：入睡 / 唤醒 / 摸头 / 被戳烦 / 吃饭收尾 / 进化 ----------
+     全部只动 #pet-float 与 #petSvg 的 filter，不碰 svg 的 inline transform ——
+     那个属性被拖拽倾斜和睡眠翻身用着，两边一起抢就会互相抹掉。 */
+  /* 入睡过渡：站立帧立刻淡出（presence 由 data-st="sleep" 那条线控），
+     睡姿图晚 340ms 再淡入；dozing 自身把身体压矮 2%，看着是"躺下去"而不是"换图"。 */
+  #pet.dozing #pet-float{animation:petDoze .9s ease-in-out forwards}
+  @keyframes petDoze{0%{transform:translateY(0) scaleY(1)}62%{transform:translateY(3px) scaleY(.972)}100%{transform:translateY(2px) scaleY(.98)}}
+  #pet.dozing[data-st="sleep"] #petSvg .pet-view{transition-delay:0s}
+  #pet.dozing[data-st="sleep"][data-form="fish"] #petSvg #pet-img-sleep,
+  #pet.dozing[data-st="sleep"][data-form="whale"] #petSvg #pet-whale-sleep{transition-delay:.34s}
+  /* 睡眠时 #petSvg 的 transform 要能平滑过到镜像（翻身），0.5s 正好一个"翻过去" */
+  #pet.sleep #petSvg{transition:transform .5s cubic-bezier(.4,.1,.5,.9),filter .3s ease}
+  /* 唤醒四拍 0-150 抽动 / 150-420 提亮睁眼 / 420-780 撑起 / 780 后切 idle */
+  #pet.waking #pet-float{animation:petWakeShiver .075s linear 2}
+  @keyframes petWakeShiver{0%,100%{transform:translate(0,0)}50%{transform:translate(1.4px,-1px) rotate(.5deg)}}
+  #pet.waking-up #petSvg{filter:brightness(1.09) saturate(1.05)}
+  #pet.waking-up #pet-float{animation:petSitUp .64s cubic-bezier(.3,1.3,.5,1) forwards}
+  @keyframes petSitUp{0%{transform:translateY(2px) scaleY(.98)}55%{transform:translateY(-6px) scaleY(1.03)}100%{transform:translateY(0) scaleY(1)}}
+  #pet.wake-in #pet-float{animation:petWakeIn .3s ease-out}
+  @keyframes petWakeIn{0%{transform:translateY(-3px) scaleY(1.02)}100%{transform:translateY(0) scaleY(1)}}
+  /* 摸头：头顶被揉，整只往下沉一点、朝手的方向偏 2°，带一点"被揉顺了"的弹性 */
+  #pet.petting #pet-float{animation:petPat 1.2s ease-in-out}
+  @keyframes petPat{0%,100%{transform:translateY(0) rotate(0)}28%{transform:translateY(2px) rotate(-2.2deg)}55%{transform:translateY(2px) rotate(-1.2deg)}78%{transform:translateY(1px) rotate(-1.8deg)}}
+  /* 被戳烦：鼓脸 + 左右甩两下。0.9s 版本给"连摸第二次"用，靠 animation 提前结束也行 */
+  #pet.annoyed #pet-float{animation:petAnnoy 1.6s ease-in-out}
+  @keyframes petAnnoy{0%,100%{transform:rotate(0) scale(1,1)}8%{transform:rotate(-2.6deg) scale(1.02,.98)}22%{transform:rotate(2.6deg) scale(1.02,.98)}36%{transform:rotate(-2.6deg)}50%{transform:rotate(2.6deg)}64%{transform:rotate(-1.1deg)}80%{transform:rotate(.7deg)}}
+  /* 吃完最后一口：往后一仰，满足 */
+  #pet.eat-done #pet-float{animation:petEatDone .6s cubic-bezier(.3,1.5,.5,1)}
+  @keyframes petEatDone{0%{transform:translateY(0) scale(1,1)}40%{transform:translateY(-4px) scale(.98,1.04)}100%{transform:translateY(0) scale(1,1)}}
+  /* 进化：前 1s 高频微抖，1000ms 处换形态（被白光挡着），2.4s 收场 */
+  #pet.evolving #pet-float{animation:petEvolveShiver .08s linear 12}
+  @keyframes petEvolveShiver{0%,100%{transform:translate(0,0)}50%{transform:translate(1.6px,-1.2px) rotate(.6deg)}}
+  .pet-fx span.evolve-flash{left:50%;top:54%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,252,244,.98) 0%,rgba(247,234,212,.78) 36%,rgba(226,206,178,0) 70%);
+    animation:petEvolveFlash 2.4s cubic-bezier(.3,.2,.4,1) forwards;mix-blend-mode:screen}
+  @keyframes petEvolveFlash{
+    0%{transform:scale(.18);opacity:0}
+    16%{transform:scale(.7);opacity:.85}
+    42%{transform:scale(2.35);opacity:1}
+    60%{transform:scale(1.9);opacity:.6}
+    100%{transform:scale(.55);opacity:0}}
   /* 心声气泡：灰色斜体（原版 bubble_inner 样式） */
   .pet-bubble.inner{background:#F0EBE3;color:#746E66;font-style:italic}
   .pet-bubble.inner::after{border-top-color:#F0EBE3}

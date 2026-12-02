@@ -94,8 +94,40 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   let lastErr = null;       // {scope, el} 最近一条错误日志（深链落点）
   let warnDetail = '';      // warn 态气泡文案（缺哪些组件）
 
-  /* ---------- 鼠标移动唤醒瞌睡 ---------- */
-  document.addEventListener('mousemove', ()=>{ if(st==='sleep') wake(); });
+  /* ---------- 碰鱼才醒（v4.1） ----------
+     原来这里是 document 上一条 mousemove：鼠标在页面**任何地方**动一下她就醒，
+     用户翻日志、看报表、读文档时都会被吵醒，一整天里她根本没机会睡够。
+     现在只认"真的碰到她"：
+       · 指针进入 #pet 后停留 600ms，或
+       · 在 #pet 内移动累计 120px，
+       · 直接在她身上按下（pointerdown 那条路径本来就调 wake）。
+     离开就清零，路过不算。 */
+  let wakeStayT = 0, wakeAcc = 0, wakeLastX = null, wakeLastY = null;
+  function wakeStayClear(){
+    clearTimeout(wakeStayT); wakeStayT = 0;
+    wakeAcc = 0; wakeLastX = null; wakeLastY = null;
+  }
+  function wakeStayArm(){
+    if(st !== 'sleep') return;
+    clearTimeout(wakeStayT);
+    wakeStayT = setTimeout(()=>{ if(st === 'sleep' && !waking) wake(); }, 600);
+  }
+  pet.addEventListener('pointerenter', e=>{
+    wakeAcc = 0; wakeLastX = e.clientX; wakeLastY = e.clientY;
+    wakeStayArm();
+  });
+  pet.addEventListener('pointerleave', wakeStayClear);
+  pet.addEventListener('pointermove', e=>{
+    if(st !== 'sleep' || waking) return;       // 醒着 / 正在醒：这段完全不参与
+    if(wakeLastX == null){ wakeLastX = e.clientX; wakeLastY = e.clientY; wakeStayArm(); return; }
+    wakeAcc += Math.hypot(e.clientX - wakeLastX, e.clientY - wakeLastY);
+    wakeLastX = e.clientX; wakeLastY = e.clientY;
+    /* 阈值 8px，不是设计稿里的 120px：页面别处根本不监听，能走到这里的
+       一定是"指针压在她身上"的场景。此时她就是被碰到了，再要求拖出 120px
+       等于"得先把她蹭疼才肯醒"—— 鼠标本来就停在鱼上时，30s 后睡着，
+       用户轻微一动又醒不过来，彻底叫不醒。 */
+    if(wakeAcc > 8){ wakeStayClear(); wake(); }
+  });
 
   /* ---------- 泡泡与粒子 ---------- */
   function say(html, sticky, inner){
@@ -553,7 +585,33 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       }
     }
   }
+  /* 进化过场（v4.1）：直接换 data-form 会"闪一下换人"。现在先让她抖 1s、
+     中间放一团白光把身形盖住，1000ms 处再换形态——换的那一刻正好被光挡着。
+     白光 2.4s 收掉，期间 #pet 不吃指针事件，避免切形态时被点出半帧。
+     减少动态偏好下直接静默切换。 */
+  let evolving = false;
+  function petEvolve(f){
+    if(evolving) return;
+    evolving = true;
+    wake();
+    clearTimeout(sleepTimer);
+    pet.classList.add('evolving');
+    pet.style.pointerEvents = 'none';
+    if(!REDUCED){ confetti(12); spawn('evolve-flash', {}, 2400); }
+    setTimeout(()=>setFormCore(f, true), REDUCED ? 0 : 1000);
+    setTimeout(()=>say(t('……本鱼好像，长大了？'), false), REDUCED ? 200 : 1500);
+    setTimeout(()=>{
+      pet.classList.remove('evolving');
+      pet.style.pointerEvents = '';
+      evolving = false;
+    }, REDUCED ? 400 : 2400);
+  }
   function setPetForm(f, quiet){
+    if(PET_FORMS.indexOf(f) < 0) return;
+    if(f === 'whale' && petForm !== 'whale' && !quiet){ petEvolve(f); return; }
+    setFormCore(f, quiet);
+  }
+  function setFormCore(f, quiet){
     if(PET_FORMS.indexOf(f) < 0) return;
     const prevH = petH();
     petForm = f;
@@ -677,6 +735,25 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   }
   /* 待机小动作（原版 _maybe_idle_action：蹦跳/摇摆/伸懒腰/日常台词/心声） */
   function petHop(){ pet.classList.add('hop'); setTimeout(()=>pet.classList.remove('hop'), 660); }
+  /* 被戳烦（v4.1）：连点第 3 下。上一版这里只切了个 success 脸，看不出"烦"。
+     现在鼓脸、左右甩两下、冒一团💢；冷却 8s 内还戳就背过身去不理人 3s。
+     计数直接复用连点的 combo（见 click），不再另起一套 —— 同一根手指不该被两套计数器各数一遍。 */
+  let annoyedCd = 0, annoyedBackT = 0;
+  function petAnnoyed(){
+    const now = Date.now();
+    if(now < annoyedCd){
+      say(t('哼'), false);
+      setView('back');
+      clearTimeout(annoyedBackT);
+      annoyedBackT = setTimeout(()=>{ if(st === 'idle') setView('front'); }, 3000);
+      return;
+    }
+    annoyedCd = now + 8000;
+    pet.classList.add('annoyed');
+    setTimeout(()=>pet.classList.remove('annoyed'), 1600);
+    spawn('up', {left:'64%', top:'8%', color:'#D98C96', fontSize:'17px'}, 1400, '💢');
+    say(fishLine([t('别戳了'), t('再戳就咬你'), t('你这是手痒？')]), false);
+  }
   function petStretch(){ pet.classList.add('stretch'); setTimeout(()=>pet.classList.remove('stretch'), 920); }
   function petSwayAct(){ pet.classList.add('swayact'); setTimeout(()=>pet.classList.remove('swayact'), 820); }
   function petIdleAction(){
@@ -816,27 +893,39 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       if(below + ph <= innerHeight - 6) foodPanel.style.top = below + 'px';
     }
   }
-  function feedFish(f){
+  /* 吃东西（v4.1）：原来是 820ms 的整只上下抖三下，看着像"打了个嗝"。
+     改成三段：端碗（420ms，食物从头顶落到嘴前）→ 扒饭（560ms，碗挡住半张脸，
+     四颗米粒往外蹦）→ 满足（420ms，闭眼、往后一仰、蹦一下）。
+     三帧（eat-1/2/3）还没画，先用 eating（咀嚼）与 eat-done（满足）两个类顶；
+     帧到位后把 eating 拆成 eating-1/2/3 即可，节奏不用动。 */
+  let eatBusy = false;
+  function petEat(food, isRice){
+    if(eatBusy) return;
+    eatBusy = true;
     wake();
     pet.classList.add('eating');
-    setTimeout(()=>pet.classList.remove('eating'), 820);
-    spawn('food', {left:'46%', top:'2%', fontSize:'20px'}, 900, f);
+    if(food) spawn('food', {left:'46%', top:'2%', fontSize:'20px'}, 900, food);
+    say(t('啊——'), true);
+    // 扒饭：米粒从碗边蹦出来（白饭才有，别的食物是一点点碎屑）
     setTimeout(()=>{
-      say(fishLine(FISH_FOOD[f] || [t('好吃！')]));
-      if(st === 'idle') petHop();
+      const bits = isRice ? 4 : 2;
+      for(let i=0;i<bits;i++){
+        spawn('conf', {left:(42+i*4)+'%', top:'34%', background:'#F1E7D6', width:'4px', height:'4px',
+          '--cx':((Math.random()*30)-15)+'px', '--cr':'0deg', animationDuration:'.6s'}, 700);
+      }
     }, 420);
-  }
-  function feedRice(){
-    wake();
-    pet.classList.add('eating');
-    setTimeout(()=>pet.classList.remove('eating'), 820);
-    spawn('food', {left:'46%', top:'2%', fontSize:'20px'}, 900, '🍚');
     setTimeout(()=>{
-      say(t('这碗白饭我吃啦，谢谢你 🍚'));
+      pet.classList.remove('eating');
+      pet.classList.add('eat-done');
+      setTimeout(()=>pet.classList.remove('eat-done'), 640);
+      say(isRice ? t('这碗白饭我吃啦，谢谢你 🍚') : fishLine(FISH_FOOD[food] || [t('好吃！')]), false);
       if(st === 'idle') petHop();
-      if(!REDUCED) confetti(6);
-    }, 420);
+      if(isRice && !REDUCED) confetti(6);
+      eatBusy = false;
+    }, 1400);
   }
+  function feedFish(f){ petEat(f, false); }
+  function feedRice(){ petEat('🍚', true); }
   foodPanel.addEventListener('click', e=>{
     const btn = e.target.closest && e.target.closest('[data-food]'); if(!btn) return;
     const f = btn.getAttribute('data-food');
@@ -909,7 +998,8 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(pet.classList.contains('min')){ pet.classList.remove('min'); say(t('我回来啦')); return; }
     if(pet.dataset.dragged==='1'){ pet.dataset.dragged=''; return; }
     if(pet.dataset.pat==='1'){ pet.dataset.pat=''; return; }
-    if(st==='sleep'){ wake(true); return; }
+    if(waking) return;   // 这一下按下时已经在醒了：别再算成"一秒内第二下"，否则每回都喊"醒了醒了"
+    if(st==='sleep'){ wake(); return; }
     if(st==='confirm'){
       // 已收口的 confirm 不该再 toggle 出一张 mcCb=null 的空卡（按钮点了没反应）
       if(mcCb) minicard.classList.toggle('show'); else aiOpen();
@@ -934,7 +1024,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
        换成看得见的东西。原来这里只是 return，连点除了开抽屉什么反应都没有。 */
     if(pendingOpen){ clearTimeout(pendingOpen); pendingOpen = null; }
     if(combo === 2){ say(fishLine(FISH_REACT)); notes(1); return; }
-    if(combo === 3){ if(st === 'idle') setSt('success'); say(t('嗯？一直点我干嘛👀')); return; }
+    if(combo === 3){ petAnnoyed(); return; }
     if(combo === 5){ say(fishLine(FISH_REACT)); if(!REDUCED){ confetti(6); notes(1); } return; }
     if(combo === 8){ enterDizzy(); return; }
     if(combo === 10){ if(!REDUCED){ confetti(10); } }
@@ -1015,6 +1105,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   (function idleLoop(){ setTimeout(()=>{ idleBehavior(); idleLoop(); }, 8000+Math.random()*8000); })();
 
   /* ---------- 打瞌睡 ---------- */
+  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, lastWakeAt = 0;
   function armSleep(){
     clearTimeout(sleepTimer); clearInterval(zzzT);
     if(REDUCED) return;
@@ -1023,40 +1114,133 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       st = 'sleep';
       // 睡眠不走 setSt，这里得自己写 data-st —— 睡姿图和八帧的切格都靠它
       pet.dataset.st = 'sleep';
-      pet.classList.add('sleep'); pet.classList.remove('show-bubble');
+      /* 入睡过渡（900ms）：dozing 让站立帧先淡出、睡姿层延迟 320ms 再淡入
+         （见 app.css），看着像"矮下去躺好"，而不是原地换了一张图。 */
+      pet.classList.add('sleep','dozing');
+      pet.classList.remove('show-bubble');
+      clearTimeout(dozeT);
+      dozeT = setTimeout(()=>pet.classList.remove('dozing'), 900);
+      sleepFlipped = false; svg.style.transform = '';
       zzzT = setInterval(()=>{
-        const z = document.createElement('span'); z.className='zzz'; z.textContent='z';
+        const z = document.createElement('span'); z.className='zzz'; z.textContent = Math.random() < .2 ? 'Z' : 'z';
         // 两张睡姿都是左侧躺，z 从脑袋那边冒出来，不再按站姿的中上位置
         z.style.left = (12+Math.random()*12)+'%'; z.style.top = '34%';
         z.style.fontSize = (11+Math.random()*7)+'px';
         fx.appendChild(z); setTimeout(()=>z.remove(), 2500);
       }, 1800);
+      armRoll();
     }, 30000);
   }
-  function wake(force){
-    if(st==='sleep'){
-      st='idle'; pet.dataset.st = 'idle'; pet.classList.remove('sleep');
-      clearInterval(zzzT);
-      notes(1); say(t('唔…醒了'));
+  /* 翻身（v4.1）：两形态各只有**一张**睡姿，没有 B 帧。所以不换图，翻的是整个 svg：
+     scaleX 从 1 过渡到 -1，中间必然经过 0 —— 压扁、翻过去、再展开，看起来就是真的翻了个身。
+     过渡 0.5s 写在 #petSvg 的 transition 上，和拖拽的倾斜共用同一个属性（拖拽时会临时置 none）。 */
+  function armRoll(){
+    clearTimeout(rollT);
+    rollT = setTimeout(()=>{
+      if(st !== 'sleep') return;
+      sleepFlipped = !sleepFlipped;
+      // 带上 --pet-scale：inline transform 会盖掉 CSS 里那条 scale(...)，翻身时不能把整体倍率弄丢
+      svg.style.transform = (sleepFlipped ? 'scaleX(-1) ' : '') + 'scale(var(--pet-scale,1))';
+      armRoll();
+    }, 45000 + Math.random()*25000);
+  }
+  /* 唤醒（v4.1）：900ms 四拍 —— 抽一下 → 亮眼 → 撑起来 → 站好。
+     睁眼帧和坐起帧还没画（P5），这里先用睡姿抬高 2px + 提亮冒充"撑起来"；
+     帧到位后只改 .waking-up 的 CSS，这段 JS 不用动。 */
+  function wake(){
+    const now = Date.now();
+    // 一秒内被碰第二次：不再慢慢醒，直接"惊醒"
+    if(st === 'sleep' && waking && now - lastWakeAt < 1200){
+      lastWakeAt = now;
+      finishWake(true);
+      return;
     }
+    if(st === 'sleep' && !waking){
+      lastWakeAt = now;
+      waking = true;
+      clearInterval(zzzT); clearTimeout(rollT); clearTimeout(dozeT);
+      /* 已经飘出来的 z 得当场抹掉：它们各有 2.5s 生命期，只 clearInterval 的话，
+         睁眼那一拍脸上还挂着两三个 z，像没醒干净。 */
+      fx.querySelectorAll('.zzz').forEach(n=>n.remove());
+      pet.classList.remove('dozing');
+      pet.classList.add('waking');
+      svg.style.transform = '';            // 翻身留下的镜像要先归位，否则站起来是反的
+      sleepFlipped = false;
+      const late = isLateNight();
+      clearTimeout(wakeT); clearTimeout(wakeT2);
+      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-up'); }, 150);
+      wakeT2 = setTimeout(()=>{
+        if(st === 'sleep') finishWake(false, late);
+      }, 780);
+      return;
+    }
+    armSleep();      // 醒着时的任何交互，只把睡眠计时往后推
+  }
+  function finishWake(twice, late){
+    clearTimeout(wakeT); clearTimeout(wakeT2);
+    if(st === 'sleep'){
+      st = 'idle'; pet.dataset.st = 'idle';
+      pet.classList.remove('sleep','waking','waking-up','dozing');
+      pet.classList.add('wake-in');
+      setTimeout(()=>pet.classList.remove('wake-in'), 300);
+      notes(1);
+      if(twice) say(t('醒了醒了'));
+      else if(late) say(t('……几点了'));
+      else say(t('唔…醒了'));
+    }
+    waking = false;
     armSleep();
+  }
+  function isLateNight(){
+    const h = new Date().getHours();
+    return h >= 23 || h < 6;
   }
   armSleep();
 
-  /* ---------- 摸头 ---------- */
-  let petTimer = null, headCd = 0;
-  pet.addEventListener('pointermove', e=>{
-    if(st!=='idle'||REDUCED) return;
+  /* ---------- 摸头（v4.1）：要"真的在揉"，不是指针蹭一下 ----------
+     旧实现只要指针在头部区域移动就说话，摸一次和摸十次看起来一样。
+     现在要求：3 次方向反转，或累计 90px 位移，才算在揉。 */
+  let headCd = 0, headDir = 0, headRev = 0, headDx = 0, headLastX = null, headPatT = 0;
+  const HEAD_ZONE = 0.42;
+  function inHeadZone(e){
     const r = pet.getBoundingClientRect();
-    if(e.clientY - r.top < r.height*0.42){   // 指针悬在鱼头附近
-      clearTimeout(petTimer);
-      const now = Date.now();
-      if(now > headCd){                       // 6s 冷却，防刷屏
-        headCd = now + 6000;
-        notes(1); say(fishLine(FISH_REACT));
+    return e.clientY - r.top < r.height * HEAD_ZONE && e.clientX >= r.left - 6 && e.clientX <= r.right + 6;
+  }
+  function petPat(){
+    const now = Date.now();
+    pet.classList.add('petting');
+    setTimeout(()=>pet.classList.remove('petting'), 1200);
+    for(let i=0;i<3;i++) spawn('up', {left:(36+Math.random()*28)+'%', top:'18%', color:'#D79AA6', fontSize:'17px', animationDelay:(i*.18)+'s'}, 1700, '♡');
+    if(now - headPatT < 4000){
+      // 连着揉第二次就是骚扰了：收手
+      say(t('够了啊'), false);
+      headCd = now + 8000;
+      pet.classList.add('annoyed');
+      setTimeout(()=>pet.classList.remove('annoyed'), 900);
+    }else{
+      say(fishLine(FISH_REACT), false);
+      headCd = now + 2000;
+    }
+    headPatT = now;
+    armSleep();        // 被摸也算"有人在"，睡眠计时往后推
+  }
+  pet.addEventListener('pointermove', e=>{
+    if(REDUCED) return;
+    if(st !== 'idle' || !inHeadZone(e)){ headLastX = null; headRev = 0; headDx = 0; return; }
+    const now = Date.now();
+    if(headLastX != null){
+      const dx = e.clientX - headLastX;
+      if(Math.abs(dx) >= 6){
+        const dir = dx > 0 ? 1 : -1;
+        if(headDir && dir !== headDir) headRev++;
+        headDir = dir; headDx += Math.abs(dx);
       }
     }
+    headLastX = e.clientX;
+    if(now < headCd) return;
+    if(headRev >= 3 || headDx >= 90){ headRev = 0; headDx = 0; petPat(); }
   });
+  pet.addEventListener('pointerleave', ()=>{ headLastX = null; headRev = 0; headDx = 0; });
 
   /* ---------- 拖拽挪位（位置记忆） ---------- */
   let drag=null, lastX=0, lastT=0, dragVX=0;
@@ -1071,6 +1255,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
        只有按在桌宠本体（SVG / 空白处）上才启用拖拽与指针捕获。 */
     if(e.target && e.target.closest &&
        e.target.closest('.pet-mc, .pet-badge, .pet-tip, .pet-food, .pet-ctx')) return;
+    if(st === 'sleep'){ wake(); return; }   // 睡着时按一下只是叫醒，别顺手把鱼拖走
     wake();
     const r = pet.getBoundingClientRect();
     pet.style.left = r.left+'px'; pet.style.top = r.top+'px';
