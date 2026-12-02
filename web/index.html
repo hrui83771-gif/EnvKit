@@ -628,16 +628,12 @@
   #pet[data-st="sleep"] #pet-whale-back{opacity:0}
   #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
   #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
-  /* 迈步：侧身两张图按步频交替（一张 19° 一张 -13° 的腿）。
-     step-end 让切换是硬切，不做淡入淡出 —— 淡化会看起来像两张图在呼吸，不像迈步。 */
-  #pet.walking.view-side #pet-img-side{animation:petStepA var(--step-dur,.42s) step-end infinite}
-  #pet.walking.view-side #pet-img-side2{opacity:1;animation:petStepB var(--step-dur,.42s) step-end infinite}
-  /* 迈步两帧靠 opacity 硬切，行走期间必须关掉 .pet-view 的 0.16s 淡入：
-     淡入和关键帧同时作用于同一个 opacity，起步那一两帧会出现两张都半透明的中间态。 */
-  #pet.walking.view-side #pet-img-side,
-  #pet.walking.view-side #pet-img-side2{transition:none}
-  @keyframes petStepA{0%,49.9%{opacity:1}50%,100%{opacity:0}}
-  @keyframes petStepB{0%,49.9%{opacity:0}50%,100%{opacity:1}}
+  /* 走路只留一张侧身帧。
+     原来用 petStepA/B 硬切两帧，但第二帧是从第一帧「切下腿绕髋部旋转」拼出来的：
+     切口的边缘没修，原腿的残段还留在画面里，交替时裙子下面就露出三条腿
+     （截图证据：.gotmp/legs-compare.png 中间那张）。
+     腿的"动"交给 petWalk 的起伏 + 摆动，身体只有一张图，不可能再冒出多一条腿。 */
+  #pet.walking.view-side #pet-img-side{opacity:1}
   /* 二形态不切腿（精细立绘一对腿拆开就断），走路改成克制的起伏：
      一形态那套 ±3.5° / 7px 是给 Q 版小短腿配的，套在成人体上像在弹跳。 */
   #pet[data-form="whale"].walking #pet-float{animation:petWalkWhale var(--step-dur,.42s) ease-in-out infinite}
