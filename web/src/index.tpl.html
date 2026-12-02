@@ -1613,6 +1613,14 @@
         <image id="pet-img-sit" class="pet-act" x="16" y="42" width="108" height="108" preserveAspectRatio="none" href="/pet/fish-sit-up.webp"/>
         <image id="pet-whale-eyes" class="pet-act" x="2" y="42" width="136" height="168" preserveAspectRatio="none" href="/pet/whale-eyes-open.webp"/>
         <image id="pet-whale-sit" class="pet-act" x="13.4" y="60" width="113.2" height="150" preserveAspectRatio="none" href="/pet/whale-sit-up.webp"/>
+        <!-- 醒来第 4 拍（v4.4）：坐起来先揉眼睛、打个哈欠，再站起来。
+             原来"坐起 → 站好"之间是空的，中间那一拍只有 400ms，看着像卡了一下。 -->
+        <image id="pet-img-rub" class="pet-act" x="10" y="40" width="108" height="108" preserveAspectRatio="none" href="/pet/fish-rub-eye.webp"/>
+        <image id="pet-whale-rub" class="pet-act" x="10" y="58" width="113.2" height="150" preserveAspectRatio="none" href="/pet/whale-rub-eye.webp"/>
+        <!-- 吃饭第 2.5 拍（v4.4）：抬头咽下、腮帮鼓着嚼，嘴角挂两粒饭。
+             只有"低头扒饭"和"闭眼笑"两张时，一口饭从嘴里到咽下之间是没有动作的。 -->
+        <image id="pet-img-chew" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-chew.webp"/>
+        <image id="pet-whale-chew" class="pet-act" x="33.4" y="0" width="73.2" height="210" preserveAspectRatio="none" href="/pet/whale-chew.webp"/>
         <!-- 拖拽：被拎起来的姿态（双脚离地、重心下垂、表情失真）。
              松手落地后切回站立帧；左右镜像跟着 #pet-flip，不用第二张素材。 -->
         <image id="pet-img-drag" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-drag.webp"/>
