@@ -615,6 +615,19 @@
   #pet[data-form="whale"].view-side #pet-whale-side{opacity:1}
   #pet[data-form="whale"].view-back #pet-whale{opacity:0}
   #pet[data-form="whale"].view-back #pet-whale-back{opacity:1}
+  /* 睡姿：两形态各一张专属图。睡眠不走 setSt，靠 data-st="sleep" 这一条线兜住，
+     否则会一直用 idle 那张站着打盹。排除规则写在前面，命中规则用双属性压过它。 */
+  #pet[data-form="fish"] #pet-whale-sleep{opacity:0}
+  #pet[data-form="whale"] #pet-img-sleep{opacity:0}
+  #pet[data-st="sleep"] #pet-win,
+  #pet[data-st="sleep"] #pet-img-side,
+  #pet[data-st="sleep"] #pet-img-side2,
+  #pet[data-st="sleep"] #pet-img-back,
+  #pet[data-st="sleep"] #pet-whale,
+  #pet[data-st="sleep"] #pet-whale-side,
+  #pet[data-st="sleep"] #pet-whale-back{opacity:0}
+  #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
+  #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
   /* 迈步：侧身两张图按步频交替（一张 19° 一张 -13° 的腿）。
      step-end 让切换是硬切，不做淡入淡出 —— 淡化会看起来像两张图在呼吸，不像迈步。 */
   #pet.walking.view-side #pet-img-side{animation:petStepA var(--step-dur,.42s) step-end infinite}
@@ -4836,6 +4849,10 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
         <image id="pet-whale" class="pet-view pet-whale" x="33.4" y="0" width="73.2" height="210" preserveAspectRatio="none" href="/pet/whale-front.webp"/>
         <image id="pet-whale-side" class="pet-view pet-whale-v" x="34.9" y="0" width="70.3" height="210" preserveAspectRatio="none" href="/pet/whale-side.webp"/>
         <image id="pet-whale-back" class="pet-view pet-whale-v" x="36.3" y="0" width="67.4" height="210" preserveAspectRatio="none" href="/pet/whale-back.webp"/>
+        <!-- 睡姿：两形态各有一张专属图，躺下比站着矮，y 已按各自高度贴底。
+             一形态抱着小鲸鱼蜷成一团，二形态侧躺把长发铺开。 -->
+        <image id="pet-img-sleep" class="pet-view" x="6" y="53" width="128" height="97" preserveAspectRatio="none" href="/pet/fish-sleep.webp"/>
+        <image id="pet-whale-sleep" class="pet-view" x="2" y="42" width="136" height="168" preserveAspectRatio="none" href="/pet/whale-sleep.webp"/>
       </g>
     </g>
   </svg>
@@ -12143,18 +12160,21 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     sleepTimer = setTimeout(()=>{
       if(st!=='idle' || Object.keys(tasks).length) return;
       st = 'sleep';
+      // 睡眠不走 setSt，这里得自己写 data-st —— 睡姿图和八帧的切格都靠它
+      pet.dataset.st = 'sleep';
       pet.classList.add('sleep'); pet.classList.remove('show-bubble');
       zzzT = setInterval(()=>{
         const z = document.createElement('span'); z.className='zzz'; z.textContent='z';
-        z.style.left = (55+Math.random()*14)+'%'; z.style.top = '18%';
+        // 两张睡姿都是左侧躺，z 从脑袋那边冒出来，不再按站姿的中上位置
+        z.style.left = (12+Math.random()*12)+'%'; z.style.top = '34%';
         z.style.fontSize = (11+Math.random()*7)+'px';
         fx.appendChild(z); setTimeout(()=>z.remove(), 2500);
       }, 1800);
-    }, 45000);
+    }, 30000);
   }
   function wake(force){
     if(st==='sleep'){
-      st='idle'; pet.classList.remove('sleep');
+      st='idle'; pet.dataset.st = 'idle'; pet.classList.remove('sleep');
       clearInterval(zzzT);
       notes(1); say(t('唔…醒了'));
     }

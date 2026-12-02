@@ -609,6 +609,19 @@
   #pet[data-form="whale"].view-side #pet-whale-side{opacity:1}
   #pet[data-form="whale"].view-back #pet-whale{opacity:0}
   #pet[data-form="whale"].view-back #pet-whale-back{opacity:1}
+  /* 睡姿：两形态各一张专属图。睡眠不走 setSt，靠 data-st="sleep" 这一条线兜住，
+     否则会一直用 idle 那张站着打盹。排除规则写在前面，命中规则用双属性压过它。 */
+  #pet[data-form="fish"] #pet-whale-sleep{opacity:0}
+  #pet[data-form="whale"] #pet-img-sleep{opacity:0}
+  #pet[data-st="sleep"] #pet-win,
+  #pet[data-st="sleep"] #pet-img-side,
+  #pet[data-st="sleep"] #pet-img-side2,
+  #pet[data-st="sleep"] #pet-img-back,
+  #pet[data-st="sleep"] #pet-whale,
+  #pet[data-st="sleep"] #pet-whale-side,
+  #pet[data-st="sleep"] #pet-whale-back{opacity:0}
+  #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
+  #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
   /* 迈步：侧身两张图按步频交替（一张 19° 一张 -13° 的腿）。
      step-end 让切换是硬切，不做淡入淡出 —— 淡化会看起来像两张图在呼吸，不像迈步。 */
   #pet.walking.view-side #pet-img-side{animation:petStepA var(--step-dur,.42s) step-end infinite}

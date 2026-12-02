@@ -994,18 +994,21 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     sleepTimer = setTimeout(()=>{
       if(st!=='idle' || Object.keys(tasks).length) return;
       st = 'sleep';
+      // 睡眠不走 setSt，这里得自己写 data-st —— 睡姿图和八帧的切格都靠它
+      pet.dataset.st = 'sleep';
       pet.classList.add('sleep'); pet.classList.remove('show-bubble');
       zzzT = setInterval(()=>{
         const z = document.createElement('span'); z.className='zzz'; z.textContent='z';
-        z.style.left = (55+Math.random()*14)+'%'; z.style.top = '18%';
+        // 两张睡姿都是左侧躺，z 从脑袋那边冒出来，不再按站姿的中上位置
+        z.style.left = (12+Math.random()*12)+'%'; z.style.top = '34%';
         z.style.fontSize = (11+Math.random()*7)+'px';
         fx.appendChild(z); setTimeout(()=>z.remove(), 2500);
       }, 1800);
-    }, 45000);
+    }, 30000);
   }
   function wake(force){
     if(st==='sleep'){
-      st='idle'; pet.classList.remove('sleep');
+      st='idle'; pet.dataset.st = 'idle'; pet.classList.remove('sleep');
       clearInterval(zzzT);
       notes(1); say(t('唔…醒了'));
     }
