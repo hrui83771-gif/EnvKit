@@ -628,6 +628,14 @@
   #pet[data-st="sleep"] #pet-whale-back{opacity:0}
   #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
   #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
+  /* 拖拽：整身换成"被拎起来"的姿态。
+     特异性必须压过上面的 .view-side 规则（拖动时 JS 仍会调 setView('side')），
+     所以这里多带一级 #petSvg。transition 一并关掉，避免切帧瞬间两张都半透明。 */
+  #pet.dragging #petSvg .pet-view{opacity:0;transition:none}
+  #pet[data-form="fish"].dragging #petSvg #pet-img-drag{opacity:1}
+  #pet[data-form="whale"].dragging #petSvg #pet-whale-drag{opacity:1}
+  /* 脚离地：影子跟着缩小、变淡，落地再回来 */
+  #pet.dragging .pshadow{opacity:.22;transform:scale(.62);animation:none}
   /* 走路只留一张侧身帧。
      原来用 petStepA/B 硬切两帧，但第二帧是从第一帧「切下腿绕髋部旋转」拼出来的：
      切口的边缘没修，原腿的残段还留在画面里，交替时裙子下面就露出三条腿
@@ -4843,6 +4851,10 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
              一形态抱着小鲸鱼蜷成一团，二形态侧躺把长发铺开。 -->
         <image id="pet-img-sleep" class="pet-view" x="6" y="53" width="128" height="97" preserveAspectRatio="none" href="/pet/fish-sleep.webp"/>
         <image id="pet-whale-sleep" class="pet-view" x="2" y="42" width="136" height="168" preserveAspectRatio="none" href="/pet/whale-sleep.webp"/>
+        <!-- 拖拽：被拎起来的姿态（双脚离地、重心下垂、表情失真）。
+             松手落地后切回站立帧；左右镜像跟着 #pet-flip，不用第二张素材。 -->
+        <image id="pet-img-drag" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-drag.webp"/>
+        <image id="pet-whale-drag" class="pet-view pet-whale-v" x="34.9" y="0" width="70.3" height="210" preserveAspectRatio="none" href="/pet/whale-drag.webp"/>
       </g>
     </g>
   </svg>
@@ -4858,6 +4870,10 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
     <button data-act="hide"><span class="ek" data-ek-icon="minimize-2" data-ek-size="15"></span>收起一会儿</button>
     <button data-act="say"><span class="ek" data-ek-icon="message-circle" data-ek-size="15"></span>听我说一句</button>
     <button data-act="weather" id="pet-act-weather" hidden><span class="ek" data-ek-icon="cloud-sun" data-ek-size="15"></span>查看天气</button>
+  </div>
+  <div class="pet-ctx-grp">
+    <button data-act="tone-work" id="pet-act-tone-work"><span class="ek" data-ek-icon="briefcase" data-ek-size="15"></span>工作语气</button>
+    <button data-act="tone-play" id="pet-act-tone-play"><span class="ek" data-ek-icon="sparkles" data-ek-size="15"></span>玩耍语气</button>
   </div>
   <div class="pet-ctx-grp">
     <button data-act="check"><span class="ek" data-ek-icon="refresh-cw" data-ek-size="15"></span>立即检测</button>
@@ -5730,6 +5746,7 @@ window.EKAvatarWait = function(host, text){
 const EK_ICONS = {
   "activity": "<path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\" />",
   "arrow-right": "<path d=\"M5 12h14\" /><path d=\"m12 5 7 7-7 7\" />",
+  "briefcase": "<path d=\"M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16\" /><rect width=\"20\" height=\"14\" x=\"2\" y=\"6\" rx=\"2\" />",
   "check": "<path d=\"M20 6 9 17l-5-5\" />",
   "chevron-down": "<path d=\"m6 9 6 6 6-6\" />",
   "chevron-right": "<path d=\"m9 18 6-6-6-6\" />",
@@ -5751,6 +5768,7 @@ const EK_ICONS = {
   "search": "<circle cx=\"11\" cy=\"11\" r=\"8\" /><path d=\"m21 21-4.3-4.3\" />",
   "settings": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\" /><circle cx=\"12\" cy=\"12\" r=\"3\" />",
   "shield-check": "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\" /><path d=\"m9 12 2 2 4-4\" />",
+  "sparkles": "<path d=\"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\" /><path d=\"M20 3v4\" /><path d=\"M22 5h-4\" /><path d=\"M4 17v2\" /><path d=\"M5 18H3\" />",
   "terminal": "<polyline points=\"4 17 10 11 4 5\" /><line x1=\"12\" x2=\"20\" y1=\"19\" y2=\"19\" />",
   "upload": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /><polyline points=\"17 8 12 3 7 8\" /><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\" />",
   "cloud-sun": "<path d=\"M12 2v2\" /> <path d=\"m4.93 4.93 1.41 1.41\" /> <path d=\"M20 12h2\" /> <path d=\"m19.07 4.93-1.41 1.41\" /> <path d=\"M15.947 12.65a4 4 0 0 0-5.925-4.128\" /> <path d=\"M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z\" />",
@@ -11567,8 +11585,35 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(act==='aierr'){ aiAnalyzeError(); }
     if(act==='tricks'){ say(t('连点 5 次我会回嘴，10 次撒花，15 次看我喷水；双击投喂，右键能换模式，按住 1.5 秒摸头，拖着我甩会晕'), true); }
     if(act==='drawer'){ aiOpen(); }
+    if(act==='tone-work'){ petSetTone('work'); }
+    if(act==='tone-play'){ petSetTone('play'); }
     if(act==='check'){ fetch('/api/check',{method:'POST'}); setSt('busy'); say(t('正在检测…'), true); }
   });
+  /* ---------- 语气模式（工作 / 玩耍） ----------
+     只影响 AI 怎么说话：工具、权限、确认卡全部不变（后端见 ai_pet_tone.go）。
+     模式存在服务端 pet.mode，不放 localStorage —— AI 在 Go 侧读配置，
+     两边必须是同一份，否则会出现"菜单显示玩耍、回复还是正经"的错位。 */
+  let aiTone = 'work';
+  function petPaintTone(){
+    const w = el('pet-act-tone-work'), p = el('pet-act-tone-play');
+    // 复用菜单里既有的 .cur 高亮（另一个「形态/大小」分组也是这么标的）
+    if(w) w.classList.toggle('cur', aiTone !== 'play');
+    if(p) p.classList.toggle('cur', aiTone === 'play');
+  }
+  function petSetTone(m){
+    aiTone = (m === 'play') ? 'play' : 'work';
+    petPaintTone();
+    fetch('/api/pet/config', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ mode: aiTone })
+    }).catch(()=>{});
+    say(aiTone === 'play' ? t('行吧。从现在起，本鱼说话就这样了。') : t('切回来了。刚才那些话别当真。'));
+  }
+  fetch('/api/pet/config').then(r=>r.json()).then(c=>{
+    aiTone = (c && c.mode === 'play') ? 'play' : 'work';
+    petPaintTone();
+  }).catch(()=>{});
+
   function petHome(){
     pet.style.left=''; pet.style.top=''; pet.style.right=''; pet.style.bottom='';
     setView('front'); setFacing(false); petReadPos();
@@ -12212,8 +12257,13 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
     if(Math.hypot(dx,dy)>4){ drag.moved=true; pet.classList.add('dragging'); clearTimeout(patT); }
     if(drag.moved){
-      pet.style.left=(parseFloat(pet.style.left)+ (e.clientX-drag.x))+'px';
-      pet.style.top=(parseFloat(pet.style.top)+ (e.clientY-drag.y))+'px';
+      /* 先夹住再写：原来直接加减位移，甩到屏幕外就整只不见了（松手才夹回来，
+         拖动过程中人是懵的）。留 35%/65% 在视口内，最多探出半个身子。 */
+      const pw = pet.offsetWidth, ph = pet.offsetHeight;
+      const nx = parseFloat(pet.style.left) + (e.clientX - drag.x);
+      const ny = parseFloat(pet.style.top) + (e.clientY - drag.y);
+      pet.style.left = Math.max(-pw * 0.35, Math.min(innerWidth - pw * 0.65, nx)) + 'px';
+      pet.style.top = Math.max(-ph * 0.15, Math.min(innerHeight - ph * 0.55, ny)) + 'px';
       setView('side'); setFacing(e.clientX >= drag.x ? true : false);   // 拖拽侧身朝向拖动方向（原版行为）
       drag.x=e.clientX; drag.y=e.clientY;
       const now = performance.now(), vx=(e.clientX-lastX)/Math.max(now-lastT,1);
@@ -12252,6 +12302,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       if(Math.random() < .5) say(fishLine(FISH_DRAG));     // 原版：松手 50% 概率说一句
       try{ localStorage.setItem('ek-pet-pos', JSON.stringify({x:pet.style.left, y:pet.style.top})); }catch(_){}
       dragVX = 0;
+      /* 落地：和行走停稳共用一套压缩回弹，时长按拖动幅度算不了，固定 220ms 够用 */
+      pet.classList.add('land');
+      setTimeout(()=>pet.classList.remove('land'), 220);
     }
     pet.classList.remove('dragging');
     drag=null;

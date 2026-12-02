@@ -67,15 +67,25 @@ func aiRepairUserText(msgs []aiMsg) string {
 	return ""
 }
 
-// aiSystemPromptForTurn 只在恢复回合追加固定后缀。
+// aiSystemPromptForTurn 只在恢复回合追加固定后缀；玩耍模式再追加语气层与状态。
 //
 // `repair` 由调用方在进入循环前算一次，并在这个回合的所有上游请求里复用；
 // 不能每轮按“最后一条 user”重算——工具结果也是 user 角色，会让后缀忽有忽无，
 // 那样反而是每轮换开头，把缓存打散。
+//
+// 拼接顺序固定：L0 基础提示 → L1 语气 → 恢复指令 → L4 运行时状态 → 语言指令。
+// work 模式下第一段之后什么都不加，和 v3.9 的字节完全一致（有测试锁）。
 func aiSystemPromptForTurn(repair bool, lang string) string {
+	mode := petAIMode()
 	p := aiSystemPrompt
+	if mode == "play" {
+		p += aiPetPlayTone
+	}
 	if repair {
 		p += "\n" + aiRepairDirective
+	}
+	if mode == "play" {
+		p += petStateDirective()
 	}
 	return p + aiLangDirective(lang)
 }

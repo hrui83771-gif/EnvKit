@@ -1,0 +1,142 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// 玩耍模式 P0 的三条验收：work 前缀逐字节不变、play = work + 语气 + 状态、
+// 两种模式的工具清单完全一致。任何一条破了，这个功能都会伤到本来的工作流。
+
+func TestPetToneWorkPrefixUnchanged(t *testing.T) {
+	withPetCfg(t, PetConfig{})
+	if got := petAIMode(); got != "work" {
+		t.Fatalf("空配置应落到 work，得到 %q", got)
+	}
+
+	// 普通轮：必须和 v3.9 的拼接结果逐字节相同，否则全量用户的缓存被打冷
+	if got, want := aiSystemPromptForTurn(false, "zh"), aiSystemPrompt+aiLangDirective("zh"); got != want {
+		t.Fatalf("work 普通轮 system 变了\n got len=%d\nwant len=%d", len(got), len(want))
+	}
+	// 恢复轮
+	wantRepair := aiSystemPrompt + "\n" + aiRepairDirective + aiLangDirective("en")
+	if got := aiSystemPromptForTurn(true, "en"); got != wantRepair {
+		t.Fatalf("work 恢复轮 system 变了\n got len=%d\nwant len=%d", len(got), len(wantRepair))
+	}
+	// 老配置里 mode 写成别的值，也不能自己变成玩耍语气
+	withPetCfg(t, PetConfig{Mode: "PLAY?"})
+	if got := petAIMode(); got != "work" {
+		t.Fatalf("非法 mode 应回退 work，得到 %q", got)
+	}
+}
+
+func TestPetTonePlayAppends(t *testing.T) {
+	withPetCfg(t, PetConfig{Mode: "play"})
+	if got := petAIMode(); got != "play" {
+		t.Fatalf("play 没生效，得到 %q", got)
+	}
+
+	got := aiSystemPromptForTurn(false, "zh")
+	if !strings.HasPrefix(got, aiSystemPrompt) {
+		t.Fatal("play 模式必须复用同一段基础提示做前缀")
+	}
+	if !strings.Contains(got, aiPetPlayTone) {
+		t.Fatal("play 模式缺语气层")
+	}
+	if !strings.Contains(got, "<pet_state>") {
+		t.Fatal("play 模式缺白饭状态")
+	}
+	// 状态块必须在语言指令之前：英文指令是靠后的强约束
+	en := aiSystemPromptForTurn(false, "en")
+	if i, j := strings.Index(en, "<pet_state>"), strings.Index(en, "IMPORTANT — LANGUAGE"); i < 0 || j < 0 || i > j {
+		t.Fatalf("状态块应位于语言指令之前（state=%d lang=%d）", i, j)
+	}
+	// 恢复轮也要带上语气，否则出错重试时突然变回正经人
+	if !strings.Contains(aiSystemPromptForTurn(true, "zh"), aiPetPlayTone) {
+		t.Fatal("恢复轮丢了语气层")
+	}
+}
+
+func TestPetToneToolsUnchanged(t *testing.T) {
+	withPetCfg(t, PetConfig{})
+	work, err1 := json.Marshal(aiToolDefsForTurn(false))
+	withPetCfg(t, PetConfig{Mode: "play"})
+	play, err2 := json.Marshal(aiToolDefsForTurn(false))
+	if err1 != nil || err2 != nil {
+		t.Fatalf("marshal: %v %v", err1, err2)
+	}
+	if string(work) != string(play) {
+		t.Fatal("两种模式的工具清单必须完全一致：玩耍模式不拆工具、不降权限")
+	}
+}
+
+func TestPetStateDirectiveNumbers(t *testing.T) {
+	withPetCfg(t, PetConfig{Mode: "play"})
+	petStatMu.Lock()
+	old := petStatData
+	petStatData = petStat{Day: petToday(), Rice: 7, Claimed: []string{"a", "b"}, Done: []string{"a", "b"}}
+	petStatMu.Unlock()
+	t.Cleanup(func() {
+		petStatMu.Lock()
+		petStatData = old
+		petStatMu.Unlock()
+	})
+
+	s := petStateDirective()
+	for _, want := range []string{"2/6", "7/20", "13 碗"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("状态块缺 %q：\n%s", want, s)
+		}
+	}
+	if !strings.Contains(s, "不许催饭") {
+		t.Fatal("状态块必须写明不许催饭，否则她会退化成要饭机器")
+	}
+}
+
+func TestPetConfigModeAPI(t *testing.T) {
+	withPetCfg(t, PetConfig{})
+
+	// GET 空值回显 work
+	rec := httptest.NewRecorder()
+	handlePetConfig(rec, httptest.NewRequest(http.MethodGet, "/api/pet/config", nil))
+	var pc PetConfig
+	if err := json.Unmarshal(rec.Body.Bytes(), &pc); err != nil {
+		t.Fatalf("GET 不是 JSON：%v", err)
+	}
+	if pc.Mode != "work" {
+		t.Fatalf("空配置应回显 work，得到 %q", pc.Mode)
+	}
+
+	// 切到 play
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/pet/config", strings.NewReader(`{"mode":"play"}`))
+	handlePetConfig(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("切 play 失败：%d %s", rec.Code, rec.Body.String())
+	}
+	if got := petAIMode(); got != "play" {
+		t.Fatalf("切完再读不是 play：%q", got)
+	}
+
+	// 非法值必须 400，且不能把已有值改坏
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/pet/config", strings.NewReader(`{"mode":"boss"}`))
+	handlePetConfig(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("非法 mode 应 400，得到 %d", rec.Code)
+	}
+	if got := petAIMode(); got != "play" {
+		t.Fatalf("非法请求把已有模式改坏了：%q", got)
+	}
+
+	// 只改天气不能把模式冲掉（*string 合并语义）
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/pet/config", strings.NewReader(`{"weather_city":"合肥"}`))
+	handlePetConfig(rec, req)
+	if got := petAIMode(); got != "play" {
+		t.Fatalf("改天气把语气模式冲掉了：%q", got)
+	}
+}

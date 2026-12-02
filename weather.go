@@ -236,6 +236,8 @@ func handlePetConfig(w http.ResponseWriter, r *http.Request) {
 		pc := cfg.Pet
 		pc.WeatherCity = effectiveWeatherCity(pc.WeatherCity)
 		cfgMu.Unlock()
+		// 空值回显成 work：界面上要能直接看到"现在是哪种语气"，而不是一片空白
+		pc.Mode = normalizePetMode(pc.Mode)
 		writeJSON(w, pc)
 		return
 	}
@@ -247,16 +249,29 @@ func handlePetConfig(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		WeatherEnabled *bool   `json:"weather_enabled"`
 		WeatherCity    *string `json:"weather_city"`
+		Mode           *string `json:"mode"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "参数错误", 400)
 		return
 	}
 
+	// 模式先校验再进锁改：非法值要原样拒绝，不能写了一半再报错。
+	if body.Mode != nil {
+		m := strings.ToLower(strings.TrimSpace(*body.Mode))
+		if m != "work" && m != "play" {
+			http.Error(w, "mode 只能是 work 或 play", 400)
+			return
+		}
+	}
+
 	cfgMu.Lock()
 	before := cfg.Pet
 	if body.WeatherEnabled != nil {
 		cfg.Pet.WeatherEnabled = *body.WeatherEnabled
+	}
+	if body.Mode != nil {
+		cfg.Pet.Mode = strings.ToLower(strings.TrimSpace(*body.Mode))
 	}
 	if body.WeatherCity != nil {
 		// 城市名允许留空（= 回到默认城市）；去掉首尾空白并限长，
@@ -271,13 +286,14 @@ func handlePetConfig(w http.ResponseWriter, r *http.Request) {
 	// 回报生效值而不是原始值：用户清空输入框时，界面上该显示
 	// "上海"（实际查询用的地方），而不是一片空白。
 	after.WeatherCity = effectiveWeatherCity(after.WeatherCity)
+	after.Mode = normalizePetMode(after.Mode)
 	saved := cfg
 	cfgMu.Unlock()
 
 	if saved.Pet != before {
 		saveExternalConfig(saved)
 		auditNow(actUser, "pet_config", "config.json", "pet",
-			resOK, fmt.Sprintf("天气=%v 城市=%q", after.WeatherEnabled, after.WeatherCity))
+			resOK, fmt.Sprintf("天气=%v 城市=%q 语气=%s", after.WeatherEnabled, after.WeatherCity, after.Mode))
 	}
 	writeJSON(w, after)
 }

@@ -411,8 +411,35 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(act==='aierr'){ aiAnalyzeError(); }
     if(act==='tricks'){ say(t('连点 5 次我会回嘴，10 次撒花，15 次看我喷水；双击投喂，右键能换模式，按住 1.5 秒摸头，拖着我甩会晕'), true); }
     if(act==='drawer'){ aiOpen(); }
+    if(act==='tone-work'){ petSetTone('work'); }
+    if(act==='tone-play'){ petSetTone('play'); }
     if(act==='check'){ fetch('/api/check',{method:'POST'}); setSt('busy'); say(t('正在检测…'), true); }
   });
+  /* ---------- 语气模式（工作 / 玩耍） ----------
+     只影响 AI 怎么说话：工具、权限、确认卡全部不变（后端见 ai_pet_tone.go）。
+     模式存在服务端 pet.mode，不放 localStorage —— AI 在 Go 侧读配置，
+     两边必须是同一份，否则会出现"菜单显示玩耍、回复还是正经"的错位。 */
+  let aiTone = 'work';
+  function petPaintTone(){
+    const w = el('pet-act-tone-work'), p = el('pet-act-tone-play');
+    // 复用菜单里既有的 .cur 高亮（另一个「形态/大小」分组也是这么标的）
+    if(w) w.classList.toggle('cur', aiTone !== 'play');
+    if(p) p.classList.toggle('cur', aiTone === 'play');
+  }
+  function petSetTone(m){
+    aiTone = (m === 'play') ? 'play' : 'work';
+    petPaintTone();
+    fetch('/api/pet/config', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ mode: aiTone })
+    }).catch(()=>{});
+    say(aiTone === 'play' ? t('行吧。从现在起，本鱼说话就这样了。') : t('切回来了。刚才那些话别当真。'));
+  }
+  fetch('/api/pet/config').then(r=>r.json()).then(c=>{
+    aiTone = (c && c.mode === 'play') ? 'play' : 'work';
+    petPaintTone();
+  }).catch(()=>{});
+
   function petHome(){
     pet.style.left=''; pet.style.top=''; pet.style.right=''; pet.style.bottom='';
     setView('front'); setFacing(false); petReadPos();
@@ -1056,8 +1083,13 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
     if(Math.hypot(dx,dy)>4){ drag.moved=true; pet.classList.add('dragging'); clearTimeout(patT); }
     if(drag.moved){
-      pet.style.left=(parseFloat(pet.style.left)+ (e.clientX-drag.x))+'px';
-      pet.style.top=(parseFloat(pet.style.top)+ (e.clientY-drag.y))+'px';
+      /* 先夹住再写：原来直接加减位移，甩到屏幕外就整只不见了（松手才夹回来，
+         拖动过程中人是懵的）。留 35%/65% 在视口内，最多探出半个身子。 */
+      const pw = pet.offsetWidth, ph = pet.offsetHeight;
+      const nx = parseFloat(pet.style.left) + (e.clientX - drag.x);
+      const ny = parseFloat(pet.style.top) + (e.clientY - drag.y);
+      pet.style.left = Math.max(-pw * 0.35, Math.min(innerWidth - pw * 0.65, nx)) + 'px';
+      pet.style.top = Math.max(-ph * 0.15, Math.min(innerHeight - ph * 0.55, ny)) + 'px';
       setView('side'); setFacing(e.clientX >= drag.x ? true : false);   // 拖拽侧身朝向拖动方向（原版行为）
       drag.x=e.clientX; drag.y=e.clientY;
       const now = performance.now(), vx=(e.clientX-lastX)/Math.max(now-lastT,1);
@@ -1096,6 +1128,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       if(Math.random() < .5) say(fishLine(FISH_DRAG));     // 原版：松手 50% 概率说一句
       try{ localStorage.setItem('ek-pet-pos', JSON.stringify({x:pet.style.left, y:pet.style.top})); }catch(_){}
       dragVX = 0;
+      /* 落地：和行走停稳共用一套压缩回弹，时长按拖动幅度算不了，固定 220ms 够用 */
+      pet.classList.add('land');
+      setTimeout(()=>pet.classList.remove('land'), 220);
     }
     pet.classList.remove('dragging');
     drag=null;

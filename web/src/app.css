@@ -622,6 +622,14 @@
   #pet[data-st="sleep"] #pet-whale-back{opacity:0}
   #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
   #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
+  /* 拖拽：整身换成"被拎起来"的姿态。
+     特异性必须压过上面的 .view-side 规则（拖动时 JS 仍会调 setView('side')），
+     所以这里多带一级 #petSvg。transition 一并关掉，避免切帧瞬间两张都半透明。 */
+  #pet.dragging #petSvg .pet-view{opacity:0;transition:none}
+  #pet[data-form="fish"].dragging #petSvg #pet-img-drag{opacity:1}
+  #pet[data-form="whale"].dragging #petSvg #pet-whale-drag{opacity:1}
+  /* 脚离地：影子跟着缩小、变淡，落地再回来 */
+  #pet.dragging .pshadow{opacity:.22;transform:scale(.62);animation:none}
   /* 走路只留一张侧身帧。
      原来用 petStepA/B 硬切两帧，但第二帧是从第一帧「切下腿绕髋部旋转」拼出来的：
      切口的边缘没修，原腿的残段还留在画面里，交替时裙子下面就露出三条腿

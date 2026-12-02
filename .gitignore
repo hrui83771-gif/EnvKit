@@ -130,3 +130,7 @@ docs/eval/real-eval/*/upstream.jsonl
 .gotmp/ai-req-*.jsonl
 docs/eval/**/ai-req-*.jsonl
 
+
+# ---------- 桌宠运行态（白饭计数 / 领饭记录，本机一份）----------
+# 它跟着玩家走，不是产品资产；入会污染别人的白饭进度。
+/pet-stat.json

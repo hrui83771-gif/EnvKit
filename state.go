@@ -177,6 +177,9 @@ type PetConfig struct {
 	// WeatherCity 城市名（wttr.in 的 location 段，支持拼音或中文，留空 = 按 IP 猜）。
 	// 建议显式填写："Shanghai" / "上海" 均可。未填时默认"上海"（见 defaultWeatherCity）。
 	WeatherCity string `json:"weather_city,omitempty"`
+	// Mode 语气模式："work"（默认，说人话）/ "play"（只换语气，权限与工具完全不变）。
+	// 空值等价 work —— 老配置文件里没有这个字段，读出来就是空，不能因此变成玩耍语气。
+	Mode string `json:"mode,omitempty"`
 }
 
 // UpdateConfig 自更新检查的行为开关（config.json 的 "update" 段，v3.4）。

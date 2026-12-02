@@ -1596,6 +1596,10 @@
              一形态抱着小鲸鱼蜷成一团，二形态侧躺把长发铺开。 -->
         <image id="pet-img-sleep" class="pet-view" x="6" y="53" width="128" height="97" preserveAspectRatio="none" href="/pet/fish-sleep.webp"/>
         <image id="pet-whale-sleep" class="pet-view" x="2" y="42" width="136" height="168" preserveAspectRatio="none" href="/pet/whale-sleep.webp"/>
+        <!-- 拖拽：被拎起来的姿态（双脚离地、重心下垂、表情失真）。
+             松手落地后切回站立帧；左右镜像跟着 #pet-flip，不用第二张素材。 -->
+        <image id="pet-img-drag" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-drag.webp"/>
+        <image id="pet-whale-drag" class="pet-view pet-whale-v" x="34.9" y="0" width="70.3" height="210" preserveAspectRatio="none" href="/pet/whale-drag.webp"/>
       </g>
     </g>
   </svg>
@@ -1611,6 +1615,10 @@
     <button data-act="hide"><span class="ek" data-ek-icon="minimize-2" data-ek-size="15"></span>收起一会儿</button>
     <button data-act="say"><span class="ek" data-ek-icon="message-circle" data-ek-size="15"></span>听我说一句</button>
     <button data-act="weather" id="pet-act-weather" hidden><span class="ek" data-ek-icon="cloud-sun" data-ek-size="15"></span>查看天气</button>
+  </div>
+  <div class="pet-ctx-grp">
+    <button data-act="tone-work" id="pet-act-tone-work"><span class="ek" data-ek-icon="briefcase" data-ek-size="15"></span>工作语气</button>
+    <button data-act="tone-play" id="pet-act-tone-play"><span class="ek" data-ek-icon="sparkles" data-ek-size="15"></span>玩耍语气</button>
   </div>
   <div class="pet-ctx-grp">
     <button data-act="check"><span class="ek" data-ek-icon="refresh-cw" data-ek-size="15"></span>立即检测</button>
