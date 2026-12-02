@@ -543,6 +543,21 @@ function aiHistSave(){
     else { localStorage.removeItem('ek-ai-hist'); }
   }catch(_){}
 }
+/* aiToneIntro(mode)：切语气时留一条"自述"在历史里。
+   为什么需要这条：系统提示里的示例离当前轮太远，模型更容易模仿**历史里真实
+   出现过的助手发言**。切模式的瞬间她说一句，之后每一轮都拿它当参照，
+   个性化不用靠每轮重新说服一遍。
+   必须同时 push 进 aiApiMessages：只要历史走过一轮，请求带的就是服务端回传的
+   真实协议历史，只写 aiMessages 的话这条根本到不了模型面前。 */
+function aiToneIntro(mode){
+  const line = mode === 'play'
+    ? '啧，行吧。从现在起本鱼说话就这样了——嘴上不客气，手上的活一件不少。\n要是不习惯，随时切回去，本鱼不稀罕。'
+    : '切回来了。刚才那些别当真，干活吧。';
+  aiAdd('ai', line, Date.now());
+  aiMessages.push({role:'assistant', content: line});
+  if(aiApiMessages.length) aiApiMessages.push({role:'assistant', content: line});
+  aiHistSave(); aiApiSave();
+}
 function aiHistRestore(){
   let h = null;
   try{ h = JSON.parse(localStorage.getItem('ek-ai-hist') || 'null'); }catch(_){}

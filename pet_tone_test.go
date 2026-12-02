@@ -140,3 +140,47 @@ func TestPetConfigModeAPI(t *testing.T) {
 		t.Fatalf("改天气把语气模式冲掉了：%q", got)
 	}
 }
+
+// TestPetPlayTemperature 玩耍模式给一点额外发散，但必须封顶、且不能盖掉显式覆盖。
+//
+// 为什么这条要单独锁：temperature 同时管工具参数生成。抬太高，路径会拼错、
+// JSON 会多一个逗号——那类错误在真机上表现为"命令跑歪了"，比语气平淡糟得多。
+func TestPetPlayTemperature(t *testing.T) {
+	withPetCfg(t, PetConfig{})
+	oldAI := cfg.AI
+	cfg.AI = &AIConfig{Temperature: 0.6}
+	t.Cleanup(func() { cfg.AI = oldAI })
+
+	temp := func(override float64) float64 {
+		t.Helper()
+		p := aiPayload(nil, nil, AIQuirk{}, override, false)
+		v, ok := p["temperature"].(float64)
+		if !ok {
+			t.Fatalf("temperature 不是 float64：%#v", p["temperature"])
+		}
+		return v
+	}
+
+	if got := temp(-1); got != 0.6 {
+		t.Fatalf("work 模式温度被改动：%v（应为 0.6，逐字节不变）", got)
+	}
+	cfg.Pet.Mode = "play"
+	if got := temp(-1); got != 0.75 {
+		t.Fatalf("play 模式应为 0.75（0.6+0.15 且封顶），实得 %v", got)
+	}
+	// 用户自己调得很高时不许再往上抬
+	cfg.AI.Temperature = 0.9
+	if got := temp(-1); got != 0.9 {
+		t.Fatalf("play 不该把 0.9 继续往上抬，实得 %v", got)
+	}
+	// 调用方显式指定的温度优先级最高（杂活模型、测试都靠它）
+	cfg.AI.Temperature = 0.6
+	if got := temp(0.2); got != 0.2 {
+		t.Fatalf("显式 tempOverride 被模式加成吞掉了：%v", got)
+	}
+	// 上游拒 temperature 的模型（TempMode=one）仍然走 1.0，不受模式影响
+	p := aiPayload(nil, nil, AIQuirk{TempMode: "one"}, -1, false)
+	if v, _ := p["temperature"].(float64); v != 1.0 {
+		t.Fatalf("TempMode=one 的模型应发 1.0，实得 %#v", p["temperature"])
+	}
+}

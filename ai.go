@@ -170,7 +170,21 @@ func aiPayload(msgs []aiMsg, tools []aiUpstreamTool, q AIQuirk, tempOverride flo
 		if tempOverride >= 0 {
 			p["temperature"] = tempOverride
 		} else {
-			p["temperature"] = ac.Temperature
+			t := ac.Temperature
+			// 玩耍模式给一点额外发散：同一套工具、同一份规则，只是嘴放开些。
+			// 封顶 0.75 —— 再往上工具参数开始写歪（路径拼错、参数多一个逗号），
+			// 而语气收益在 0.7 附近就饱和了。work 模式一字不动。
+			if petAIMode() == "play" {
+				// 只往上抬、绝不往下压：用户自己设了 0.9 就按 0.9 走，
+				// "封顶"管的是这层加成的上限，不是替用户改配置。
+				if t < 0.75 {
+					if t += 0.15; t > 0.75 {
+						t = 0.75
+					}
+				}
+				t = float64(int(t*100+0.5)) / 100 // 0.7500000000001 这种小数别发出去
+			}
+			p["temperature"] = t
 		}
 	}
 	if q.MaxTokensField == "max_completion_tokens" {

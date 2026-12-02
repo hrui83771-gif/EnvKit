@@ -434,6 +434,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       body: JSON.stringify({ mode: aiTone })
     }).catch(()=>{});
     say(aiTone === 'play' ? t('行吧。从现在起，本鱼说话就这样了。') : t('切回来了。刚才那些话别当真。'));
+    // 再往 AI 对话历史里落一条（见 60-ai.js aiToneIntro）：
+    // 桌宠气泡只是给人看的，只有当它进了 messages，后面的每一轮才会照着这个口吻写。
+    if(typeof aiToneIntro === 'function') aiToneIntro(aiTone);
   }
   fetch('/api/pet/config').then(r=>r.json()).then(c=>{
     aiTone = (c && c.mode === 'play') ? 'play' : 'work';

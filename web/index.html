@@ -11608,6 +11608,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       body: JSON.stringify({ mode: aiTone })
     }).catch(()=>{});
     say(aiTone === 'play' ? t('行吧。从现在起，本鱼说话就这样了。') : t('切回来了。刚才那些话别当真。'));
+    // 再往 AI 对话历史里落一条（见 60-ai.js aiToneIntro）：
+    // 桌宠气泡只是给人看的，只有当它进了 messages，后面的每一轮才会照着这个口吻写。
+    if(typeof aiToneIntro === 'function') aiToneIntro(aiTone);
   }
   fetch('/api/pet/config').then(r=>r.json()).then(c=>{
     aiTone = (c && c.mode === 'play') ? 'play' : 'work';
@@ -13212,6 +13215,21 @@ function aiHistSave(){
     if(slim.length){ localStorage.setItem('ek-ai-hist', JSON.stringify(slim)); }
     else { localStorage.removeItem('ek-ai-hist'); }
   }catch(_){}
+}
+/* aiToneIntro(mode)：切语气时留一条"自述"在历史里。
+   为什么需要这条：系统提示里的示例离当前轮太远，模型更容易模仿**历史里真实
+   出现过的助手发言**。切模式的瞬间她说一句，之后每一轮都拿它当参照，
+   个性化不用靠每轮重新说服一遍。
+   必须同时 push 进 aiApiMessages：只要历史走过一轮，请求带的就是服务端回传的
+   真实协议历史，只写 aiMessages 的话这条根本到不了模型面前。 */
+function aiToneIntro(mode){
+  const line = mode === 'play'
+    ? '啧，行吧。从现在起本鱼说话就这样了——嘴上不客气，手上的活一件不少。\n要是不习惯，随时切回去，本鱼不稀罕。'
+    : '切回来了。刚才那些别当真，干活吧。';
+  aiAdd('ai', line, Date.now());
+  aiMessages.push({role:'assistant', content: line});
+  if(aiApiMessages.length) aiApiMessages.push({role:'assistant', content: line});
+  aiHistSave(); aiApiSave();
 }
 function aiHistRestore(){
   let h = null;
