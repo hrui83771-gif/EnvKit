@@ -1617,10 +1617,20 @@
              原来"坐起 → 站好"之间是空的，中间那一拍只有 400ms，看着像卡了一下。 -->
         <image id="pet-img-rub" class="pet-act" x="10" y="40" width="108" height="108" preserveAspectRatio="none" href="/pet/fish-rub-eye.webp"/>
         <image id="pet-whale-rub" class="pet-act" x="10" y="58" width="113.2" height="150" preserveAspectRatio="none" href="/pet/whale-rub-eye.webp"/>
+        <!-- 跪起（v4.6）：坐和站之间原来什么都没有，切过去像瞬移。
+             这是"膝盖还在地上、身体已经往上抬"的中间姿势，高度取坐与站之间（118 / 两形态 164）。 -->
+        <image id="pet-img-rise" class="pet-act" x="13" y="32" width="114" height="118" preserveAspectRatio="none" href="/pet/fish-rise.webp"/>
+        <image id="pet-whale-rise" class="pet-act" x="3" y="46" width="134" height="164" preserveAspectRatio="none" href="/pet/whale-rise.webp"/>
+        <!-- 伸懒腰（v4.6）：靠旧 stretch 缩放只有 6%，肉眼看不出；换成一张举手的整身帧 -->
+        <image id="pet-img-stretch" class="pet-act" x="18.2" y="0" width="103.6" height="150" preserveAspectRatio="none" href="/pet/fish-stretch.webp"/>
+        <image id="pet-whale-stretch" class="pet-act" x="32.5" y="0" width="75" height="210" preserveAspectRatio="none" href="/pet/whale-stretch.webp"/>
         <!-- 吃饭第 2.5 拍（v4.4）：抬头咽下、腮帮鼓着嚼，嘴角挂两粒饭。
              只有"低头扒饭"和"闭眼笑"两张时，一口饭从嘴里到咽下之间是没有动作的。 -->
         <image id="pet-img-chew" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-chew.webp"/>
         <image id="pet-whale-chew" class="pet-act" x="33.4" y="0" width="73.2" height="210" preserveAspectRatio="none" href="/pet/whale-chew.webp"/>
+        <!-- 收碗（v4.6）：吃完不是直接跳成站立笑，先低头把碗放低、手背擦一下嘴 -->
+        <image id="pet-img-bowldown" class="pet-act" x="20" y="0" width="100" height="150" preserveAspectRatio="none" href="/pet/fish-bowl-down.webp"/>
+        <image id="pet-whale-bowldown" class="pet-act" x="29.8" y="0" width="80.4" height="210" preserveAspectRatio="none" href="/pet/whale-bowl-down.webp"/>
         <!-- 拖拽：被拎起来的姿态（双脚离地、重心下垂、表情失真）。
              松手落地后切回站立帧；左右镜像跟着 #pet-flip，不用第二张素材。 -->
         <image id="pet-img-drag" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-drag.webp"/>

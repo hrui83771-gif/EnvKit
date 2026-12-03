@@ -633,15 +633,25 @@
   #pet[data-form="fish"].waking-open #petSvg #pet-img-sleep,
   #pet[data-form="fish"].waking-sit #petSvg #pet-img-sleep,
   #pet[data-form="fish"].waking-rub #petSvg #pet-img-sleep,
+  #pet[data-form="fish"].waking-rise #petSvg #pet-img-sleep,
   #pet[data-form="whale"].waking-open #petSvg #pet-whale-sleep,
   #pet[data-form="whale"].waking-sit #petSvg #pet-whale-sleep,
-  #pet[data-form="whale"].waking-rub #petSvg #pet-whale-sleep{opacity:0}
+  #pet[data-form="whale"].waking-rub #petSvg #pet-whale-sleep,
+  #pet[data-form="whale"].waking-rise #petSvg #pet-whale-sleep{opacity:0}
   #pet[data-form="fish"].waking-open #petSvg #pet-img-eyes,
   #pet[data-form="fish"].waking-sit #petSvg #pet-img-sit,
   #pet[data-form="fish"].waking-rub #petSvg #pet-img-rub,
+  #pet[data-form="fish"].waking-rise #petSvg #pet-img-rise,
   #pet[data-form="whale"].waking-open #petSvg #pet-whale-eyes,
   #pet[data-form="whale"].waking-sit #petSvg #pet-whale-sit,
-  #pet[data-form="whale"].waking-rub #petSvg #pet-whale-rub{opacity:1}
+  #pet[data-form="whale"].waking-rub #petSvg #pet-whale-rub,
+  #pet[data-form="whale"].waking-rise #petSvg #pet-whale-rise{opacity:1}
+  /* 站好之后那一拍：整身换成"举手伸懒腰"，普通视图让位（不然站着叠加一层） */
+  #pet[data-form="fish"].wake-stretch #petSvg #pet-win,
+  #pet[data-form="fish"].wake-stretch #petSvg .pet-view{opacity:0}
+  #pet[data-form="fish"].wake-stretch #petSvg #pet-img-stretch{opacity:1}
+  #pet[data-form="whale"].wake-stretch #petSvg .pet-view{opacity:0}
+  #pet[data-form="whale"].wake-stretch #petSvg #pet-whale-stretch{opacity:1}
   /* 动作帧（v4.3）：摸头 / 鼓脸 / 端碗 / 扒饭 是四张整身单帧，和八帧 sprite 同一套画风。
      动作类命中时，常规视图（含 sprite 容器 #pet-win）整体让位；二形态没有对应帧，
      所以所有规则都挂在 data-form="fish" 上，进化后自动回落到立绘。 */
@@ -659,11 +669,14 @@
   #pet[data-form="fish"].eating.s1 #petSvg #pet-img-eat1,
   #pet[data-form="fish"].eating.s2 #petSvg #pet-img-eat2,
   #pet[data-form="fish"].eating.s2b #petSvg #pet-img-chew,
-  #pet[data-form="fish"].eating.s3 #petSvg #pet-img-happy{opacity:1}
-  /* 二形态吃饭：平时是立绘，只有"抬头嚼"这一拍换成鼓腮的整身帧。
-     立绘让位规则只对 fish 写了，这里单独补一条，否则两张会叠在一起。 */
-  #pet[data-form="whale"].eating.s2b #petSvg .pet-view{opacity:0}
-  #pet[data-form="whale"].eating.s2b #petSvg #pet-whale-chew{opacity:1}
+  #pet[data-form="fish"].eating.s3 #petSvg #pet-img-happy,
+  #pet[data-form="fish"].eating.s4 #petSvg #pet-img-bowldown{opacity:1}
+  /* 二形态吃饭：平时是立绘，只有"抬头嚼"和"放碗擦嘴"两拍换成整身帧。
+     立绘让位规则只对 fish 写了，这里单独补，否则两张会叠在一起。 */
+  #pet[data-form="whale"].eating.s2b #petSvg .pet-view,
+  #pet[data-form="whale"].eating.s4 #petSvg .pet-view{opacity:0}
+  #pet[data-form="whale"].eating.s2b #petSvg #pet-whale-chew,
+  #pet[data-form="whale"].eating.s4 #petSvg #pet-whale-bowldown{opacity:1}
   /* 边被戳烦边被揉：鼓脸优先，别两张脸叠在一起 */
   #pet[data-form="fish"].annoyed #petSvg #pet-img-happy{opacity:0}
   /* 最后一拍的起落交给 .eating.s3 的呼吸曲线（见下方 petEatSatisfy） */
@@ -709,28 +722,33 @@
   @keyframes petStretch{0%,100%{transform:scale(1,1)}50%{transform:scale(.97,1.06)}}
   #pet.swayact #pet-float{animation:petSwayAct .8s ease-in-out 1}
   @keyframes petSwayAct{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
-  /* 吃东西四拍（v4.5）：0-900 端碗 / 900-2200 扒饭 / 2200-3300 抬头嚼 / 3300-4400 满足。
-     每拍都用"动作"撑住时长：端碗前倾 .85s，扒饭点头 5 下（.26s×5=1.3s），
-     抬头嚼 5 下（.22s×5=1.1s），满足那一拍改成极轻的呼吸起伏。 */
+  /* 吃东西五拍（v4.6）：0-900 端碗 / 900-2150 扒饭 / 2150-3150 抬头嚼 / 3150-4000 满足 / 4000-4600 放碗擦嘴。
+     每拍都用"动作"撑住时长：端碗前倾 .85s，扒饭点头 5 下，抬头嚼 5 下，
+     满足给一次轻呼吸，最后收碗 .6s 把碗放下来、手背擦一下嘴。 */
   #pet.eating.s1 #pet-float{animation:petReachBowl .85s cubic-bezier(.3,1.1,.4,1) both}
   @keyframes petReachBowl{
     0%{transform:translateY(4px) scale(.985,1.012)}
     42%{transform:translateY(-2px) scale(1.015,.985)}
     72%{transform:translateY(.6px) scale(.997,1.004)}
     100%{transform:translateY(0) scale(1,1)}}
-  #pet.eating.s2 #pet-float{animation:petChew .26s ease-in-out 5}
+  #pet.eating.s2 #pet-float{animation:petChew .25s ease-in-out 5}
   @keyframes petChew{
     0%,100%{transform:translateY(0) scale(1,1)}
     30%{transform:translateY(5px) scale(1.03,.93)}
     62%{transform:translateY(2px) scale(1.01,.97)}}
-  #pet.eating.s2b #pet-float{animation:petChewUp .22s ease-in-out 5}
+  #pet.eating.s2b #pet-float{animation:petChewUp .2s ease-in-out 5}
   @keyframes petChewUp{
     0%,100%{transform:translateY(0) scale(1,1)}
     45%{transform:translateY(-1.8px) scale(1.016,.984)}}
-  #pet.eating.s3 #pet-float{animation:petEatSatisfy 1.1s ease-in-out both}
+  #pet.eating.s3 #pet-float{animation:petEatSatisfy .85s ease-in-out both}
   @keyframes petEatSatisfy{
     0%,100%{transform:translateY(0) scale(1,1)}
     42%{transform:translateY(-2px) scale(1.008,1.006)}}
+  #pet.eating.s4 #pet-float{animation:petBowlDown .6s ease-out both}
+  @keyframes petBowlDown{
+    0%{transform:translateY(-1px) scale(1,1.004)}
+    45%{transform:translateY(2.5px) scale(1.02,.975)}
+    100%{transform:translateY(0) scale(1,1)}}
   /* 碗：在 .pet-fx 层（z-index 8），从下方端到嘴边并停住，挡住下半张脸，
      吃完才放下。emoji 宽度不一，用 translateX(-50%) 居中而不是猜 margin。 */
   .pet-fx span.pet-dish{left:50%;font-size:38px;line-height:1;margin:0;opacity:0;
@@ -751,23 +769,24 @@
   #pet.dozing[data-st="sleep"][data-form="whale"] #petSvg #pet-whale-sleep{transition-delay:.34s}
   /* 睡眠时 #petSvg 的 transform 要能平滑过到镜像（翻身），0.5s 正好一个"翻过去" */
   #pet.sleep #petSvg{transition:transform .5s cubic-bezier(.4,.1,.5,.9),filter .3s ease}
-  /* 唤醒五拍（v4.5）：0-300 抽动 / 300-1200 睁眼 / 1200-2000 坐起 / 2000-3300 揉眼 / 3300 站好 / 3800 伸懒腰。
-     整体近 5s。之前 1.7s 时每拍只有半秒，用户反馈"压根看不清"——一秒钟切三张画，
-     等于放了三帧幻灯片。现在每拍 0.8~1.3s，位移把切帧读成"在动"，停留时间够看清姿势。 */
-  #pet.waking #pet-float{animation:petWakeShiver .075s linear 4}
+  /* 唤醒六拍（v4.6）：0-250 抽动 / 250-1200 睁眼 / 1200-1950 坐起 / 1950-2950 揉眼 /
+     2950-3600 跪起（起身中间姿势） / 3600 站好 / 4020-4920 伸懒腰。整段近 5s。
+     补的两处是原来看得见的断点：坐地直接跳成站立（站太快，中间没有"起身"），
+     以及站好后 1.4s 干等（拿旧 stretch 缩放凑数，肉眼看不出来）。 */
+  #pet.waking #pet-float{animation:petWakeShiver .0625s linear 4}
   @keyframes petWakeShiver{0%,100%{transform:translate(0,0)}50%{transform:translate(1.4px,-1px) rotate(.5deg)}}
-  #pet.waking-open #pet-float{animation:petWakeLie .9s ease-in-out both}
+  #pet.waking-open #pet-float{animation:petWakeLie .95s ease-in-out both}
   @keyframes petWakeLie{
     0%{transform:translateY(2px) scale(1,.985)}
     38%{transform:translateY(-1.5px) scale(1,1.014)}
     72%{transform:translateY(.8px) scale(1,.994)}
     100%{transform:translateY(0) scale(1,1)}}
-  #pet.waking-sit #pet-float{animation:petWakeSitUp .66s cubic-bezier(.22,.9,.28,1) both}
+  #pet.waking-sit #pet-float{animation:petWakeSitUp .72s cubic-bezier(.22,.9,.28,1) both}
   @keyframes petWakeSitUp{
     0%{transform:translateY(16px) scale(1.03,.94)}
     70%{transform:translateY(-2.5px) scale(.99,1.015)}
     100%{transform:translateY(0) scale(1,1)}}
-  #pet.waking-rub #pet-float{animation:petWakeRub 1.15s ease-in-out both}
+  #pet.waking-rub #pet-float{animation:petWakeRub 1s ease-in-out both}
   @keyframes petWakeRub{
     0%,100%{transform:rotate(0) translateY(0)}
     14%{transform:rotate(-2.4deg) translateY(0)}
@@ -775,6 +794,21 @@
     50%{transform:rotate(-2deg) translateY(0)}
     68%{transform:rotate(1.5deg) translateY(-.8px)}
     85%{transform:rotate(-.7deg) translateY(0)}}
+  /* 跪起：膝盖还在地上、身体已经往上抬，这一拍接的是"坐"和"站"之间那段空白 */
+  #pet.waking-rise #pet-float{animation:petWakeRise .64s cubic-bezier(.3,.85,.35,1) both}
+  @keyframes petWakeRise{
+    0%{transform:translateY(5px) scale(1.02,.97)}
+    68%{transform:translateY(-2px) scale(.995,1.012)}
+    100%{transform:translateY(0) scale(1,1)}}
+  /* 伸懒腰时手举过头顶，气泡按原来的 -14px 会压在手上 */
+  #pet.wake-stretch .pet-bubble{top:-40px}
+  /* 伸懒腰：整身纵向拉长再松下来，和帧里举起的双手对上 */
+  #pet.wake-stretch #pet-float{animation:petWakeStretch .95s ease-in-out both}
+  @keyframes petWakeStretch{
+    0%{transform:scale(1,1) translateY(0)}
+    38%{transform:scale(.975,1.055) translateY(-2px)}
+    72%{transform:scale(1.008,.988) translateY(.5px)}
+    100%{transform:scale(1,1) translateY(0)}}
   /* v4.3 起睁眼/坐起用专属帧，不再靠"提亮 + 拉高"冒充；旧的 .waking-up 规则已删 */
   #pet.wake-in #pet-float{animation:petWakeIn .42s cubic-bezier(.2,1.3,.4,1)}
   @keyframes petWakeIn{
@@ -5006,10 +5040,20 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
              原来"坐起 → 站好"之间是空的，中间那一拍只有 400ms，看着像卡了一下。 -->
         <image id="pet-img-rub" class="pet-act" x="10" y="40" width="108" height="108" preserveAspectRatio="none" href="/pet/fish-rub-eye.webp"/>
         <image id="pet-whale-rub" class="pet-act" x="10" y="58" width="113.2" height="150" preserveAspectRatio="none" href="/pet/whale-rub-eye.webp"/>
+        <!-- 跪起（v4.6）：坐和站之间原来什么都没有，切过去像瞬移。
+             这是"膝盖还在地上、身体已经往上抬"的中间姿势，高度取坐与站之间（118 / 两形态 164）。 -->
+        <image id="pet-img-rise" class="pet-act" x="13" y="32" width="114" height="118" preserveAspectRatio="none" href="/pet/fish-rise.webp"/>
+        <image id="pet-whale-rise" class="pet-act" x="3" y="46" width="134" height="164" preserveAspectRatio="none" href="/pet/whale-rise.webp"/>
+        <!-- 伸懒腰（v4.6）：靠旧 stretch 缩放只有 6%，肉眼看不出；换成一张举手的整身帧 -->
+        <image id="pet-img-stretch" class="pet-act" x="18.2" y="0" width="103.6" height="150" preserveAspectRatio="none" href="/pet/fish-stretch.webp"/>
+        <image id="pet-whale-stretch" class="pet-act" x="32.5" y="0" width="75" height="210" preserveAspectRatio="none" href="/pet/whale-stretch.webp"/>
         <!-- 吃饭第 2.5 拍（v4.4）：抬头咽下、腮帮鼓着嚼，嘴角挂两粒饭。
              只有"低头扒饭"和"闭眼笑"两张时，一口饭从嘴里到咽下之间是没有动作的。 -->
         <image id="pet-img-chew" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-chew.webp"/>
         <image id="pet-whale-chew" class="pet-act" x="33.4" y="0" width="73.2" height="210" preserveAspectRatio="none" href="/pet/whale-chew.webp"/>
+        <!-- 收碗（v4.6）：吃完不是直接跳成站立笑，先低头把碗放低、手背擦一下嘴 -->
+        <image id="pet-img-bowldown" class="pet-act" x="20" y="0" width="100" height="150" preserveAspectRatio="none" href="/pet/fish-bowl-down.webp"/>
+        <image id="pet-whale-bowldown" class="pet-act" x="29.8" y="0" width="80.4" height="210" preserveAspectRatio="none" href="/pet/whale-bowl-down.webp"/>
         <!-- 拖拽：被拎起来的姿态（双脚离地、重心下垂、表情失真）。
              松手落地后切回站立帧；左右镜像跟着 #pet-flip，不用第二张素材。 -->
         <image id="pet-img-drag" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-drag.webp"/>
@@ -12227,10 +12271,10 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       if(below + ph <= innerHeight - 6) foodPanel.style.top = below + 'px';
     }
   }
-  /* 吃东西（v4.5）：四拍 4.4s，真正换四张画——
-     端碗（捧着碗看）→ 扒饭（低头凑到碗边）→ 抬头嚼（腮帮鼓着，嘴角挂饭粒）→ 满足（闭眼笑）。
-     v4.4 的 2.6s 被判定"太快，压根看不清"：每拍 0.5~0.8s，一口饭还没看清就咽了。
-     现在每拍 0.9~1.3s，安静的那几拍靠点头/咀嚼撑住（见 app.css 的 petChew / petChewUp）。
+  /* 吃东西（v4.6）：五拍 4.6s，真正换五张画——
+     端碗（捧着碗看）→ 扒饭（低头凑到碗边）→ 抬头嚼（腮帮鼓着，嘴角挂饭粒）→
+     满足（闭眼笑）→ 放碗擦嘴（碗放低，手背抹一下嘴）。
+     最后一拍是 v4.6 补的：原来"吃完"直接跳成站立笑，碗凭空消失。
      一形态的碗画在帧里，所以不再叠 emoji 碗（两层碗会打架）；二形态还是立绘，
      靠 .pet-dish 这颗 emoji 碗 + 倾斜表达。 */
   let eatBusy = false;
@@ -12271,18 +12315,20 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       }
       // 嘴里塞满了就不该还张着"啊——"，换成闷闷的咀嚼声
       say(t('唔姆…'), true);
-    }, 2200);
+    }, 2150);
     // 第四拍：咽下去了，闭眼满足
-    setTimeout(()=>{ pet.classList.remove('s2b'); pet.classList.add('s3'); }, 3300);
+    setTimeout(()=>{ pet.classList.remove('s2b'); pet.classList.add('s3'); }, 3150);
+    // 第五拍：把碗放低、手背擦嘴（v4.6 新加，垫住"吃完"和"回到待机"之间）
+    setTimeout(()=>{ pet.classList.remove('s3'); pet.classList.add('s4'); }, 4000);
     setTimeout(()=>{
-      pet.classList.remove('eating', 's1', 's2', 's2b', 's3');
+      pet.classList.remove('eating', 's1', 's2', 's2b', 's3', 's4');
       pet.classList.add('eat-done');
       setTimeout(()=>pet.classList.remove('eat-done'), 640);
       say(isRice ? t('这碗白饭我吃啦，谢谢你 🍚') : fishLine(FISH_FOOD[food] || [t('好吃！')]), false);
       if(st === 'idle') petHop();
       if(isRice && !REDUCED) confetti(6);
       eatBusy = false;
-    }, 4400);
+    }, 4600);
   }
   function feedFish(f){ petEat(f, false); }
   function feedRice(){ petEat('🍚', true); }
@@ -12469,9 +12515,12 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   (function idleLoop(){ setTimeout(()=>{ idleBehavior(); idleLoop(); }, 8000+Math.random()*8000); })();
 
   /* ---------- 打瞌睡 ---------- */
-  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, wakeT4 = null, wakeT5 = null, lastWakeAt = 0;
+  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, wakeT4 = null, wakeT5 = null, wakeT6 = null, stretchT = null, lastWakeAt = 0;
   function armSleep(){
     clearTimeout(sleepTimer); clearInterval(zzzT);
+    // 伸懒腰还没演完就被点/重新入睡：收掉，不要挂在待机状态上
+    clearTimeout(stretchT);
+    pet.classList.remove('wake-stretch');
     if(REDUCED) return;
     sleepTimer = setTimeout(()=>{
       if(st!=='idle' || Object.keys(tasks).length) return;
@@ -12508,9 +12557,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       armRoll();
     }, 45000 + Math.random()*25000);
   }
-  /* 唤醒（v4.5）：近 5s 六拍 —— 抽一下 → 睁眼（还躺着）→ 撑着坐起 → 揉眼睛打哈欠 → 站好 → 伸个懒腰。
-     睁眼/坐起/揉眼都是拿睡姿重画的专属帧，不是"提亮一下冒充睁眼"。
-     v4.4 的 1.7s 被判定"压根看不清"：一秒钟切三张就只是三帧幻灯。现在每拍 0.9~1.3s。
+  /* 唤醒（v4.6）：近 5s 六拍 —— 抽一下 → 睁眼（还躺着）→ 撑着坐起 → 揉眼睛打哈欠 →
+     跪着撑起来 → 站好 → 伸懒腰。
+     上一版少了"起身"那一拍：坐着直接跳成站着，等于瞬移；站好后 1.4s 也没有画面变化。
      一秒内被碰第二次直接惊醒，跳过中间所有帧。 */
   function wake(){
     const now = Date.now();
@@ -12532,32 +12581,32 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       svg.style.transform = '';            // 翻身留下的镜像要先归位，否则站起来是反的
       sleepFlipped = false;
       const late = isLateNight();
-      clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3); clearTimeout(wakeT4); clearTimeout(wakeT5);
-      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 300);
+      clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
+      clearTimeout(wakeT4); clearTimeout(wakeT5); clearTimeout(wakeT6);
+      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 250);
       wakeT2 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-open'); pet.classList.add('waking-sit'); }
       }, 1200);
       wakeT3 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-sit'); pet.classList.add('waking-rub'); }
-      }, 2000);
+      }, 1950);
       wakeT4 = setTimeout(()=>{
-        if(st === 'sleep') finishWake(false, late);
-      }, 3300);
-      // 站好后伸个懒腰：直接复用现成的 stretch 关键帧，零新增素材
+        if(st === 'sleep'){ pet.classList.remove('waking-rub'); pet.classList.add('waking-rise'); }
+      }, 2950);
       wakeT5 = setTimeout(()=>{
-        if(st !== 'idle' || pet.classList.contains('eating')) return;
-        pet.classList.add('stretch');
-        setTimeout(()=>pet.classList.remove('stretch'), 950);
-      }, 3760);
+        if(st === 'sleep') finishWake(false, late);
+      }, 3600);
       return;
     }
     armSleep();      // 醒着时的任何交互，只把睡眠计时往后推
   }
   function finishWake(twice, late){
-    clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3); clearTimeout(wakeT4); clearTimeout(wakeT5);
-    if(st === 'sleep'){
+    clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
+    clearTimeout(wakeT4); clearTimeout(wakeT5); clearTimeout(wakeT6);
+    const wasSleeping = st === 'sleep';
+    if(wasSleeping){
       st = 'idle'; pet.dataset.st = 'idle';
-      pet.classList.remove('sleep','waking','waking-open','waking-sit','waking-rub','waking-up','dozing');
+      pet.classList.remove('sleep','waking','waking-open','waking-sit','waking-rub','waking-rise','waking-up','dozing');
       pet.classList.add('wake-in');
       setTimeout(()=>pet.classList.remove('wake-in'), 430);
       notes(1);
@@ -12567,6 +12616,17 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     }
     waking = false;
     armSleep();
+    /* 站好之后那一拍：换成举手的整身伸懒腰帧。
+       必须挂在 finishWake 之后——上一版把定时器写进 wake()，结果被这里的 clearTimeout 清掉，
+       整段只剩"站着不动"（对照板上第⑥⑦格看着一模一样就是这个原因）。 */
+    if(wasSleeping){
+      clearTimeout(stretchT);
+      stretchT = setTimeout(()=>{
+        if(st !== 'idle' || pet.classList.contains('eating')) return;
+        pet.classList.add('wake-stretch');
+        setTimeout(()=>pet.classList.remove('wake-stretch'), 960);
+      }, 460);
+    }
   }
   function isLateNight(){
     const h = new Date().getHours();

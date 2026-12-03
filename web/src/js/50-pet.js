@@ -894,10 +894,10 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       if(below + ph <= innerHeight - 6) foodPanel.style.top = below + 'px';
     }
   }
-  /* 吃东西（v4.5）：四拍 4.4s，真正换四张画——
-     端碗（捧着碗看）→ 扒饭（低头凑到碗边）→ 抬头嚼（腮帮鼓着，嘴角挂饭粒）→ 满足（闭眼笑）。
-     v4.4 的 2.6s 被判定"太快，压根看不清"：每拍 0.5~0.8s，一口饭还没看清就咽了。
-     现在每拍 0.9~1.3s，安静的那几拍靠点头/咀嚼撑住（见 app.css 的 petChew / petChewUp）。
+  /* 吃东西（v4.6）：五拍 4.6s，真正换五张画——
+     端碗（捧着碗看）→ 扒饭（低头凑到碗边）→ 抬头嚼（腮帮鼓着，嘴角挂饭粒）→
+     满足（闭眼笑）→ 放碗擦嘴（碗放低，手背抹一下嘴）。
+     最后一拍是 v4.6 补的：原来"吃完"直接跳成站立笑，碗凭空消失。
      一形态的碗画在帧里，所以不再叠 emoji 碗（两层碗会打架）；二形态还是立绘，
      靠 .pet-dish 这颗 emoji 碗 + 倾斜表达。 */
   let eatBusy = false;
@@ -938,18 +938,20 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       }
       // 嘴里塞满了就不该还张着"啊——"，换成闷闷的咀嚼声
       say(t('唔姆…'), true);
-    }, 2200);
+    }, 2150);
     // 第四拍：咽下去了，闭眼满足
-    setTimeout(()=>{ pet.classList.remove('s2b'); pet.classList.add('s3'); }, 3300);
+    setTimeout(()=>{ pet.classList.remove('s2b'); pet.classList.add('s3'); }, 3150);
+    // 第五拍：把碗放低、手背擦嘴（v4.6 新加，垫住"吃完"和"回到待机"之间）
+    setTimeout(()=>{ pet.classList.remove('s3'); pet.classList.add('s4'); }, 4000);
     setTimeout(()=>{
-      pet.classList.remove('eating', 's1', 's2', 's2b', 's3');
+      pet.classList.remove('eating', 's1', 's2', 's2b', 's3', 's4');
       pet.classList.add('eat-done');
       setTimeout(()=>pet.classList.remove('eat-done'), 640);
       say(isRice ? t('这碗白饭我吃啦，谢谢你 🍚') : fishLine(FISH_FOOD[food] || [t('好吃！')]), false);
       if(st === 'idle') petHop();
       if(isRice && !REDUCED) confetti(6);
       eatBusy = false;
-    }, 4400);
+    }, 4600);
   }
   function feedFish(f){ petEat(f, false); }
   function feedRice(){ petEat('🍚', true); }
@@ -1136,9 +1138,12 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   (function idleLoop(){ setTimeout(()=>{ idleBehavior(); idleLoop(); }, 8000+Math.random()*8000); })();
 
   /* ---------- 打瞌睡 ---------- */
-  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, wakeT4 = null, wakeT5 = null, lastWakeAt = 0;
+  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, wakeT4 = null, wakeT5 = null, wakeT6 = null, stretchT = null, lastWakeAt = 0;
   function armSleep(){
     clearTimeout(sleepTimer); clearInterval(zzzT);
+    // 伸懒腰还没演完就被点/重新入睡：收掉，不要挂在待机状态上
+    clearTimeout(stretchT);
+    pet.classList.remove('wake-stretch');
     if(REDUCED) return;
     sleepTimer = setTimeout(()=>{
       if(st!=='idle' || Object.keys(tasks).length) return;
@@ -1175,9 +1180,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       armRoll();
     }, 45000 + Math.random()*25000);
   }
-  /* 唤醒（v4.5）：近 5s 六拍 —— 抽一下 → 睁眼（还躺着）→ 撑着坐起 → 揉眼睛打哈欠 → 站好 → 伸个懒腰。
-     睁眼/坐起/揉眼都是拿睡姿重画的专属帧，不是"提亮一下冒充睁眼"。
-     v4.4 的 1.7s 被判定"压根看不清"：一秒钟切三张就只是三帧幻灯。现在每拍 0.9~1.3s。
+  /* 唤醒（v4.6）：近 5s 六拍 —— 抽一下 → 睁眼（还躺着）→ 撑着坐起 → 揉眼睛打哈欠 →
+     跪着撑起来 → 站好 → 伸懒腰。
+     上一版少了"起身"那一拍：坐着直接跳成站着，等于瞬移；站好后 1.4s 也没有画面变化。
      一秒内被碰第二次直接惊醒，跳过中间所有帧。 */
   function wake(){
     const now = Date.now();
@@ -1199,32 +1204,32 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       svg.style.transform = '';            // 翻身留下的镜像要先归位，否则站起来是反的
       sleepFlipped = false;
       const late = isLateNight();
-      clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3); clearTimeout(wakeT4); clearTimeout(wakeT5);
-      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 300);
+      clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
+      clearTimeout(wakeT4); clearTimeout(wakeT5); clearTimeout(wakeT6);
+      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 250);
       wakeT2 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-open'); pet.classList.add('waking-sit'); }
       }, 1200);
       wakeT3 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-sit'); pet.classList.add('waking-rub'); }
-      }, 2000);
+      }, 1950);
       wakeT4 = setTimeout(()=>{
-        if(st === 'sleep') finishWake(false, late);
-      }, 3300);
-      // 站好后伸个懒腰：直接复用现成的 stretch 关键帧，零新增素材
+        if(st === 'sleep'){ pet.classList.remove('waking-rub'); pet.classList.add('waking-rise'); }
+      }, 2950);
       wakeT5 = setTimeout(()=>{
-        if(st !== 'idle' || pet.classList.contains('eating')) return;
-        pet.classList.add('stretch');
-        setTimeout(()=>pet.classList.remove('stretch'), 950);
-      }, 3760);
+        if(st === 'sleep') finishWake(false, late);
+      }, 3600);
       return;
     }
     armSleep();      // 醒着时的任何交互，只把睡眠计时往后推
   }
   function finishWake(twice, late){
-    clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3); clearTimeout(wakeT4); clearTimeout(wakeT5);
-    if(st === 'sleep'){
+    clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
+    clearTimeout(wakeT4); clearTimeout(wakeT5); clearTimeout(wakeT6);
+    const wasSleeping = st === 'sleep';
+    if(wasSleeping){
       st = 'idle'; pet.dataset.st = 'idle';
-      pet.classList.remove('sleep','waking','waking-open','waking-sit','waking-rub','waking-up','dozing');
+      pet.classList.remove('sleep','waking','waking-open','waking-sit','waking-rub','waking-rise','waking-up','dozing');
       pet.classList.add('wake-in');
       setTimeout(()=>pet.classList.remove('wake-in'), 430);
       notes(1);
@@ -1234,6 +1239,17 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     }
     waking = false;
     armSleep();
+    /* 站好之后那一拍：换成举手的整身伸懒腰帧。
+       必须挂在 finishWake 之后——上一版把定时器写进 wake()，结果被这里的 clearTimeout 清掉，
+       整段只剩"站着不动"（对照板上第⑥⑦格看着一模一样就是这个原因）。 */
+    if(wasSleeping){
+      clearTimeout(stretchT);
+      stretchT = setTimeout(()=>{
+        if(st !== 'idle' || pet.classList.contains('eating')) return;
+        pet.classList.add('wake-stretch');
+        setTimeout(()=>pet.classList.remove('wake-stretch'), 960);
+      }, 460);
+    }
   }
   function isLateNight(){
     const h = new Date().getHours();
