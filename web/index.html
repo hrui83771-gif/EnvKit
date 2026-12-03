@@ -657,7 +657,7 @@
      所以所有规则都挂在 data-form="fish" 上，进化后自动回落到立绘。 */
   /* 动作帧之间的切换只给 70ms：两张姿势不同的整身图交叉淡 140ms 会看到"两个她"，
      那才是"一闪一闪"里最刺眼的一下。快的切帧 + 底下的位移动画，读起来是"动"。 */
-  .pet-act{opacity:0;transition:opacity .07s linear}
+  .pet-act{opacity:0;transition:opacity .04s linear}
   #pet[data-form="fish"].petting #petSvg #pet-win,
   #pet[data-form="fish"].petting #petSvg .pet-view,
   #pet[data-form="fish"].annoyed #petSvg #pet-win,
@@ -782,32 +782,42 @@
      2950-3600 跪起（起身中间姿势） / 3600 站好 / 4020-4920 伸懒腰。整段近 5s。
      补的两处是原来看得见的断点：坐地直接跳成站立（站太快，中间没有"起身"），
      以及站好后 1.4s 干等（拿旧 stretch 缩放凑数，肉眼看不出来）。 */
-  #pet.waking #pet-float{animation:petWakeShiver .0625s linear 4}
-  @keyframes petWakeShiver{0%,100%{transform:translate(0,0)}50%{transform:translate(1.4px,-1px) rotate(.5deg)}}
-  #pet.waking-open #pet-float{animation:petWakeLie .95s ease-in-out both}
+  /* 睡着时的呼吸：躺姿本来是一张完全静止的图，在 140px 的小窗里看着像"画面卡住了"，
+     醒来那一下也就没有对比。让胸口按 3.4s 的节奏轻轻起伏，人会先确认"她还活着"，
+     再看到睁眼，节奏才立得住。transform 加在 <image> 上，不抢占 #petSvg 的翻身镜像。 */
+  #pet.sleep:not(.dozing) #petSvg #pet-img-sleep,
+  #pet.sleep:not(.dozing) #petSvg #pet-whale-sleep{
+    animation:petBreath 3.4s ease-in-out infinite;
+    transform-box:fill-box;transform-origin:50% 88%}
+  @keyframes petBreath{
+    0%,100%{transform:scale(1,1)}
+    50%{transform:scale(1.006,1.022)}}
+  #pet.waking #pet-float{animation:petWakeShiver .075s linear 8}
+  @keyframes petWakeShiver{0%,100%{transform:translate(0,0)}50%{transform:translate(1.8px,-1.3px) rotate(.6deg)}}
+  #pet.waking-open #pet-float{animation:petWakeLie 1.05s ease-in-out both}
   @keyframes petWakeLie{
-    0%{transform:translateY(2px) scale(1,.985)}
-    38%{transform:translateY(-1.5px) scale(1,1.014)}
-    72%{transform:translateY(.8px) scale(1,.994)}
+    0%{transform:translateY(3px) scale(1,.98)}
+    38%{transform:translateY(-2.4px) scale(1,1.022)}
+    72%{transform:translateY(1.2px) scale(1,.99)}
     100%{transform:translateY(0) scale(1,1)}}
-  #pet.waking-sit #pet-float{animation:petWakeSitUp .72s cubic-bezier(.22,.9,.28,1) both}
+  #pet.waking-sit #pet-float{animation:petWakeSitUp .78s cubic-bezier(.22,.9,.28,1) both}
   @keyframes petWakeSitUp{
-    0%{transform:translateY(16px) scale(1.03,.94)}
-    70%{transform:translateY(-2.5px) scale(.99,1.015)}
+    0%{transform:translateY(24px) scale(1.045,.92)}
+    70%{transform:translateY(-3.5px) scale(.985,1.022)}
     100%{transform:translateY(0) scale(1,1)}}
-  #pet.waking-rub #pet-float{animation:petWakeRub 1s ease-in-out both}
+  #pet.waking-rub #pet-float{animation:petWakeRub 1.05s ease-in-out both}
   @keyframes petWakeRub{
     0%,100%{transform:rotate(0) translateY(0)}
-    14%{transform:rotate(-2.4deg) translateY(0)}
-    32%{transform:rotate(1.9deg) translateY(-1px)}
-    50%{transform:rotate(-2deg) translateY(0)}
-    68%{transform:rotate(1.5deg) translateY(-.8px)}
-    85%{transform:rotate(-.7deg) translateY(0)}}
+    14%{transform:rotate(-3.6deg) translateY(0)}
+    32%{transform:rotate(2.8deg) translateY(-1.6px)}
+    50%{transform:rotate(-3deg) translateY(0)}
+    68%{transform:rotate(2.2deg) translateY(-1.2px)}
+    85%{transform:rotate(-1deg) translateY(0)}}
   /* 跪起：膝盖还在地上、身体已经往上抬，这一拍接的是"坐"和"站"之间那段空白 */
-  #pet.waking-rise #pet-float{animation:petWakeRise .64s cubic-bezier(.3,.85,.35,1) both}
+  #pet.waking-rise #pet-float{animation:petWakeRise .7s cubic-bezier(.3,.85,.35,1) both}
   @keyframes petWakeRise{
-    0%{transform:translateY(5px) scale(1.02,.97)}
-    68%{transform:translateY(-2px) scale(.995,1.012)}
+    0%{transform:translateY(8px) scale(1.03,.955)}
+    68%{transform:translateY(-3px) scale(.99,1.018)}
     100%{transform:translateY(0) scale(1,1)}}
   /* 伸懒腰时手举过头顶，气泡按原来的 -14px 会压在手上 */
   #pet.wake-stretch .pet-bubble{top:-40px}
@@ -5059,14 +5069,14 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
         <!-- 吃饭第 2.5 拍（v4.4）：抬头咽下、腮帮鼓着嚼，嘴角挂两粒饭。
              只有"低头扒饭"和"闭眼笑"两张时，一口饭从嘴里到咽下之间是没有动作的。 -->
         <image id="pet-img-chew" class="pet-act" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-chew.webp"/>
-        <image id="pet-whale-chew" class="pet-act" x="33.4" y="0" width="73.2" height="210" preserveAspectRatio="none" href="/pet/whale-chew.webp"/>
+        <image id="pet-whale-chew" class="pet-act" x="23.8" y="0" width="92.5" height="210" preserveAspectRatio="none" href="/pet/whale-chew.webp"/>
         <!-- 收碗（v4.6）：吃完不是直接跳成站立笑，先低头把碗放低、手背擦一下嘴 -->
         <image id="pet-img-bowldown" class="pet-act" x="20" y="0" width="100" height="150" preserveAspectRatio="none" href="/pet/fish-bowl-down.webp"/>
-        <image id="pet-whale-bowldown" class="pet-act" x="29.8" y="0" width="80.4" height="210" preserveAspectRatio="none" href="/pet/whale-bowl-down.webp"/>
+        <image id="pet-whale-bowldown" class="pet-act" x="11.3" y="0" width="117.5" height="210" preserveAspectRatio="none" href="/pet/whale-bowl-down.webp"/>
         <!-- 二形态前两拍（v4.6）：此前是用站立立绘 + emoji 碗凑，红碗贴在深蓝围裙上像胸前一口锅。
              现在补成真帧：端碗张望、低头扒饭（碗遮住下半张脸）。 -->
-        <image id="pet-whale-eatbowl" class="pet-act" x="29.8" y="0" width="80.4" height="210" preserveAspectRatio="none" href="/pet/whale-eat-bowl.webp"/>
-        <image id="pet-whale-eatbite" class="pet-act" x="24.8" y="0" width="90.4" height="210" preserveAspectRatio="none" href="/pet/whale-eat-bite.webp"/>
+        <image id="pet-whale-eatbowl" class="pet-act" x="17.8" y="0" width="104.5" height="210" preserveAspectRatio="none" href="/pet/whale-eat-bowl.webp"/>
+        <image id="pet-whale-eatbite" class="pet-act" x="22.3" y="0" width="95.5" height="210" preserveAspectRatio="none" href="/pet/whale-eat-bite.webp"/>
         <!-- 拖拽：被拎起来的姿态（双脚离地、重心下垂、表情失真）。
              松手落地后切回站立帧；左右镜像跟着 #pet-flip，不用第二张素材。 -->
         <image id="pet-img-drag" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-drag.webp"/>
@@ -11500,7 +11510,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   function wakeStayArm(){
     if(st !== 'sleep') return;
     clearTimeout(wakeStayT);
-    wakeStayT = setTimeout(()=>{ if(st === 'sleep' && !waking) wake(); }, 600);
+    /* 600ms 太浅：鼠标只是经过、或者用户还在犹豫要不要点，鱼已经自己坐起来了，
+       人回头一看"怎么就醒了" —— 这也是"一瞬间就醒"的一部分。给到 900ms。 */
+    wakeStayT = setTimeout(()=>{ if(st === 'sleep' && !waking) wake(); }, 900);
   }
   pet.addEventListener('pointerenter', e=>{
     wakeAcc = 0; wakeLastX = e.clientX; wakeLastY = e.clientY;
@@ -12570,8 +12582,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
      一秒内被碰第二次直接惊醒，跳过中间所有帧。 */
   function wake(){
     const now = Date.now();
-    // 一秒内被碰第二次：不再慢慢醒，直接"惊醒"
-    if(st === 'sleep' && waking && now - lastWakeAt < 1200){
+    // 450ms 内被碰第二次才算"连点惊醒"。原来是 1200ms——hover 叫醒后过一秒再点一下，
+    // 整段 5s 就被砍成"直接站好"，这也是用户说的"一瞬间"来源之一。
+    if(st === 'sleep' && waking && now - lastWakeAt < 450){
       lastWakeAt = now;
       finishWake(true);
       return;

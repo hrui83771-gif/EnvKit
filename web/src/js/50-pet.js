@@ -110,7 +110,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   function wakeStayArm(){
     if(st !== 'sleep') return;
     clearTimeout(wakeStayT);
-    wakeStayT = setTimeout(()=>{ if(st === 'sleep' && !waking) wake(); }, 600);
+    /* 600ms 太浅：鼠标只是经过、或者用户还在犹豫要不要点，鱼已经自己坐起来了，
+       人回头一看"怎么就醒了" —— 这也是"一瞬间就醒"的一部分。给到 900ms。 */
+    wakeStayT = setTimeout(()=>{ if(st === 'sleep' && !waking) wake(); }, 900);
   }
   pet.addEventListener('pointerenter', e=>{
     wakeAcc = 0; wakeLastX = e.clientX; wakeLastY = e.clientY;
@@ -1180,8 +1182,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
      一秒内被碰第二次直接惊醒，跳过中间所有帧。 */
   function wake(){
     const now = Date.now();
-    // 一秒内被碰第二次：不再慢慢醒，直接"惊醒"
-    if(st === 'sleep' && waking && now - lastWakeAt < 1200){
+    // 450ms 内被碰第二次才算"连点惊醒"。原来是 1200ms——hover 叫醒后过一秒再点一下，
+    // 整段 5s 就被砍成"直接站好"，这也是用户说的"一瞬间"来源之一。
+    if(st === 'sleep' && waking && now - lastWakeAt < 450){
       lastWakeAt = now;
       finishWake(true);
       return;
