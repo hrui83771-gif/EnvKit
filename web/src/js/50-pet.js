@@ -894,16 +894,20 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       if(below + ph <= innerHeight - 6) foodPanel.style.top = below + 'px';
     }
   }
-  /* 吃东西（v4.4）：四拍 2.6s，真正换四张画——
+  /* 吃东西（v4.5）：四拍 4.4s，真正换四张画——
      端碗（捧着碗看）→ 扒饭（低头凑到碗边）→ 抬头嚼（腮帮鼓着，嘴角挂饭粒）→ 满足（闭眼笑）。
-     原来三拍 1.4s，扒饭只露 600ms，一口饭从进嘴到咽下中间是空的，看着像卡了两下。
+     v4.4 的 2.6s 被判定"太快，压根看不清"：每拍 0.5~0.8s，一口饭还没看清就咽了。
+     现在每拍 0.9~1.3s，安静的那几拍靠点头/咀嚼撑住（见 app.css 的 petChew / petChewUp）。
      一形态的碗画在帧里，所以不再叠 emoji 碗（两层碗会打架）；二形态还是立绘，
      靠 .pet-dish 这颗 emoji 碗 + 倾斜表达。 */
   let eatBusy = false;
   function petEat(food, isRice){
     if(eatBusy) return;
     eatBusy = true;
-    wake();
+    /* 睡着时被投喂：直接醒再吃。之前是 wake() 里排 5s 的唤醒动画，
+       吃饭的类同时挂上，两套帧会打架（躺着嚼饭）。 */
+    if(st === 'sleep') finishWake(false, isLateNight());
+    else wake();
     const whale = petForm === 'whale';
     pet.classList.add('eating', 's1');
     say(t('啊——'), true);
@@ -914,10 +918,10 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       dish.style.top = '33%';
       fx.appendChild(dish);
       requestAnimationFrame(()=>requestAnimationFrame(()=>dish.classList.add('in')));
-      setTimeout(()=>{ dish.classList.add('out'); setTimeout(()=>dish.remove(), 300); }, 1420);
+      setTimeout(()=>{ dish.classList.add('out'); setTimeout(()=>dish.remove(), 320); }, 2280);
     }
     // 第二拍：低头扒饭，米粒从碗沿往外蹦
-    setTimeout(()=>{ pet.classList.remove('s1'); pet.classList.add('s2'); }, 520);
+    setTimeout(()=>{ pet.classList.remove('s1'); pet.classList.add('s2'); }, 900);
     setTimeout(()=>{
       const bits = isRice ? 5 : 2;
       for(let i=0;i<bits;i++){
@@ -925,18 +929,18 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
           width:'4px', height:'4px', '--cx':((Math.random()*34)-17)+'px', '--cr':(Math.random()*40-20)+'deg',
           animationDuration:'.55s'}, 640);
       }
-    }, 620);
-    // 第三拍：抬头咽下，腮帮鼓着嚼（这一拍是 v4.4 新加的）
+    }, 1010);
+    // 第三拍：抬头咽下，腮帮鼓着嚼（v4.4 新加的一拍）
     setTimeout(()=>{
       pet.classList.remove('s2'); pet.classList.add('s2b');
       if(whale){ // 二形态换帧时把 emoji 碗收走，否则碗会悬在鼓着的腮帮子前面
-        const d = fx.querySelector('.pet-dish'); if(d){ d.classList.add('out'); setTimeout(()=>d.remove(), 300); }
+        const d = fx.querySelector('.pet-dish'); if(d){ d.classList.add('out'); setTimeout(()=>d.remove(), 320); }
       }
       // 嘴里塞满了就不该还张着"啊——"，换成闷闷的咀嚼声
       say(t('唔姆…'), true);
-    }, 1300);
+    }, 2200);
     // 第四拍：咽下去了，闭眼满足
-    setTimeout(()=>{ pet.classList.remove('s2b'); pet.classList.add('s3'); }, 1900);
+    setTimeout(()=>{ pet.classList.remove('s2b'); pet.classList.add('s3'); }, 3300);
     setTimeout(()=>{
       pet.classList.remove('eating', 's1', 's2', 's2b', 's3');
       pet.classList.add('eat-done');
@@ -945,7 +949,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       if(st === 'idle') petHop();
       if(isRice && !REDUCED) confetti(6);
       eatBusy = false;
-    }, 2600);
+    }, 4400);
   }
   function feedFish(f){ petEat(f, false); }
   function feedRice(){ petEat('🍚', true); }
@@ -1132,7 +1136,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   (function idleLoop(){ setTimeout(()=>{ idleBehavior(); idleLoop(); }, 8000+Math.random()*8000); })();
 
   /* ---------- 打瞌睡 ---------- */
-  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, wakeT4 = null, lastWakeAt = 0;
+  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, wakeT4 = null, wakeT5 = null, lastWakeAt = 0;
   function armSleep(){
     clearTimeout(sleepTimer); clearInterval(zzzT);
     if(REDUCED) return;
@@ -1171,10 +1175,10 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       armRoll();
     }, 45000 + Math.random()*25000);
   }
-  /* 唤醒（v4.4）：1720ms 五拍 —— 抽一下 → 睁眼（还躺着）→ 撑着坐起 → 揉眼睛 → 站好。
+  /* 唤醒（v4.5）：近 5s 六拍 —— 抽一下 → 睁眼（还躺着）→ 撑着坐起 → 揉眼睛打哈欠 → 站好 → 伸个懒腰。
      睁眼/坐起/揉眼都是拿睡姿重画的专属帧，不是"提亮一下冒充睁眼"。
-     上一版每拍只停 300~400ms，眼睛还没认出"她坐起来了"就切走了，看着就是闪两下。
-     一秒内被碰第二次直接惊醒，跳过中间三帧。 */
+     v4.4 的 1.7s 被判定"压根看不清"：一秒钟切三张就只是三帧幻灯。现在每拍 0.9~1.3s。
+     一秒内被碰第二次直接惊醒，跳过中间所有帧。 */
   function wake(){
     const now = Date.now();
     // 一秒内被碰第二次：不再慢慢醒，直接"惊醒"
@@ -1195,28 +1199,34 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       svg.style.transform = '';            // 翻身留下的镜像要先归位，否则站起来是反的
       sleepFlipped = false;
       const late = isLateNight();
-      clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3); clearTimeout(wakeT4);
-      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 180);
+      clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3); clearTimeout(wakeT4); clearTimeout(wakeT5);
+      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 300);
       wakeT2 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-open'); pet.classList.add('waking-sit'); }
-      }, 640);
+      }, 1200);
       wakeT3 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-sit'); pet.classList.add('waking-rub'); }
-      }, 1160);
+      }, 2000);
       wakeT4 = setTimeout(()=>{
         if(st === 'sleep') finishWake(false, late);
-      }, 1720);
+      }, 3300);
+      // 站好后伸个懒腰：直接复用现成的 stretch 关键帧，零新增素材
+      wakeT5 = setTimeout(()=>{
+        if(st !== 'idle' || pet.classList.contains('eating')) return;
+        pet.classList.add('stretch');
+        setTimeout(()=>pet.classList.remove('stretch'), 950);
+      }, 3760);
       return;
     }
     armSleep();      // 醒着时的任何交互，只把睡眠计时往后推
   }
   function finishWake(twice, late){
-    clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3); clearTimeout(wakeT4);
+    clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3); clearTimeout(wakeT4); clearTimeout(wakeT5);
     if(st === 'sleep'){
       st = 'idle'; pet.dataset.st = 'idle';
       pet.classList.remove('sleep','waking','waking-open','waking-sit','waking-rub','waking-up','dozing');
       pet.classList.add('wake-in');
-      setTimeout(()=>pet.classList.remove('wake-in'), 300);
+      setTimeout(()=>pet.classList.remove('wake-in'), 430);
       notes(1);
       if(twice) say(t('醒了醒了'));
       else if(late) say(t('……几点了'));
