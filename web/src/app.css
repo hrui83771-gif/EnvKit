@@ -660,17 +660,23 @@
   #pet[data-form="fish"].eating #petSvg .pet-view{opacity:0}
   #pet[data-form="fish"].petting #petSvg #pet-img-happy,
   #pet[data-form="fish"].annoyed #petSvg #pet-img-puff{opacity:1}
+  /* 拍序（v4.6 调整）：碗只"放下"一次，最后回到站立笑。
+     原本 s3=满足、s4=放碗，会出现"碗没了又冒出来"；现在 s3=放碗擦嘴、s4=站立满足。 */
   #pet[data-form="fish"].eating.s1 #petSvg #pet-img-eat1,
   #pet[data-form="fish"].eating.s2 #petSvg #pet-img-eat2,
   #pet[data-form="fish"].eating.s2b #petSvg #pet-img-chew,
-  #pet[data-form="fish"].eating.s3 #petSvg #pet-img-happy,
-  #pet[data-form="fish"].eating.s4 #petSvg #pet-img-bowldown{opacity:1}
-  /* 二形态吃饭：平时是立绘，只有"抬头嚼"和"放碗擦嘴"两拍换成整身帧。
-     立绘让位规则只对 fish 写了，这里单独补，否则两张会叠在一起。 */
+  #pet[data-form="fish"].eating.s3 #petSvg #pet-img-bowldown,
+  #pet[data-form="fish"].eating.s4 #petSvg #pet-img-happy{opacity:1}
+  /* 二形态吃饭：前三拍整身帧（端碗 / 扒饭 / 抬头嚼），s3 放碗擦嘴，s4 退回立绘。
+     立绘让位规则只对 fish 写了，这里单独补，否则整身帧和立绘会叠在一起。 */
+  #pet[data-form="whale"].eating.s1 #petSvg .pet-view,
+  #pet[data-form="whale"].eating.s2 #petSvg .pet-view,
   #pet[data-form="whale"].eating.s2b #petSvg .pet-view,
-  #pet[data-form="whale"].eating.s4 #petSvg .pet-view{opacity:0}
+  #pet[data-form="whale"].eating.s3 #petSvg .pet-view{opacity:0}
+  #pet[data-form="whale"].eating.s1 #petSvg #pet-whale-eatbowl,
+  #pet[data-form="whale"].eating.s2 #petSvg #pet-whale-eatbite,
   #pet[data-form="whale"].eating.s2b #petSvg #pet-whale-chew,
-  #pet[data-form="whale"].eating.s4 #petSvg #pet-whale-bowldown{opacity:1}
+  #pet[data-form="whale"].eating.s3 #petSvg #pet-whale-bowldown{opacity:1}
   /* 边被戳烦边被揉：鼓脸优先，别两张脸叠在一起 */
   #pet[data-form="fish"].annoyed #petSvg #pet-img-happy{opacity:0}
   /* 最后一拍的起落交给 .eating.s3 的呼吸曲线（见下方 petEatSatisfy） */
@@ -734,15 +740,15 @@
   @keyframes petChewUp{
     0%,100%{transform:translateY(0) scale(1,1)}
     45%{transform:translateY(-1.8px) scale(1.016,.984)}}
-  #pet.eating.s3 #pet-float{animation:petEatSatisfy .85s ease-in-out both}
-  @keyframes petEatSatisfy{
-    0%,100%{transform:translateY(0) scale(1,1)}
-    42%{transform:translateY(-2px) scale(1.008,1.006)}}
-  #pet.eating.s4 #pet-float{animation:petBowlDown .6s ease-out both}
+  #pet.eating.s3 #pet-float{animation:petBowlDown .6s ease-out both}
   @keyframes petBowlDown{
     0%{transform:translateY(-1px) scale(1,1.004)}
     45%{transform:translateY(2.5px) scale(1.02,.975)}
     100%{transform:translateY(0) scale(1,1)}}
+  #pet.eating.s4 #pet-float{animation:petEatSatisfy .85s ease-in-out both}
+  @keyframes petEatSatisfy{
+    0%,100%{transform:translateY(0) scale(1,1)}
+    42%{transform:translateY(-2px) scale(1.008,1.006)}}
   /* 碗：在 .pet-fx 层（z-index 8），从下方端到嘴边并停住，挡住下半张脸，
      吃完才放下。emoji 宽度不一，用 translateX(-50%) 居中而不是猜 margin。 */
   .pet-fx span.pet-dish{left:50%;font-size:38px;line-height:1;margin:0;opacity:0;
@@ -751,6 +757,9 @@
     filter:drop-shadow(0 3px 5px rgba(0,0,0,.22))}
   .pet-fx span.pet-dish.in{opacity:1;transform:translate(-50%,0) scale(1)}
   .pet-fx span.pet-dish.out{opacity:0;transform:translate(-50%,12px) scale(.9);transition-duration:.26s}
+  /* 二形态比一形态高一半，同样 38px 的碗挂在她身上就是"胸前一口大锅"，
+     缩到 28px 并落到腰前（JS 里 top 也给到 44%）。 */
+  #pet[data-form="whale"] .pet-fx span.pet-dish{font-size:28px}
   /* ---------- 交互 v4.1：入睡 / 唤醒 / 摸头 / 被戳烦 / 吃饭收尾 / 进化 ----------
      全部只动 #pet-float 与 #petSvg 的 filter，不碰 svg 的 inline transform ——
      那个属性被拖拽倾斜和睡眠翻身用着，两边一起抢就会互相抹掉。 */

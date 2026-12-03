@@ -445,10 +445,14 @@ v4.5 的长度够了，但过程本身还有三处"跳"：
 | 动作 | 拍点 | 变化 |
 | --- | --- | --- |
 | 醒来 | 0 / 250 / 1200 / 1950 / 2950 / 3600 | 睡 → 睁眼 → 坐起 → 揉眼 → **跪起** → 站好；3600+460ms 再叠 `wake-stretch` 伸懒腰 |
-| 吃饭 | 0 / 900 / 2150 / 3150 / 4000 / 4600 | 端碗 → 扒饭 → 抬头嚼 → 满足 → **放碗擦嘴** → 收尾 |
+| 吃饭 | 0 / 900 / 2150 / 3150 / 4000 / 4600 | 端碗 → 扒饭 → 抬头嚼 → **放碗擦嘴** → 满足站好 |
 
 新增 CSS 关键帧：`petWakeRise .64s`（屈膝那一下先沉后起）、`petWakeStretch .95s`（纵向拉长 4%、手抬到位）、`petBowlDown .6s`（碗从嘴边落到腰前）。`petWakeShiver` 改成 `.0625s × 4`（250ms），跟 250ms 的第一拍对齐。
 
 **踩到的真 bug：伸懒腰从来没有出现过。** 定时器原本写在 `wake()` 里叫 `wakeT6`，而 `finishWake()` 第一行就是 `clearTimeout(wakeT6)`——刚注册就被清掉，对照板第 ⑥⑦ 格看起来一模一样（都是站姿）。改法：`finishWake()` 里加 `wasSleeping` 标志，`armSleep()` 之后用独立变量 `stretchT` 注册 460ms 后的 `wake-stretch`；`armSleep()` 开头同步 `clearTimeout(stretchT)` 并摘类，免得伸懒腰没演完就被点醒时把类挂在待机状态上。另外 `#pet.wake-stretch .pet-bubble{top:-40px}`，手举起来会顶到气泡。
 
 验收：`timeline_shot.js` 两形态 7+5 格全部落到预期类名（`w1..w4` 带 `waking-*`、`w5` 站好、`w6` 带 `wake-stretch`、`e1..e5` 带 `eating s1..s4`）；`interact_live.js` `ALL PASS`；`go test -run 'TestPet|TestAI'` 通过；六张新帧在 18765 上均 200。两张时间轴板已按新格数重制（`pet-wake-board.webp` 7 列 × 2 行、`pet-eat-board.webp` 5 列 × 2 行）。
+
+**二形态那口"红锅"也顺手清掉了。** 她的吃饭前两拍一直是用站立立绘 + emoji 🍚 凑的（a9a84d8 那轮只裁到一形态的碗），210 高的立绘上挂一个 38px 的红碗，位置正在胸口——截图里像胸前扣了一口锅。这轮补两张真帧：`whale-eat-bowl`（双手端碗、低头看碗、张嘴）和 `whale-eat-bite`（低头扒饭、碗沿挡住下半张脸、米粒飞出），emoji 碗的创建代码整段删掉。
+
+**拍序也调了一次。** 原先 s3=满足、s4=放碗，看板上出现"碗 → 没碗 → 又有碗"的倒放感。改成 s3=放碗擦嘴、s4=站立满足，碗只在 s3 放下一次，之后人回到立绘/站姿，正好接上待机。`petBowlDown` 与 `petEatSatisfy` 两条关键帧跟着互换位置，扒饭那一拍的口号从"啊——"改成"啊呜…"。

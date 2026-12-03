@@ -911,17 +911,13 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     const whale = petForm === 'whale';
     pet.classList.add('eating', 's1');
     say(t('啊——'), true);
-    if(whale){
-      const dish = document.createElement('span');
-      dish.className = 'pet-dish';
-      dish.textContent = isRice ? '🍚' : (food || '🍙');
-      dish.style.top = '33%';
-      fx.appendChild(dish);
-      requestAnimationFrame(()=>requestAnimationFrame(()=>dish.classList.add('in')));
-      setTimeout(()=>{ dish.classList.add('out'); setTimeout(()=>dish.remove(), 320); }, 2280);
-    }
+    // 一形态的碗画在帧里，不叠 emoji；二形态 v4.6 也补了端碗/扒饭两张真帧，
+    // 所以两种形态都不再挂 emoji 碗。
     // 第二拍：低头扒饭，米粒从碗沿往外蹦
-    setTimeout(()=>{ pet.classList.remove('s1'); pet.classList.add('s2'); }, 900);
+    setTimeout(()=>{
+      pet.classList.remove('s1'); pet.classList.add('s2');
+      say(t('啊呜…'), true);
+    }, 900);
     setTimeout(()=>{
       const bits = isRice ? 5 : 2;
       for(let i=0;i<bits;i++){
@@ -933,15 +929,13 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     // 第三拍：抬头咽下，腮帮鼓着嚼（v4.4 新加的一拍）
     setTimeout(()=>{
       pet.classList.remove('s2'); pet.classList.add('s2b');
-      if(whale){ // 二形态换帧时把 emoji 碗收走，否则碗会悬在鼓着的腮帮子前面
-        const d = fx.querySelector('.pet-dish'); if(d){ d.classList.add('out'); setTimeout(()=>d.remove(), 320); }
-      }
       // 嘴里塞满了就不该还张着"啊——"，换成闷闷的咀嚼声
       say(t('唔姆…'), true);
     }, 2150);
-    // 第四拍：咽下去了，闭眼满足
+    // 第四拍：把碗放低、手背擦一下嘴（v4.6）："咽下去"和"回到待机"之间要有一下收尾，
+    // 顺序上放碗在满足之前，碗就只放下一次，不会出现"碗没了又冒出来"。
     setTimeout(()=>{ pet.classList.remove('s2b'); pet.classList.add('s3'); }, 3150);
-    // 第五拍：把碗放低、手背擦嘴（v4.6 新加，垫住"吃完"和"回到待机"之间）
+    // 第五拍：碗放到桌上，站好、闭眼满足
     setTimeout(()=>{ pet.classList.remove('s3'); pet.classList.add('s4'); }, 4000);
     setTimeout(()=>{
       pet.classList.remove('eating', 's1', 's2', 's2b', 's3', 's4');
