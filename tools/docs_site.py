@@ -76,6 +76,18 @@ def shown_version(version):
     return (shown + " · " + date) if date else shown
 
 
+def bench_assets_ok(html):
+    """拆解台引用的 pet/ 图片是否都存在于 web/pet/。"""
+    refs = set(re.findall(r"pet/([A-Za-z0-9._-]+\.webp)", html))
+    if not refs:
+        return True
+    src = os.path.join(ROOT, "web", "pet")
+    missing = [r for r in sorted(refs) if not os.path.isfile(os.path.join(src, r))]
+    if missing:
+        print("  拆解台引用了不存在的图：%s" % ", ".join(missing))
+    return not missing
+
+
 def build(version, strict=True):
     raw = io.open(SRC, encoding="utf-8").read()
     if "__APP_VERSION__" not in raw:
@@ -119,6 +131,9 @@ def build(version, strict=True):
         ("cta-single-lang", 'Download / 下载' not in out and BACK_SITE in out),
         ("theme-toggle", 'id="theme"' in out and "ek-theme" in out),
         ("docs-index-in-sync", bool(src_ids) and src_ids == idx_ids),
+        # 拆解台引用的图必须真的在 web/pet/ 里：文档里写了 pet/xxx.webp 而文件
+        # 不存在时，exe 内置版会 404、在线版会裂图，纯文本门禁一个字都看不出。
+        ("bench-assets-exist", bench_assets_ok(out)),
     ]
     bad = [name for name, ok in checks if not ok]
     for name, ok in checks:
@@ -431,6 +446,37 @@ def index_page(sections, version):
             + "\n".join(body) + "\n</div>\n</body>\n</html>\n")
 
 
+def emit_pet_assets(dst):
+    """把 web/pet/ 拷进站点，让拆解台的图在 GitHub Pages 上也能加载。
+
+    exe 内置版走 /pet/ 同域静态路由（main.go 的 //go:embed web/pet），在线版没有
+    这个路由，所以拆解台引用的是相对路径 pet/<file>，由这里补齐。同一批图不内联
+    第二遍：docs.html 已经 1.3MB，再内联 1.8MB base64 会让 exe 和站点一起变胖。
+    """
+    src = os.path.join(ROOT, "web", "pet")
+    if not os.path.isdir(src):
+        return 0
+    out = os.path.join(dst, "pet")
+    if not os.path.isdir(out):
+        os.makedirs(out)
+    n = 0
+    for name in sorted(os.listdir(src)):
+        if not name.lower().endswith(".webp"):
+            continue
+        s = os.path.join(src, name)
+        d = os.path.join(out, name)
+        # 只在内容真的变了时重写：--check 靠 mtime/内容判断，重复拷贝会让
+        # 「产物是否同步」永远为真，掩盖真正的漂移。
+        if os.path.isfile(d) and os.path.getsize(d) == os.path.getsize(s):
+            with io.open(s, "rb") as a, io.open(d, "rb") as b:
+                if a.read() == b.read():
+                    continue
+        with io.open(s, "rb") as a, io.open(d, "wb") as b:
+            b.write(a.read())
+        n += 1
+    return n
+
+
 def emit_static(dst, version):
     """为每一节生成独立静态页，让 `/s/<id>/` 可被单独引用与索引。
 
@@ -480,6 +526,8 @@ def emit_static(dst, version):
     if len(written) != len(secs):
         return fail("分节页数 %d 与节数 %d 不一致" % (len(written), len(secs)))
     print("已生成 %d 个分节页 + 分节索引 + sitemap.xml（%s/s/<id>/）" % (len(written), a_out_hint(dst)))
+    n = emit_pet_assets(dst)
+    print('pet assets: %d copied' % n)
     return 0
 
 
