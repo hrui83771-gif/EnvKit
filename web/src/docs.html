@@ -273,106 +273,208 @@ button,input{font:inherit;color:inherit}
   a{color:inherit}
 }
 
-  /* ===== 形象拆解台 ===== */
-  .bn{margin:18px 0 6px}
-  .bn-tabs{display:flex;gap:8px;margin-bottom:10px}
-  .bn-tab,.bn-act,.bn-layer,.bn-shot,.bn-face{font:inherit;color:inherit;cursor:pointer;
-    border:1px solid var(--line);background:var(--paper);border-radius:999px;
-    padding:5px 14px;transition:background .16s,border-color .16s,color .16s}
-  .bn-tab:hover,.bn-act:hover,.bn-layer:hover,.bn-shot:hover,.bn-face:hover{border-color:var(--brand)}
-  .bn-tab.on{background:var(--brand);border-color:var(--brand);color:var(--onbrand);font-weight:600}
-  .bn-acts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
-  .bn-act{padding:3px 12px;font-size:13px}
-  .bn-act.on{background:var(--brandbg);border-color:var(--brand);color:var(--brand2);font-weight:600}
-  .bn-main{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
-  /* 舞台：纸面 + 细格，像设计稿的画板 */
-  .bn-stagewrap{flex:0 0 auto;border:1px solid var(--line);border-radius:10px;padding:10px;
+  /* ===== 形象拆解台 =====
+     展板结构：标题栏 + 五个编号分区。默认视图是并排画板（contact sheet）——
+     每一帧独占一张 140×150 画板，1:1 真实尺寸，标尺读的是主程序同一份 x/y/w/h。
+     早期版本把全部帧以 28% 透明度叠进同一张画板，叠出来是一片灰雾，什么都看不清；
+     并排之后每张画板各自带容器框/基准线/标尺，帧间规格关系反而更清楚。
+     标注一律是 HTML 叠层而不是 SVG <text>：SVG 里 3.4 单位的字放大后只有 6.8px。 */
+  .bn{margin:18px 0 6px;border:1px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden}
+  .bn-bar{display:flex;align-items:center;gap:10px;padding:9px 14px;background:var(--paper);
+    border-bottom:1px solid var(--line)}
+  .bn-bar b{font-size:13px;color:var(--ink)}
+  .bn-bar span{margin-left:auto;font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
+  /* 只复位 family/color：写 font:inherit 会连 font-size 一起覆盖，
+     把下面 .bn-act / .bn-layer 各自的字号抹掉。 */
+  .bn button{font-family:inherit;color:inherit}
+  .bn-sec{padding:14px;border-top:1px solid var(--line2)}
+  .bn-h{display:flex;align-items:center;gap:8px;margin-bottom:11px}
+  .bn-h i{flex:none;width:19px;height:19px;border-radius:6px;background:var(--brand);color:var(--onbrand);
+    font:600 10.5px/19px ui-monospace,Menlo,Consolas,monospace;text-align:center;font-style:normal}
+  .bn-h b{font-size:13px;color:var(--ink)}
+  .bn-h em{font:10px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.4px;color:var(--muted);font-style:normal}
+  .bn-h span{margin-left:auto;font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
+
+  /* ① 形态：两张立绘对照卡（不是 pill），点卡片切换 */
+  .bn-forms{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .bn-fcard{display:flex;align-items:center;gap:12px;padding:10px 12px;text-align:left;cursor:pointer;
+    border:1.5px solid var(--line);border-radius:12px;background:var(--paper);
+    transition:border-color .16s,background .16s,box-shadow .16s}
+  .bn-fcard:hover{border-color:var(--brand)}
+  .bn-fcard.on{border-color:var(--brand);background:var(--brandbg);box-shadow:0 0 0 3px var(--brandbg)}
+  .bn-fpic{flex:none;width:64px;height:68px;border-radius:8px;background:var(--bg);
+    border:1px solid var(--line2);overflow:hidden}
+  .bn-fpic img{width:100%;height:100%;object-fit:contain;display:block}
+  .bn-fmeta{display:flex;flex-direction:column;gap:3px;min-width:0}
+  .bn-fmeta b{font-size:14px;line-height:1.3;color:var(--ink)}
+  .bn-fmeta i{font:11px/1.35 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);font-style:normal}
+
+  /* ② 动作：segmented + 图层 chips + 并排画板 */
+  .bn-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;margin-bottom:10px;
+    border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+  .bn-act{display:flex;align-items:center;gap:5px;border:0;background:transparent;border-radius:7px;
+    padding:5px 11px;font-size:12.5px;color:var(--sub);cursor:pointer}
+  .bn-act:hover{background:var(--line2)}
+  .bn-act.on{background:var(--brand);color:var(--onbrand);font-weight:600}
+  .bn-act u{font:10px/1 ui-monospace,Menlo,Consolas,monospace;text-decoration:none;opacity:.72}
+  .bn-layers{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  .bn-layer{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;
+    background:var(--paper);padding:3px 10px;font-size:12px;color:var(--sub);cursor:pointer}
+  .bn-layer:hover{border-color:var(--brand)}
+  .bn-layer i{width:8px;height:8px;border-radius:2px;border:1px solid var(--muted);flex:none}
+  .bn-layer.on{border-color:var(--brand);background:var(--brandbg);color:var(--brand2)}
+  .bn-layer.on i{background:var(--brand);border-color:var(--brand)}
+
+  .bn-sheet{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+  .bn-board{margin:0;flex:none;display:flex;flex-direction:column;gap:5px;padding:4px;
+    border:1.5px solid transparent;border-radius:10px;background:transparent;cursor:pointer}
+  .bn-board:hover{border-color:var(--line)}
+  .bn-board.on{border-color:var(--brand);background:var(--brandbg)}
+  /* 画板：1:1 真实尺寸（140×150），网格 10px 对应 viewBox 的 10 单位 */
+  .bn-cv{position:relative;width:140px;height:150px;border-radius:4px;
     background:
       linear-gradient(var(--line2) 1px,transparent 1px) 0 0/100% 10px,
       linear-gradient(90deg,var(--line2) 1px,transparent 1px) 0 0/10px 100%,
-      var(--paper);
-    box-shadow:var(--shadow)}
-  .bn-stage{display:block;border-radius:4px}
-  /* 纸面填色写死色值：SVG presentation 属性里 var() 在部分场景不解析，
-     落回默认 fill=black 会把整个舞台盖成黑块（截图才看得出来）。 */
-  .bn-paper{fill:#fff}
-  body[data-theme="dark"] .bn-paper{fill:#1f2733}
-  .bn-frame{image-rendering:auto}
-  .bn-frame.bn-all{opacity:.28}
-  .bn-master{opacity:.34;filter:saturate(.5)}
-  .bn-box{fill:none;stroke:var(--brand);stroke-width:.5;stroke-dasharray:2 1.5}
-  .bn-base{stroke-width:.4}
+      var(--paper)}
+  .bn-cv svg,.bn-fcv svg{display:block;width:100%;height:100%}
+  /* caption 贴画板底部对齐（margin-top:auto），出画量独占第二行：
+     挤在帧名右边会换行，换行后又和画板内的基准线标注连成一片。 */
+  .bn-cap{margin-top:auto;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 5px;
+    font-size:11.5px;line-height:1.4;color:var(--sub)}
+  .bn-cap b{color:var(--ink);font-weight:600}
+  .bn-cap u{font:10px/1 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);text-decoration:none}
+  .bn-cap em{flex:1 0 100%;font:10px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--danger);font-style:normal}
+  /* 标注：HTML 叠层，全部落在 bbox 内部，永不溢出画板。
+     必须垫底色——数字直接压在角色图上等于没有，浅色头发上尤其读不出来。 */
+  .bn-d{position:absolute;font:9px/1 ui-monospace,Menlo,Consolas,monospace;white-space:nowrap;
+    pointer-events:none;color:var(--brand2);background:var(--paper);padding:1px 2px;border-radius:3px;
+    box-shadow:0 0 0 1px var(--line2)}
+  /* 四角分配：左上头顶线值、右上容器尺寸、左下脚底线值；w 贴 bbox 底边、h 贴 bbox 右边。
+     全部夹在画板内部——早期把 head/foot 按线的位置往外摆，y=0 和 y=150 这两条正好
+     落在画板上下边缘之外，标注直接压到 caption 上。 */
+  /* h 标注必须用 translate(-100%) 而不是固定像素：rotate 之后元素中心仍在
+     left+半个未变换宽度处，固定 -13px 会让竖排标签右边缘溢出画板 2.5px
+     （CDP 的「标注不出画板」判据抓到的就是这个）。 */
+  .bn-d.w{transform:translate(-50%,-13px)}
+  .bn-d.h{transform:translate(-100%,-50%) rotate(-90deg)}
+  .bn-d.foot{left:3px;transform:translateY(-13px);color:var(--ok)}
+  .bn-d.head{left:3px;transform:translateY(3px);color:var(--warn)}
+  .bn-d.cv{right:3px;top:3px;color:var(--muted)}
+  .bn-box{fill:none;stroke:var(--brand);stroke-width:.7;stroke-dasharray:2.5 1.6}
+  .bn-base{stroke-width:.6}
   .bn-foot{stroke:var(--ok)}
   .bn-head{stroke:var(--warn)}
-  .bn-ruler{fill:rgba(74,111,165,.07);stroke:var(--brand2);stroke-width:.4}
-  .bn-tick{stroke:var(--brand2);stroke-width:.4}
-  .bn-tx{font-size:3.4px;fill:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace}
-  .bn-tx2{fill:var(--brand2)}
-  .bn-side{flex:1 1 180px;min-width:170px}
-  .bn-layers{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
-  .bn-layer{display:flex;align-items:center;gap:8px;border-radius:7px;padding:5px 10px;text-align:left;font-size:13px}
-  .bn-layer i{width:9px;height:9px;border-radius:2px;border:1px solid var(--muted);flex:0 0 auto}
-  .bn-layer.on{border-color:var(--brand);background:var(--brandbg)}
-  .bn-layer.on i{background:var(--brand);border-color:var(--brand)}
-  .bn-spec{border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:var(--paper);
-    font:12.5px/1.7 ui-monospace,Menlo,Consolas,monospace}
-  .bn-kv{display:flex;gap:6px;align-items:baseline;color:var(--ink)}
-  .bn-kv b{font-size:13px}
-  .bn-kv span{color:var(--muted);min-width:26px}
-  .bn-over{color:var(--danger)}
-  .bn-over span{color:var(--danger)}
-  /* 拍序条 */
-  .bn-strip{display:flex;gap:6px;align-items:center;margin:14px 0 6px;flex-wrap:wrap}
-  .bn-play{flex:0 0 auto;width:34px;height:34px;border-radius:50%;border:1px solid var(--brand);
-    background:var(--brand);color:var(--onbrand);cursor:pointer;font-size:12px;line-height:1}
+  .bn-ruler{fill:rgba(74,111,165,.10);stroke:var(--brand2);stroke-width:.7}
+  .bn-frame{image-rendering:auto}
+  .bn-master{opacity:.5}
+
+  /* 聚焦单帧：点某张画板后升为主画板，只有这里才叠母版、才慢摆 */
+  .bn-focus{display:flex;gap:14px;margin-top:12px;flex-wrap:wrap;align-items:flex-start}
+  .bn-fcv{position:relative;flex:none;width:336px;height:360px;border:1px solid var(--line);
+    border-radius:8px;box-shadow:var(--shadow);
+    background:
+      linear-gradient(var(--line2) 1px,transparent 1px) 0 0/100% 24px,
+      linear-gradient(90deg,var(--line2) 1px,transparent 1px) 0 0/24px 100%,
+      var(--paper)}
+  .bn-fcv .bn-d{font-size:12px}
+  .bn-read{flex:1 1 200px;min-width:190px;border:1px solid var(--line);border-radius:10px;
+    background:var(--paper);padding:10px 12px;font:12px/1.95 ui-monospace,Menlo,Consolas,monospace}
+  .bn-rk{display:flex;gap:8px;align-items:baseline}
+  .bn-rk span{color:var(--muted);min-width:52px}
+  .bn-rk b{color:var(--ink);font-weight:600}
+  .bn-rk.bad span,.bn-rk.bad b{color:var(--danger)}
+  .bn-src{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px;display:flex;gap:10px;align-items:center}
+  .bn-src img{width:56px;height:74px;object-fit:contain;background:var(--bg);
+    border:1px solid var(--line2);border-radius:6px;flex:none}
+  .bn-src div{font-size:11px;color:var(--muted);line-height:1.7}
+
+  /* ③ 时序：播放键 + 拍序刻度 + 双层时间轴（JS 换帧在上，CSS 慢摆在下） */
+  .bn-time{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .bn-play{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--brand);
+    color:var(--onbrand);cursor:pointer;font-size:12px;line-height:1}
   .bn-play:hover{background:var(--brand2)}
-  /* flex:0 0 auto 会取内容尺寸当基准——缩略图是 300×420 的原图，按钮会被撑到
-     324px。写死 flex-basis 才压得住。 */
-  .bn-shot{position:relative;padding:0;flex:0 0 56px;width:56px;height:68px;border-radius:7px;overflow:hidden}
-  .bn-shot img{width:100%;height:100%;object-fit:contain;display:block;background:var(--bg)}
-  .bn-shot span{position:absolute;left:3px;top:2px;font-size:10px;color:var(--muted);
-    font-family:ui-monospace,Menlo,Consolas,monospace}
-  .bn-shot.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brandbg)}
-  /* 时间轴：两层——JS 换帧在上，CSS 慢摆在下 */
-  .bn-tl{margin:6px 0 4px}
-  .bn-tl-js{position:relative;height:9px;background:var(--line2);border-radius:3px;overflow:hidden}
-  .bn-tl-js i{position:absolute;top:0;bottom:0;border-right:1px solid var(--paper);
-    background:var(--brand);opacity:.75}
-  .bn-tl-css{position:relative;height:5px;margin-top:3px;background:var(--line2);border-radius:3px;overflow:hidden}
-  .bn-tl-css i{position:absolute;top:0;bottom:0;left:0;
-    background:repeating-linear-gradient(90deg,var(--warn) 0 12px,transparent 12px 24px);opacity:.7}
-  .bn-tl-css em{position:absolute;right:4px;top:-1px;font-size:9px;font-style:normal;color:var(--muted)}
+  .bn-tl{flex:1 1 260px;min-width:240px}
+  .bn-tl-js{position:relative;height:16px;background:var(--line2);border-radius:4px;overflow:hidden}
+  .bn-tl-js i{position:absolute;top:0;bottom:0;background:var(--brand);opacity:.55;
+    border-right:1px solid var(--paper)}
+  .bn-tl-js i.on{opacity:1;box-shadow:inset 0 0 0 1.5px var(--brand2)}
+  .bn-tl-js i b{position:absolute;left:4px;top:2px;font:9px/12px ui-monospace,Menlo,Consolas,monospace;
+    color:var(--onbrand);font-weight:600}
+  .bn-tl-css{position:relative;height:6px;margin-top:4px;background:var(--line2);border-radius:3px;overflow:hidden}
+  .bn-tl-css i{position:absolute;top:0;bottom:0;left:0;width:100%;
+    background:repeating-linear-gradient(90deg,var(--warn) 0 12px,transparent 12px 24px);opacity:.75}
   .bn-tl-lab{display:flex;justify-content:space-between;font:11px ui-monospace,Menlo,Consolas,monospace;
-    color:var(--muted);margin-top:3px}
-  /* 慢摆：与主程序 petSwingIdle / petRiceIdle 同参（2.4s，绕脚底 rotate） */
-  .bn[data-sway="petSwingIdle"] .bn-stage{animation:bnSway 2.4s ease-in-out infinite;transform-origin:50% 100%}
-  .bn[data-sway="petRiceIdle"] .bn-stage{animation:bnSway 2.4s ease-in-out infinite;transform-origin:50% 100%}
+    color:var(--muted);margin-top:4px}
+
+  /* ④ 表情：两形态逐行对照 + 索引差异 + 整身差分帧。
+     表格与预览横向并排而不是上下叠：八行表格本来就有 500 多高，
+     预览再叠在下面会把整节撑到一屏半。 */
+  .bn-expr{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+  .bn-faces{flex:1 1 400px;min-width:320px;display:grid;
+    grid-template-columns:52px minmax(0,1fr) 64px minmax(0,1fr);gap:6px 10px;align-items:center}
+  .bn-fhd{font:10.5px ui-monospace,Menlo,Consolas,monospace;color:var(--muted);letter-spacing:.3px;white-space:nowrap}
+  .bn-fn{font-size:12.5px;color:var(--ink)}
+  .bn-fc{display:flex;align-items:center;justify-content:center;padding:4px;cursor:pointer;
+    border:1.5px solid var(--line2);border-radius:10px;background:var(--paper);
+    transition:border-color .16s,background .16s}
+  .bn-fc:hover{border-color:var(--brand)}
+  .bn-fc.on{border-color:var(--brand);background:var(--brandbg)}
+  .bn-fc i{display:block;background-size:400% 200%;background-repeat:no-repeat}
+  .bn-fc.fish i{width:52px;height:69px;border-radius:5px}
+  .bn-fc.whale i{width:52px;height:52px;border-radius:50%}
+  .bn-fi{display:flex;align-items:center;justify-content:center;gap:3px;
+    font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
+  .bn-fi b{color:var(--ink);font-weight:600}
+  .bn-fi.diff b{color:var(--warn)}
+  .bn-fbig{flex:none;display:flex;flex-direction:column;gap:12px;align-items:center}
+  .bn-fbig figure{margin:0;display:flex;flex-direction:column;gap:5px;align-items:center}
+  .bn-fbig i{display:block;background-size:400% 200%;background-repeat:no-repeat}
+  .bn-fbig .fish i{width:196px;height:261px;border-radius:12px;border:1px solid var(--line)}
+  .bn-fbig .whale i{width:196px;height:196px;border-radius:50%;border:1px solid var(--line)}
+  .bn-fbig figcaption{font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
+  .bn-diffs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+  .bn-df{border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:9px 10px}
+  .bn-df h4{margin:0 0 7px;font-size:12.5px;font-weight:600;color:var(--ink)}
+  .bn-dfp{display:flex;gap:9px;align-items:flex-end}
+  .bn-dfc{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:4px;align-items:center}
+  .bn-dfc img{width:100%;max-width:92px;height:104px;object-fit:contain;display:block;padding:4px;
+    background:var(--bg);border:1px solid var(--line2);border-radius:7px}
+  .bn-dfc span{font:10.5px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
+  .bn-dfc.none div{width:100%;height:104px;border:1.5px dashed var(--line);border-radius:7px;
+    display:flex;align-items:center;justify-content:center;padding:6px;text-align:center;
+    font-size:11px;color:var(--muted)}
+
+  /* ⑤ 弃用帧：保留原色，只加红虚线框与角标——灰度会把"为什么弃用"一起抹掉 */
+  .bn-rej{display:flex;gap:12px;flex-wrap:wrap}
+  .bn-rej figure{margin:0;width:124px}
+  .bn-rj{position:relative;border:1.5px dashed var(--danger);border-radius:10px;
+    background:var(--dangerbg);padding:7px}
+  .bn-rj img{width:100%;height:128px;object-fit:contain;display:block}
+  .bn-rj i{position:absolute;left:-7px;top:-7px;width:20px;height:20px;border-radius:50%;
+    background:var(--danger);color:#fff;font:700 11px/20px sans-serif;text-align:center;font-style:normal}
+  .bn-rej figcaption{font-size:11.5px;line-height:1.5;color:var(--danger);margin-top:5px}
+
+  /* 慢摆：与主程序 petSwingIdle / petRiceIdle 同参（2.4s，绕脚底 rotate）。
+     只挂在聚焦画板上——并排画板一起晃会看不清标尺读数。 */
+  .bn[data-sway] .bn-fcv svg{animation:bnSway 2.4s ease-in-out infinite;transform-origin:50% 100%}
   @keyframes bnSway{
     0%,100%{transform:rotate(-2.1deg) translateY(0)}
     50%{transform:rotate(2.1deg) translateY(-2px)}
   }
-  /* 弃用帧 */
-  .bn-rej{display:flex;gap:12px;margin:16px 0 4px;flex-wrap:wrap}
-  .bn-rej figure{margin:0;width:104px}
-  .bn-rej img{width:100%;height:118px;object-fit:contain;display:block;border:1px dashed var(--danger);
-    border-radius:7px;background:var(--dangerbg);filter:grayscale(.75) opacity(.62)}
-  .bn-rej figcaption{font-size:11.5px;line-height:1.5;color:var(--danger);margin-top:4px}
-  /* 表情八格 */
-  .bn-faces{display:flex;gap:16px;margin:18px 0 4px;align-items:flex-start;flex-wrap:wrap}
-  .bn-facebig{width:132px;height:132px;border-radius:50%;border:1px solid var(--line);
-    background-size:400% 200%;background-repeat:no-repeat;box-shadow:var(--shadow);flex:0 0 auto}
-  .bn-facegrid{display:grid;grid-template-columns:repeat(4,minmax(56px,1fr));gap:6px;flex:1 1 260px}
-  .bn-face{display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:8px;padding:5px 4px}
-  .bn-face i{width:42px;height:42px;border-radius:50%;background-size:400% 200%;background-repeat:no-repeat}
-  .bn-face span{font-size:11px;color:var(--sub)}
-  .bn-face.on{border-color:var(--brand);background:var(--brandbg)}
   @media (max-width:720px){
-    .bn-main{flex-direction:column}
-    .bn-side{width:100%}
-    .bn-facegrid{grid-template-columns:repeat(4,1fr)}
+    .bn-forms{grid-template-columns:1fr}
+    .bn-focus{flex-direction:column}
+    .bn-fcv{width:280px;height:300px}
+    .bn-faces{grid-template-columns:44px minmax(0,1fr) 52px minmax(0,1fr);gap:5px 6px}
+    .bn-fc.fish i{width:42px;height:56px}
+    .bn-fc.whale i{width:42px;height:42px}
+    .bn-fbig{flex-direction:row;flex-wrap:wrap;justify-content:center}
+    .bn-fbig .fish i{width:132px;height:176px}
+    .bn-fbig .whale i{width:132px;height:132px}
+    .bn-diffs{grid-template-columns:1fr}
   }
   @media (prefers-reduced-motion:reduce){
-    .bn[data-sway] .bn-stage{animation:none}
+    .bn[data-sway] .bn-fcv svg{animation:none}
   }
 </style>
 </head>
@@ -991,13 +1093,15 @@ button,input{font:inherit;color:inherit}
     ]},
 
     {id:'petdesign', group:z('伴随与陪伴','Companion'), title:z('形象拆解台','Character bench'), body:[
-      P('两形态的全部帧都在这里摊开：舞台用与主程序同一份 SVG 坐标，标尺读的是真实 x/y/w/h，源图对照读的是素材真实像素。点图层看它为什么长这样。',
-        'Every frame of both forms, laid open. The stage uses the same SVG coordinates as the app; rulers read real x/y/w/h; the source column reads actual asset pixels. Toggle layers to see why each frame looks the way it does.'),
+      P('两形态的全部帧都在这里摊开：每一帧独占一张 1:1 画板，标尺读的是主程序同一份 x/y/w/h，源图读的是素材真实像素。点画板放大看它为什么长这样。',
+        'Every frame of both forms, laid open. Each frame gets its own 1:1 artboard; rulers read the same x/y/w/h as the app, and the source column reads actual asset pixels. Click a board to zoom in.'),
       BENCH({
         view:{w:140,h:150},
         forms:[
-          {id:'fish', label:z('一形态','Form I'), master:'fish-happy.webp', msx:14, msy:0, msw:112.5, msh:150},
-          {id:'whale', label:z('二形态','Form II'), master:'whale-front.webp', msx:33.4, msy:0, msw:73.2, msh:210}
+          {id:'fish', label:z('一形态','Form I'), master:'fish-happy.webp', msx:14, msy:0, msw:112.5, msh:150,
+           tall:150, face:z('整身八格 sprite','Full-body 8-cell sprite')},
+          {id:'whale', label:z('二形态','Form II'), master:'whale-front.webp', msx:33.4, msy:0, msw:73.2, msh:210,
+           tall:210, face:z('圆形头像八格','Circular avatar 8-cell')}
         ],
         acts:[
           {id:'stand', label:z('站立','Stand'), both:true, css:'',
@@ -1015,17 +1119,32 @@ button,input{font:inherit;color:inherit}
            rejects:[
              {src:'whale-swing-reject-a.webp', sw:220, sh:302, why:z('裙摆掀开露小腿','Skirt lifted, calf exposed')},
              {src:'whale-swing-reject-b.webp', sw:314, sh:290, why:z('人几乎躺平','Nearly lying flat')}
-           ]}
+           ]},
+          {id:'drag', label:z('拖拽','Drag'), both:true, css:'drag',
+           fish:{cls:'pet-view', frames:[{src:'fish-drag.webp',x:14,y:0,w:112.5,h:150,sw:280,sh:373,note:z('被拎起','Lifted')}]},
+           whale:{cls:'pet-view', frames:[{src:'whale-drag.webp',x:34.9,y:0,w:70.3,h:210,sw:342,sh:1022,note:z('被拎起','Lifted')}]}},
+          {id:'sleep', label:z('睡姿','Sleep'), both:true, css:'sleep',
+           fish:{cls:'pet-view', frames:[{src:'fish-sleep.webp',x:6,y:53,w:128,h:97,sw:256,sh:194,note:z('趴睡','Doze')}]},
+           whale:{cls:'pet-view', frames:[{src:'whale-sleep.webp',x:2,y:42,w:136,h:168,sw:272,sh:336,note:z('坐睡','Doze')}]}}
+        ],
+        states:[
+          {k:'idle', label:z('待机','Idle')}, {k:'success', label:z('成功','Success')},
+          {k:'warn', label:z('警告','Warn')}, {k:'error', label:z('出错','Error')},
+          {k:'busy', label:z('干活','Busy')}, {k:'thinking', label:z('思考','Thinking')},
+          {k:'confirm', label:z('待确认','Confirm')}, {k:'sleep', label:z('睡着','Sleep')}
         ],
         faces:{
-          src:'whale-face-8.webp', sw:1024, sh:512, cols:4, rows:2,
-          idx:[
-            {k:'idle', label:z('待机','Idle')}, {k:'success', label:z('成功','Success')},
-            {k:'warn', label:z('警告','Warn')}, {k:'error', label:z('出错','Error')},
-            {k:'busy', label:z('干活','Busy')}, {k:'thinking', label:z('思考','Thinking')},
-            {k:'confirm', label:z('待确认','Confirm')}, {k:'sleep', label:z('睡着','Sleep')}
-          ]
+          fish:{src:'fish-frames.webp', sw:1120, sh:746,
+                idx:{idle:0, thinking:1, busy:2, confirm:3, warn:4, success:5, sleep:6, error:7}},
+          whale:{src:'whale-face-8.webp', sw:1024, sh:512,
+                idx:{idle:0, success:1, warn:2, error:3, busy:4, thinking:5, confirm:6, sleep:7}}
         },
+        diffs:[
+          {k:'happy', label:z('被揉 / 吃饱','Petted / satisfied'),
+           fish:{src:'fish-happy.webp', sw:225, sh:300}, whale:null},
+          {k:'puff', label:z('被戳烦','Annoyed'),
+           fish:{src:'fish-puff.webp', sw:225, sh:300}, whale:null}
+        ],
         layers:[
           {id:'box', label:z('容器框','Container'), on:true},
           {id:'base', label:z('基准线','Baselines'), on:true},
@@ -1333,149 +1452,233 @@ button,input{font:inherit;color:inherit}
     return e;
   }
 
-  function benchSvg(spec, st){
-    var f = benchFrames(spec, st.form, st.act), vm = spec.view;
-    var svg = bnEl('svg', {'class':'bn-stage', viewBox:'0 0 ' + vm.w + ' ' + vm.h,
-      width:vm.w * 2, height:vm.h * 2});
-    var defs = bnEl('defs', {}), cp = bnEl('clipPath', {id:'bnClip'});
+  function bnFormOf(spec, id){
+    for(var i = 0; i < spec.forms.length; i++) if(spec.forms[i].id === id) return spec.forms[i];
+    return null;
+  }
+  function bnActOf(spec, id){
+    for(var i = 0; i < spec.acts.length; i++) if(spec.acts[i].id === id) return spec.acts[i];
+    return null;
+  }
+  /* 基准线取的是**整个动作**的极值（脚底 y+h 最大、头顶 y 最小），不是单帧的值：
+     「坐着不能比站着高」这条硬约束要在每张画板上都看得见，所以每张都画同两条线。 */
+  function bnBase(f){
+    var foot = 0, head = 1e9;
+    for(var k = 0; k < f.frames.length; k++){
+      foot = Math.max(foot, f.frames[k].y + f.frames[k].h);
+      head = Math.min(head, f.frames[k].y);
+    }
+    return {foot:foot, head:head};
+  }
+
+  /* 一张画板 = 一帧。clipPath id 必须逐张唯一：同页多个 url(#id) 指向同一个
+     定义时，浏览器只认第一个，别的画板会被按别人的裁切框裁。 */
+  var BN_UID = 0;
+  function bnBoardSvg(spec, st, fr, f){
+    var vm = spec.view, uid = 'bnc' + (++BN_UID);
+    var svg = bnEl('svg', {viewBox:'0 0 ' + vm.w + ' ' + vm.h});
+    var defs = bnEl('defs', {}), cp = bnEl('clipPath', {id:uid});
     cp.appendChild(bnEl('rect', {x:0, y:0, width:vm.w, height:vm.h}));
     defs.appendChild(cp); svg.appendChild(defs);
-    svg.appendChild(bnEl('rect', {'class':'bn-paper', x:0, y:0, width:vm.w, height:vm.h}));
-    var g = bnEl('g', {'clip-path':'url(#bnClip)'});
+    var g = bnEl('g', {'clip-path':'url(#' + uid + ')'});
     if(st.layers.master){
-      var fm = null, j;
-      for(j = 0; j < spec.forms.length; j++) if(spec.forms[j].id === st.form) fm = spec.forms[j];
+      var fm = bnFormOf(spec, st.form);
       if(fm) g.appendChild(bnEl('image', {'class':'bn-master', x:fm.msx, y:fm.msy, width:fm.msw, height:fm.msh,
         preserveAspectRatio:'none', href:'pet/' + fm.master}));
     }
-    if(f){
-      for(var i = 0; i < f.frames.length; i++){
-        var fr = f.frames[i];
-        if(st.step >= 0 && st.step !== i) continue;
-        g.appendChild(bnEl('image', {'class':'bn-frame' + (st.step < 0 ? ' bn-all' : ''), x:fr.x, y:fr.y,
-          width:fr.w, height:fr.h, preserveAspectRatio:'none', href:'pet/' + fr.src}));
-      }
-    }
+    if(fr) g.appendChild(bnEl('image', {'class':'bn-frame', x:fr.x, y:fr.y, width:fr.w, height:fr.h,
+      preserveAspectRatio:'none', href:'pet/' + fr.src}));
     svg.appendChild(g);
-    // 基准线：脚底地线（各帧 y+h 的最大值）与头顶线——「坐着不能比站着高」这条
-    // 硬约束在图上就是这两条线之间的距离关系。
-    if(st.layers.base && f){
-      var foot = 0, head = 1e9;
-      for(var k = 0; k < f.frames.length; k++){
-        foot = Math.max(foot, f.frames[k].y + f.frames[k].h);
-        head = Math.min(head, f.frames[k].y);
-      }
-      svg.appendChild(bnEl('line', {'class':'bn-base bn-foot', x1:0, y1:foot, x2:vm.w, y2:foot}));
-      svg.appendChild(bnEl('line', {'class':'bn-base bn-head', x1:0, y1:head, x2:vm.w, y2:head}));
-      svg.appendChild(bnEl('text', {'class':'bn-tx', x:1.5, y:foot - 1.5}, foot.toFixed(1)));
-      svg.appendChild(bnEl('text', {'class':'bn-tx', x:1.5, y:head + 5}, head.toFixed(1)));
+    if(st.layers.base && f && f.frames.length){
+      var b = bnBase(f);
+      svg.appendChild(bnEl('line', {'class':'bn-base bn-foot', x1:0, y1:b.foot, x2:vm.w, y2:b.foot}));
+      svg.appendChild(bnEl('line', {'class':'bn-base bn-head', x1:0, y1:b.head, x2:vm.w, y2:b.head}));
     }
-    // 标尺：当前帧的真实 x/y/w/h 与出画量
-    if(st.layers.ruler && f && st.step >= 0){
-      var c = f.frames[st.step];
-      svg.appendChild(bnEl('rect', {'class':'bn-ruler', x:c.x, y:c.y, width:c.w, height:c.h}));
-      svg.appendChild(bnEl('line', {'class':'bn-tick', x1:c.x, y1:c.y, x2:c.x, y2:c.y + c.h}));
-      svg.appendChild(bnEl('text', {'class':'bn-tx bn-tx2', x:c.x + 1.5, y:c.y + 6}, c.w + '×' + c.h));
-      svg.appendChild(bnEl('text', {'class':'bn-tx bn-tx2', x:c.x + 1.5, y:c.y + 12}, 'x ' + c.x + '  y ' + c.y));
+    if(st.layers.ruler && fr){
+      svg.appendChild(bnEl('rect', {'class':'bn-ruler', x:fr.x, y:fr.y, width:fr.w, height:fr.h}));
     }
-    // 容器框：140×150 的真实边界，二形态 210 高被裁在这里
     if(st.layers.box){
       svg.appendChild(bnEl('rect', {'class':'bn-box', x:0, y:0, width:vm.w, height:vm.h}));
-      svg.appendChild(bnEl('text', {'class':'bn-tx', x:vm.w - 1.5, y:vm.h - 2, 'text-anchor':'end'}, vm.w + '×' + vm.h));
     }
     return svg;
   }
 
+  /* 尺寸标注是 HTML 叠层：SVG 里的 3.4 单位字放大后只有 6.8px，读不出来。
+     位置按 viewBox 换算成百分比；越界的值夹到画板边上——数字本身照实写，
+     210 写在 150 高的画板上，一眼就看出它出画了。 */
+  function bnClamp(p){ return Math.max(0, Math.min(100, p)); }
+  function bnDims(spec, st, f, fr){
+    var vm = spec.view, h = '';
+    if(st.layers.base && f && f.frames.length){
+      var b = bnBase(f);
+      h += '<span class="bn-d foot" style="top:' + bnClamp(b.foot / vm.h * 100) + '%">' + b.foot.toFixed(1) + '</span>';
+      h += '<span class="bn-d head" style="top:' + bnClamp(b.head / vm.h * 100) + '%">' + b.head.toFixed(1) + '</span>';
+    }
+    if(st.layers.ruler && fr){
+      h += '<span class="bn-d w" style="left:' + bnClamp((fr.x + fr.w / 2) / vm.w * 100) + '%;top:' +
+        bnClamp((fr.y + fr.h) / vm.h * 100) + '%">' + fr.w + '</span>';
+      h += '<span class="bn-d h" style="left:' + bnClamp((fr.x + fr.w) / vm.w * 100) + '%;top:' +
+        bnClamp((fr.y + fr.h / 2) / vm.h * 100) + '%">' + fr.h + '</span>';
+    }
+    if(st.layers.box) h += '<span class="bn-d cv">' + vm.w + '×' + vm.h + '</span>';
+    return h;
+  }
+  /* 出画量：下出画（y+h 超容器高）与左出画（x 为负）——秋千那三帧就是这么露的。 */
+  function bnOver(spec, fr){
+    var vm = spec.view, o = '';
+    var below = (fr.y + fr.h) - vm.h;
+    if(below > 0) o = '+' + below.toFixed(1);
+    if(fr.x < 0) o += (o ? ' ' : '') + 'x' + fr.x;
+    return o ? '<em>' + o + '</em>' : '';
+  }
+  function bnFacePos(i){ return ((i % 4) * 33.3333) + '% ' + (Math.floor(i / 4) * 100) + '%'; }
+
   function benchHtml(spec){
     var st = BENCH_STATE;
     spec.layers.forEach(function(L){ if(!(L.id in st.layers)) st.layers[L.id] = L.on; });
-    var f = benchFrames(spec, st.form, st.act), act = null, i;
-    for(i = 0; i < spec.acts.length; i++) if(spec.acts[i].id === st.act) act = spec.acts[i];
+    var f = benchFrames(spec, st.form, st.act), act = bnActOf(spec, st.act), vm = spec.view;
     // 只返回内部：外层 .bn 由 block() 一次性建好，重渲染走 innerHTML，
-    // 这样 data-form / data-act 之外的节点身份稳定，监听器不用重挂。
+    // data-form / data-act 之外的节点身份稳定，监听器不用重挂。
     var h = '';
 
-    // 形态切换：两只并排，一键切
-    h += '<div class="bn-tabs">';
+    h += '<div class="bn-bar"><b>' + esc(v(z('形象拆解台','Character bench'))) + '</b>' +
+      '<span>' + vm.w + '×' + vm.h + ' · 1:1</span></div>';
+
+    /* ① 形态 */
+    h += '<div class="bn-sec"><div class="bn-h"><i>1</i><b>' + esc(v(z('形态','Form'))) + '</b><em>FORM</em></div>';
+    h += '<div class="bn-forms">';
     spec.forms.forEach(function(F){
-      h += '<button type="button" class="bn-tab' + (F.id === st.form ? ' on' : '') + '" data-bn-form="' + F.id + '">' + esc(v(F.label)) + '</button>';
+      h += '<button type="button" class="bn-fcard' + (F.id === st.form ? ' on' : '') + '" data-bn-form="' + F.id + '">' +
+        '<span class="bn-fpic"><img loading="lazy" src="pet/' + F.master + '" alt=""></span>' +
+        '<span class="bn-fmeta"><b>' + esc(v(F.label)) + '</b>' +
+        '<i>' + esc(v(z('立绘高 ','Tall '))) + F.tall + '</i>' +
+        '<i>' + esc(v(F.face)) + '</i></span></button>';
     });
-    h += '</div>';
-
-    h += '<div class="bn-acts">';
-    spec.acts.forEach(function(A){
-      h += '<button type="button" class="bn-act' + (A.id === st.act ? ' on' : '') + '" data-bn-act="' + A.id + '">' + esc(v(A.label)) + '</button>';
-    });
-    h += '</div>';
-
-    // 舞台 + 侧栏。SVG 是 DOM 节点，不能拼进字符串（innerHTML 会把它按 HTML 解析
-    // 而丢掉），所以先放占位符，建好容器后再把节点插进去。
-    h += '<div class="bn-main"><div class="bn-stagewrap" data-bn-slot="1"></div>';
-    h += '<div class="bn-side">';
-    h += '<div class="bn-layers">';
-    spec.layers.forEach(function(L){
-      h += '<button type="button" class="bn-layer' + (st.layers[L.id] ? ' on' : '') + '" data-bn-layer="' + L.id + '" aria-pressed="' +
-        (st.layers[L.id] ? 'true' : 'false') + '"><i></i>' + esc(v(L.label)) + '</button>';
-    });
-    h += '</div>';
-    if(f && f.frames.length){
-      h += '<div class="bn-spec">';
-      if(st.step >= 0){
-        var c = f.frames[st.step], over = (c.y + c.h) - spec.view.h;
-        h += '<div class="bn-kv"><b>' + esc(v(c.note)) + '</b></div>';
-        h += '<div class="bn-kv"><span>x</span>' + c.x + '<span>y</span>' + c.y + '</div>';
-        h += '<div class="bn-kv"><span>w</span>' + c.w + '<span>h</span>' + c.h + '</div>';
-        if(over > 0) h += '<div class="bn-kv bn-over"><span>出画</span>+' + over.toFixed(1) + '</div>';
-        if(c.x < 0) h += '<div class="bn-kv bn-over"><span>左出画</span>' + Math.abs(c.x) + '</div>';
-      } else {
-        h += '<div class="bn-kv"><b>' + f.frames.length + ' 帧</b></div>';
-        if(f.step) h += '<div class="bn-kv"><span>每拍</span>' + f.step + 'ms</div>';
-        if(f.sway) h += '<div class="bn-kv"><span>慢摆</span>2.4s</div>';
-      }
-      h += '</div>';
-    }
     h += '</div></div>';
 
-    // 拍序条：点任意一拍定格，播放时逐拍推进
-    if(f && f.frames.length){
-      h += '<div class="bn-strip">';
-      h += '<button type="button" class="bn-play" data-bn-play="1" aria-label="play">▶</button>';
+    /* ② 动作 */
+    h += '<div class="bn-sec"><div class="bn-h"><i>2</i><b>' + esc(v(z('动作','Action'))) + '</b><em>ACTION</em>' +
+      '<span>' + (f ? f.frames.length : 0) + ' ' + esc(v(z('帧','frames'))) + '</span></div>';
+    h += '<div class="bn-seg">';
+    spec.acts.forEach(function(A){
+      var n = A[st.form] ? A[st.form].frames.length : 0;
+      h += '<button type="button" class="bn-act' + (A.id === st.act ? ' on' : '') + '" data-bn-act="' + A.id + '">' +
+        esc(v(A.label)) + '<u>' + n + '</u></button>';
+    });
+    h += '</div>';
+    h += '<div class="bn-layers">';
+    spec.layers.forEach(function(L){
+      h += '<button type="button" class="bn-layer' + (st.layers[L.id] ? ' on' : '') + '" data-bn-layer="' + L.id +
+        '" aria-pressed="' + (st.layers[L.id] ? 'true' : 'false') + '"><i></i>' + esc(v(L.label)) + '</button>';
+    });
+    h += '</div>';
+    // 并排画板：每帧一张，1:1，互不叠影
+    h += '<div class="bn-sheet">';
+    if(f){
       for(var s = 0; s < f.frames.length; s++){
-        h += '<button type="button" class="bn-shot' + (st.step === s ? ' on' : '') + '" data-bn-step="' + s + '">' +
-          '<img loading="lazy" src="pet/' + f.frames[s].src + '" alt=""><span>' + (s + 1) + '</span></button>';
-      }
-      h += '</div>';
-      // 时间轴：JS 换帧与 CSS 慢摆是两层，同时画出来
-      if(f.step){
-        var total = f.step * f.frames.length, swayN = (total / 2400).toFixed(2);
-        h += '<div class="bn-tl"><div class="bn-tl-js">';
-        for(var t = 0; t < f.frames.length; t++) h += '<i style="left:' + (t * f.step / total * 100) + '%;width:' + (f.step / total * 100) + '%"></i>';
-        h += '</div><div class="bn-tl-css"><i style="width:100%"></i><em>' + swayN + '×</em></div>';
-        h += '<div class="bn-tl-lab"><span>JS ' + f.step + 'ms ×' + f.frames.length + '</span><span>CSS 2.4s</span></div></div>';
+        h += '<figure class="bn-board' + (st.step === s ? ' on' : '') + '" data-bn-step="' + s + '">' +
+          '<div class="bn-cv" data-bn-slot="' + s + '">' + bnDims(spec, st, f, f.frames[s]) + '</div>' +
+          '<figcaption class="bn-cap"><u>' + (s + 1) + '</u><b>' + esc(v(f.frames[s].note)) + '</b>' +
+          bnOver(spec, f.frames[s]) + '</figcaption></figure>';
       }
     }
+    h += '</div>';
+    // 聚焦单帧：只有点了某张画板才有，母版叠层与慢摆只在这里生效
+    if(f && st.step >= 0 && st.step < f.frames.length){
+      var c = f.frames[st.step];
+      h += '<div class="bn-focus"><div class="bn-fcv" data-bn-fslot="1">' + bnDims(spec, st, f, c) + '</div>';
+      h += '<div class="bn-read">';
+      h += '<div class="bn-rk"><span>' + esc(v(z('帧','Frame'))) + '</span><b>' + esc(v(c.note)) + '</b></div>';
+      h += '<div class="bn-rk"><span>x / y</span><b>' + c.x + ' / ' + c.y + '</b></div>';
+      h += '<div class="bn-rk"><span>w × h</span><b>' + c.w + ' × ' + c.h + '</b></div>';
+      var below = (c.y + c.h) - vm.h;
+      if(below > 0) h += '<div class="bn-rk bad"><span>' + esc(v(z('下出画','Below'))) + '</span><b>+' + below.toFixed(1) + '</b></div>';
+      if(c.x < 0) h += '<div class="bn-rk bad"><span>' + esc(v(z('左出画','Left'))) + '</span><b>' + c.x + '</b></div>';
+      if(st.layers.src){
+        h += '<div class="bn-src"><img loading="lazy" src="pet/' + c.src + '" alt=""><div>' + c.src + '<br>' +
+          c.sw + '×' + c.sh + ' px<br>' + esc(v(z('缩放 ','scale '))) + (c.w / c.sw).toFixed(3) + '</div></div>';
+      }
+      h += '</div></div>';
+    }
+    h += '</div>';
 
-    // 弃用帧：真实失败也是设计稿的一部分
-    if(act && act.rejects && act.rejects.length){
-      h += '<div class="bn-rej">';
-      act.rejects.forEach(function(R){
-        h += '<figure><img loading="lazy" src="pet/' + R.src + '" alt=""><figcaption>✗ ' + esc(v(R.why)) + '</figcaption></figure>';
+    /* ③ 时序 */
+    if(f && f.frames.length){
+      var step = f.step || 900, total = step * f.frames.length;
+      h += '<div class="bn-sec"><div class="bn-h"><i>3</i><b>' + esc(v(z('时序','Timing'))) + '</b><em>TIMING</em>' +
+        '<span>' + step + 'ms × ' + f.frames.length + '</span></div>';
+      h += '<div class="bn-time"><button type="button" class="bn-play" data-bn-play="1" aria-label="play">' +
+        (st.playing ? '❚❚' : '▶') + '</button><div class="bn-tl"><div class="bn-tl-js">';
+      for(var t = 0; t < f.frames.length; t++){
+        h += '<i class="' + (st.step === t ? 'on' : '') + '" style="left:' + (t * step / total * 100) + '%;width:' +
+          (step / total * 100) + '%"><b>' + (t + 1) + '</b></i>';
+      }
+      h += '</div>';
+      if(f.sway){
+        h += '<div class="bn-tl-css"><i></i></div><div class="bn-tl-lab"><span>JS ' + step + 'ms × ' +
+          f.frames.length + ' = ' + total + 'ms</span><span>CSS 2.4s × ' + (total / 2400).toFixed(2) + '</span></div>';
+      } else {
+        h += '<div class="bn-tl-lab"><span>JS ' + step + 'ms × ' + f.frames.length + '</span><span></span></div>';
+      }
+      h += '</div></div></div>';
+    }
+
+    /* ④ 表情：两形态逐行对照 + 索引差异 + 整身差分帧 */
+    var fI = spec.faces.fish, wI = spec.faces.whale;
+    h += '<div class="bn-sec"><div class="bn-h"><i>4</i><b>' + esc(v(z('表情','Expression'))) + '</b><em>EXPRESSION</em></div>';
+    h += '<div class="bn-expr"><div class="bn-faces">';
+    h += '<span class="bn-fhd">' + esc(v(z('状态','State'))) + '</span>';
+    h += '<span class="bn-fhd">' + esc(v(z('一形态 · 整身','Form I · body'))) + '</span>';
+    h += '<span class="bn-fhd">' + esc(v(z('索引','Index'))) + '</span>';
+    h += '<span class="bn-fhd">' + esc(v(z('二形态 · 头像','Form II · avatar'))) + '</span>';
+    spec.states.forEach(function(S){
+      var fi = fI.idx[S.k], wi = wI.idx[S.k];
+      h += '<span class="bn-fn">' + esc(v(S.label)) + '</span>';
+      h += '<button type="button" class="bn-fc fish' + (st.face === S.k ? ' on' : '') + '" data-bn-face="' + S.k +
+        '"><i style="background-image:url(pet/' + fI.src + ');background-position:' + bnFacePos(fi) + '"></i></button>';
+      h += '<span class="bn-fi' + (fi !== wi ? ' diff' : '') + '"><b>' + fi + '</b>/<b>' + wi + '</b></span>';
+      h += '<button type="button" class="bn-fc whale' + (st.face === S.k ? ' on' : '') + '" data-bn-face="' + S.k +
+        '"><i style="background-image:url(pet/' + wI.src + ');background-position:' + bnFacePos(wi) + '"></i></button>';
+    });
+    h += '</div>';   // .bn-faces
+    var sk = st.face || 'idle', sfi = fI.idx[sk], swi = wI.idx[sk];
+    h += '<div class="bn-fbig">' +
+      '<figure class="fish"><i style="background-image:url(pet/' + fI.src + ');background-position:' + bnFacePos(sfi) +
+      '"></i><figcaption>' + esc(v(z('一形态 · 整身 ','Form I · body '))) + sfi + '</figcaption></figure>' +
+      '<figure class="whale"><i style="background-image:url(pet/' + wI.src + ');background-position:' + bnFacePos(swi) +
+      '"></i><figcaption>' + esc(v(z('二形态 · 头像 ','Form II · avatar '))) + swi + '</figcaption></figure></div>';
+    h += '</div>';   // .bn-expr
+    if(spec.diffs && spec.diffs.length){
+      h += '<div class="bn-diffs">';
+      spec.diffs.forEach(function(D){
+        h += '<div class="bn-df"><h4>' + esc(v(D.label)) + '</h4><div class="bn-dfp">';
+        spec.forms.forEach(function(F){
+          var d = D[F.id];
+          if(d){
+            h += '<div class="bn-dfc"><img loading="lazy" src="pet/' + d.src + '" alt=""><span>' +
+              esc(v(F.label)) + ' ' + d.sw + '×' + d.sh + '</span></div>';
+          } else {
+            h += '<div class="bn-dfc none"><div>' + esc(v(z('无对应帧','No frame'))) + '</div><span>' +
+              esc(v(F.label)) + '</span></div>';
+          }
+        });
+        h += '</div></div>';
       });
       h += '</div>';
     }
-
-    // 表情八格：FACE_IDX 映射，index 与排版顺序一致
-    var fc = spec.faces;
-    h += '<div class="bn-faces"><div class="bn-facebig" style="background-image:url(pet/' + fc.src + ')" data-bn-facei="0"></div>';
-    h += '<div class="bn-facegrid">';
-    fc.idx.forEach(function(F, n){
-      h += '<button type="button" class="bn-face' + (st.face === F.k ? ' on' : '') + '" data-bn-face="' + F.k + '" data-bn-facei="' + n + '">' +
-        '<i style="background-image:url(pet/' + fc.src + ');background-position:' + ((n % fc.cols) * 33.3333) + '% ' +
-        (Math.floor(n / fc.cols) * 100) + '%"></i><span>' + esc(v(F.label)) + '</span></button>';
-    });
-    h += '</div></div>';
-
     h += '</div>';
+
+    /* ⑤ 弃用帧 */
+    if(act && act.rejects && act.rejects.length){
+      h += '<div class="bn-sec"><div class="bn-h"><i>5</i><b>' + esc(v(z('弃用','Rejected'))) + '</b><em>REJECTED</em></div>';
+      h += '<div class="bn-rej">';
+      act.rejects.forEach(function(R){
+        h += '<figure><div class="bn-rj"><i>✗</i><img loading="lazy" src="pet/' + R.src + '" alt=""></div>' +
+          '<figcaption>' + esc(v(R.why)) + '</figcaption></figure>';
+      });
+      h += '</div></div>';
+    }
+
     return h;
   }
 
@@ -1483,8 +1686,20 @@ button,input{font:inherit;color:inherit}
      挂在它身上的监听器会跟着一起消失，之后所有点击都静默失效（第一版踩过：
      点一次拍序后，形态/动作/图层切换全部没反应）。document 在分页渲染里是稳定的。 */
   function benchMount(host){
-    var slot = host.querySelector('[data-bn-slot]');
-    if(slot){ slot.innerHTML = ''; slot.appendChild(benchSvg(BENCH_SPEC, BENCH_STATE)); }
+    var spec = BENCH_SPEC, st = BENCH_STATE, f = benchFrames(spec, st.form, st.act);
+    var slots = host.querySelectorAll('[data-bn-slot]');
+    for(var i = 0; i < slots.length; i++){
+      var cv = slots[i], s = +cv.getAttribute('data-bn-slot');
+      var old = cv.querySelector('svg'); if(old) cv.removeChild(old);
+      cv.insertBefore(bnBoardSvg(spec, st, f ? f.frames[s] : null, f), cv.firstChild);
+    }
+    var fs = host.querySelector('[data-bn-fslot]');
+    if(fs){
+      var old2 = fs.querySelector('svg'); if(old2) fs.removeChild(old2);
+      if(f && st.step >= 0 && st.step < f.frames.length){
+        fs.insertBefore(bnBoardSvg(spec, st, f.frames[st.step], f), fs.firstChild);
+      }
+    }
   }
   function benchRender(){
     var host = document.querySelector('.bn');
@@ -1501,9 +1716,11 @@ button,input{font:inherit;color:inherit}
     var host = document.querySelector('.bn');
     if(!host) return;
     var st = BENCH_STATE, f = benchFrames(BENCH_SPEC, st.form, st.act);
-    // 慢摆：只在待机动作且有 sway 时挂，绕脚底 rotate，与主程序 petSwingIdle 同参
+    // 慢摆：只在待机动作且聚焦了某一帧时挂，绕脚底 rotate，与主程序 petSwingIdle 同参
     host.classList.toggle('bn-sway', !!(f && f.sway && st.step >= 0));
     host.setAttribute('data-sway', (f && f.sway) ? f.sway : '');
+    host.setAttribute('data-form', st.form);
+    host.setAttribute('data-act', st.act);
   }
   function benchStop(){ if(BENCH_STATE.timer){ clearInterval(BENCH_STATE.timer); BENCH_STATE.timer = 0; } BENCH_STATE.playing = false; }
   function benchPlay(){
@@ -1546,13 +1763,8 @@ button,input{font:inherit;color:inherit}
       else if(d.bnLayer){ st.layers[d.bnLayer] = !st.layers[d.bnLayer]; }
       else if(d.bnStep !== undefined){ benchStop(); st.step = (st.step === +d.bnStep) ? -1 : +d.bnStep; }
       else if(d.bnPlay){ if(st.playing) { benchStop(); st.step = -1; benchRender(); } else { benchPlay(); } return; }
-      else if(d.bnFace){ st.face = d.bnFace; var big = document.querySelector('.bn-facebig');
-        if(big){ big.style.backgroundPosition = ((+d.bnFacei % 4) * 33.3333) + '% ' + (Math.floor(+d.bnFacei / 4) * 100) + '%'; }
-        [].forEach.call(document.querySelectorAll('.bn-face'), function(b){ b.classList.toggle('on', b.dataset.bnFace === d.bnFace); });
-        return; }
+      else if(d.bnFace){ st.face = d.bnFace; }
       benchRender();
-      var h2 = document.querySelector('.bn');
-      if(h2){ h2.setAttribute('data-form', st.form); h2.setAttribute('data-act', st.act); }
     });
   }
 

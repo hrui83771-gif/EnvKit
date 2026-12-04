@@ -1062,8 +1062,8 @@
       "en": "Character bench"
      },
      "text": {
-      "zh": "两形态的全部帧都在这里摊开：舞台用与主程序同一份 SVG 坐标，标尺读的是真实 x/y/w/h，源图对照读的是素材真实像素。点图层看它为什么长这样。",
-      "en": "Every frame of both forms, laid open. The stage uses the same SVG coordinates as the app; rulers read real x/y/w/h; the source column reads actual asset pixels. Toggle layers to see why each frame looks the way it does."
+      "zh": "两形态的全部帧都在这里摊开：每一帧独占一张 1:1 画板，标尺读的是主程序同一份 x/y/w/h，源图读的是素材真实像素。点画板放大看它为什么长这样。",
+      "en": "Every frame of both forms, laid open. Each frame gets its own 1:1 artboard; rulers read the same x/y/w/h as the app, and the source column reads actual asset pixels. Click a board to zoom in."
      }
     }
    ]

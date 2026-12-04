@@ -1,5 +1,7 @@
 // 拆解台真实渲染探针：直接开 web/docs.html（静态产物），验结构 + 交互 + 截图。
-// 判据全部落在用户能看见的东西上：图真的加载出来、点按钮真的换帧、弃用帧真的在。
+// 判据全部落在用户能看见的东西上：并排画板真的一张一帧、标注字号真的读得出来、
+// 一形态表情真的在、弃用帧真的没被灰掉。改坏必红——旧版「全部帧 28% 叠一张画板」
+// 就是被第 4、5 条抓到的。
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -74,26 +76,57 @@ async function main() {
 
   await send('Page.enable'); await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1600, deviceScaleFactor: 2, mobile: false });
+  // CDP 假绿①：同 URL 只改 hash 是 same-document，脚本不重跑 → 先 about:blank
+  await send('Page.navigate', { url: 'about:blank' });
+  await sleep(300);
   await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/docs.html#doc-petdesign` });
   await sleep(2500);
 
   let ok = true;
   const check = (name, cond, extra) => { console.log((cond ? 'OK  ' : 'BAD ') + name + (extra ? '  ' + extra : '')); if (!cond) ok = false; };
 
-  // 1. 拆解台渲染出来了
-  const has = await evalJS(`!!document.querySelector('.bn')`);
-  check('bench rendered', has === true);
+  // 1. 展板渲染 + 五个分区
+  check('bench rendered', (await evalJS(`!!document.querySelector('.bn')`)) === true);
+  const secs = await evalJS(`[].slice.call(document.querySelectorAll('.bn .bn-sec .bn-h b')).map(function(e){return e.textContent;})`);
+  check('five numbered sections', Array.isArray(secs) && secs.length === 5, JSON.stringify(secs));
 
-  // 2. 舞台里的帧图真的加载成功（自然宽高 > 0），不是裂图
-  const imgs = await evalJS(`(function(){
-    var a=[].slice.call(document.querySelectorAll('.bn-stage image'));
-    return a.map(function(e){ var h=e.getAttribute('href')||''; return {h:h, w:e.getBoundingClientRect().width, h2:e.getBoundingClientRect().height}; });
+  // 2. 并排画板：默认待机 3 帧 → 3 张画板，每张恰好一帧
+  const sheet = await evalJS(`(function(){
+    var b=[].slice.call(document.querySelectorAll('.bn .bn-board'));
+    return {boards:b.length, per:b.map(function(x){return x.querySelectorAll('svg .bn-frame').length;}),
+            cv:b.map(function(x){var r=x.querySelector('.bn-cv').getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)];})};
   })()`);
-  check('stage has frames', Array.isArray(imgs) && imgs.length > 0, 'count=' + (imgs ? imgs.length : 0));
+  check('contact sheet: one board per frame', sheet.boards === 3 && sheet.per.every(n => n === 1), JSON.stringify(sheet.per));
+  check('artboards are 1:1 (140x150)', sheet.cv.every(c => c[0] === 140 && c[1] === 150), JSON.stringify(sheet.cv));
 
+  // 3. 灰蒙蒙门禁：任何帧图都不得半透明
+  const op = await evalJS(`[].slice.call(document.querySelectorAll('.bn .bn-frame')).map(function(e){return +getComputedStyle(e).opacity;})`);
+  check('no translucent frames', op.length > 0 && op.every(v => v > 0.99), JSON.stringify(op));
+
+  // 4. 标注字号读得出来（SVG 里 3.4 单位的字只有 6.8px，必须 >=9px）
+  const fs2 = await evalJS(`[].slice.call(document.querySelectorAll('.bn .bn-cv .bn-d')).map(function(e){return parseFloat(getComputedStyle(e).fontSize);})`);
+  check('annotations readable (>=9px)', fs2.length > 0 && fs2.every(v => v >= 9), JSON.stringify(fs2));
+
+  // 4b. 标注必须落在画板内部：head/foot 线的 y 正好是 0 和 150，
+  //     按线位置往外摆就会压到 caption 上（第二版踩过）。
+  const spill = await evalJS(`(function(){
+    var bad=[];
+    [].slice.call(document.querySelectorAll('.bn .bn-cv')).forEach(function(cv){
+      var r=cv.getBoundingClientRect();
+      [].slice.call(cv.querySelectorAll('.bn-d')).forEach(function(d){
+        var q=d.getBoundingClientRect();
+        if(q.left < r.left-1 || q.right > r.right+1 || q.top < r.top-1 || q.bottom > r.bottom+1)
+          bad.push(d.className+':'+d.textContent);
+      });
+    });
+    return bad;
+  })()`);
+  check('annotations stay inside artboard', Array.isArray(spill) && spill.length === 0, JSON.stringify(spill).slice(0, 200));
+
+  // 5. 资源全加载
   const loaded = await evalJS(`(async function(){
     var urls=[].slice.call(document.querySelectorAll('.bn img')).map(function(i){return i.src;})
-      .concat([].slice.call(document.querySelectorAll('.bn-stage image')).map(function(e){
+      .concat([].slice.call(document.querySelectorAll('.bn svg image')).map(function(e){
         return new URL(e.getAttribute('href'), location.href).href; }));
     var bad=[];
     for(var i=0;i<urls.length;i++){
@@ -104,85 +137,122 @@ async function main() {
   })()`);
   check('all bench assets load', loaded && loaded.bad && loaded.bad.length === 0, loaded ? `n=${loaded.n} bad=${JSON.stringify(loaded.bad).slice(0,200)}` : '');
 
-  await shot('01-idle-whale.png');
+  await shot('01-idle-whale-sheet.png');
 
-  // 3. 拍序条：点第 2 拍，舞台应只剩一帧且标尺出现
+  // 6. 点画板 → 聚焦单帧出现，母版/慢摆只在这里
+  check('no focus panel before click', (await evalJS(`!document.querySelector('.bn-fcv')`)) === true);
   await evalJS(`document.querySelector('[data-bn-step="1"]').click()`);
   await sleep(500);
-  const afterStep = await evalJS(`(function(){
-    var fr=[].slice.call(document.querySelectorAll('.bn-stage .bn-frame'));
-    return {n:fr.length, ruler:!!document.querySelector('.bn-ruler'), spec:document.querySelector('.bn-spec').textContent.slice(0,80)};
+  const focus = await evalJS(`(function(){
+    var f=document.querySelector('.bn-fcv');
+    return {on:!!f, frames:f?f.querySelectorAll('svg .bn-frame').length:0,
+            read:document.querySelector('.bn-read')?document.querySelector('.bn-read').textContent.slice(0,60):''};
   })()`);
-  check('step click isolates one frame', afterStep.n === 1, 'frames=' + afterStep.n);
-  check('ruler appears on step', afterStep.ruler === true, afterStep.spec);
-  await shot('02-step2-ruler.png');
+  check('board click opens focus panel', focus.on === true && focus.frames === 1, JSON.stringify(focus));
+  await shot('02-focus-step2.png');
 
-  // 4. 图层开关：关掉容器框，.bn-box 应消失
+  // 7. 图层：关容器框 → .bn-box 消失；开母版 → 聚焦画板出现 .bn-master
   await evalJS(`document.querySelector('[data-bn-layer="box"]').click()`);
   await sleep(300);
-  const boxOff = await evalJS(`!document.querySelector('.bn-box')`);
-  check('layer toggle removes box', boxOff === true);
-  // 母版叠层：打开后应出现 .bn-master
+  check('layer toggle removes box', (await evalJS(`!document.querySelector('.bn-box')`)) === true);
   await evalJS(`document.querySelector('[data-bn-layer="master"]').click()`);
   await sleep(300);
-  const master = await evalJS(`!!document.querySelector('.bn-master')`);
-  check('master layer shows overlay', master === true);
+  const master = await evalJS(`(function(){
+    var m=document.querySelector('.bn-master');
+    return {on:!!m, op:m?+getComputedStyle(m).opacity:0, sat:m?getComputedStyle(m).filter:'none'};
+  })()`);
+  check('master overlay is not greyed out', master.on === true && master.op >= 0.45 && !/saturate/.test(master.sat), JSON.stringify(master));
   await shot('03-master-overlay.png');
-  // 复原
   await evalJS(`document.querySelector('[data-bn-layer="box"]').click()`);
   await evalJS(`document.querySelector('[data-bn-layer="master"]').click()`);
   await sleep(300);
 
-  // 5. 形态切换：切一形态，舞台帧应换成 fish-*
+  // 8. 形态切换：切一形态，画板帧全变 fish-*
   await evalJS(`document.querySelector('[data-bn-form="fish"]').click()`);
   await sleep(600);
-  const fishFrames = await evalJS(`[].slice.call(document.querySelectorAll('.bn-stage .bn-frame')).map(function(e){return e.getAttribute('href');})`);
+  const fishFrames = await evalJS(`[].slice.call(document.querySelectorAll('.bn .bn-frame')).map(function(e){return e.getAttribute('href');})`);
   check('form switch to fish', Array.isArray(fishFrames) && fishFrames.length > 0 && fishFrames.every(h => /fish-/.test(h)), JSON.stringify(fishFrames).slice(0, 160));
-  await shot('04-fish-idle.png');
+  await shot('04-fish-idle-sheet.png');
 
-  // 6. 动作切换：切唤醒，应有 5 帧
+  // 9. 动作切换：唤醒 5 帧 → 5 张画板
   await evalJS(`document.querySelector('[data-bn-act="wake"]').click()`);
   await sleep(600);
-  const wakeN = await evalJS(`document.querySelectorAll('.bn-stage .bn-frame').length`);
-  check('wake act has 5 frames', wakeN === 5, 'n=' + wakeN);
-  await shot('05-fish-wake.png');
+  const wakeN = await evalJS(`document.querySelectorAll('.bn .bn-board').length`);
+  check('wake act has 5 boards', wakeN === 5, 'n=' + wakeN);
+  await shot('05-fish-wake-sheet.png');
 
-  // 7. 弃用帧：切回二形态待机，应有两张 reject 图
+  // 10. 新增动作组：drag / sleep 两形态各 1 帧
+  const ds = await evalJS(`(async function(){
+    var out={};
+    for(var a of ['drag','sleep']){
+      document.querySelector('[data-bn-act="'+a+'"]').click();
+      await new Promise(function(r){setTimeout(r,400);});
+      var b=[].slice.call(document.querySelectorAll('.bn .bn-board'));
+      out[a]={boards:b.length, src:b.map(function(x){var i=x.querySelector('svg .bn-frame');return i?i.getAttribute('href'):'';})};
+    }
+    return out;
+  })()`);
+  check('drag act exists for both forms', ds.drag && ds.drag.boards === 1 && /fish-drag/.test(ds.drag.src[0] || ''), JSON.stringify(ds.drag));
+  check('sleep act exists for both forms', ds.sleep && ds.sleep.boards === 1 && /fish-sleep/.test(ds.sleep.src[0] || ''), JSON.stringify(ds.sleep));
+
+  // 11. 弃用帧：切回二形态待机，两张都在，且没被灰度
   await evalJS(`document.querySelector('[data-bn-form="whale"]').click()`);
   await sleep(400);
   await evalJS(`document.querySelector('[data-bn-act="idle"]').click()`);
   await sleep(600);
-  const rej = await evalJS(`[].slice.call(document.querySelectorAll('.bn-rej img')).map(function(i){return i.src.split('/').pop();})`);
-  check('rejected frames shown', Array.isArray(rej) && rej.length === 2, JSON.stringify(rej));
+  const rej = await evalJS(`[].slice.call(document.querySelectorAll('.bn-rej img')).map(function(i){
+    return {src:i.src.split('/').pop(), filter:getComputedStyle(i).filter}; })`);
+  check('rejected frames shown', Array.isArray(rej) && rej.length === 2, JSON.stringify(rej.map(r => r.src)));
+  check('rejected frames keep colour', rej.every(r => !/grayscale/.test(r.filter)), JSON.stringify(rej.map(r => r.filter)));
   await shot('06-rejects.png');
 
-  // 8. 播放：三拍应逐帧推进，结束后回到全帧
+  // 12. 播放：逐帧推进（聚焦画板跟着换），结束后回到并排
   await evalJS(`document.querySelector('[data-bn-play]').click()`);
   await sleep(700);
-  const playing = await evalJS(`document.querySelectorAll('.bn-stage .bn-frame').length`);
-  check('play isolates a frame', playing === 1, 'n=' + playing);
+  const playing = await evalJS(`(function(){var f=document.querySelector('.bn-fcv');return f?f.querySelectorAll('svg .bn-frame').length:0;})()`);
+  check('play drives focus panel', playing === 1, 'n=' + playing);
   await sleep(6000);
-  const afterPlay = await evalJS(`document.querySelectorAll('.bn-stage .bn-frame').length`);
-  check('play returns to all frames', afterPlay === 3, 'n=' + afterPlay);
+  const afterPlay = await evalJS(`(function(){return {boards:document.querySelectorAll('.bn .bn-board').length, focus:!!document.querySelector('.bn-fcv')};})()`);
+  check('play returns to contact sheet', afterPlay.boards === 3 && afterPlay.focus === false, JSON.stringify(afterPlay));
 
-  // 9. 表情八格：点第 4 格，大圆应换背景位置
-  const before = await evalJS(`getComputedStyle(document.querySelector('.bn-facebig')).backgroundPosition`);
-  await evalJS(`document.querySelector('[data-bn-face="error"]').click()`);
-  await sleep(300);
-  const after = await evalJS(`getComputedStyle(document.querySelector('.bn-facebig')).backgroundPosition`);
-  check('face switch changes sprite position', before !== after, `${before} -> ${after}`);
+  // 13. 表情：一形态整身八格 + 二形态头像八格，逐行对照
+  const faces = await evalJS(`(function(){
+    var fish=[].slice.call(document.querySelectorAll('.bn-fc.fish i')).map(function(e){return getComputedStyle(e).backgroundImage;});
+    var whale=[].slice.call(document.querySelectorAll('.bn-fc.whale i')).map(function(e){return getComputedStyle(e).backgroundImage;});
+    var diff=document.querySelectorAll('.bn-fi.diff').length;
+    return {fish:fish.length, whale:whale.length, fishSrc:fish[0]||'', whaleSrc:whale[0]||'', diff:diff};
+  })()`);
+  check('form I has 8 body expressions', faces.fish === 8 && /fish-frames\.webp/.test(faces.fishSrc), JSON.stringify(faces).slice(0, 200));
+  check('form II has 8 avatar expressions', faces.whale === 8 && /whale-face-8\.webp/.test(faces.whaleSrc), JSON.stringify(faces).slice(0, 200));
+  // 两套 sprite 索引只有 idle 相同（fish 0 / whale 0），其余 7 行必须标差异
+  check('sprite index mismatch marked', faces.diff === 7, 'diff rows=' + faces.diff);
+
+  // 14. 点表情 → 大图预览真的换格（两形态都换）
+  const before = await evalJS(`[].slice.call(document.querySelectorAll('.bn-fbig i')).map(function(e){return getComputedStyle(e).backgroundPosition;})`);
+  await evalJS(`document.querySelector('.bn-fc.fish[data-bn-face="error"]').click()`);
+  await sleep(400);
+  const after = await evalJS(`[].slice.call(document.querySelectorAll('.bn-fbig i')).map(function(e){return getComputedStyle(e).backgroundPosition;})`);
+  check('face click moves both previews', before.length === 2 && before[0] !== after[0] && before[1] !== after[1],
+    JSON.stringify(before) + ' -> ' + JSON.stringify(after));
   await shot('07-faces.png');
 
-  // 10. 时间轴两层都在
+  // 15. 整身差分帧：happy / puff 只有一形态有，二形态必须是「无对应帧」空位
+  const diffs = await evalJS(`(function(){
+    var d=[].slice.call(document.querySelectorAll('.bn-df'));
+    return d.map(function(x){return {t:x.querySelector('h4').textContent, img:x.querySelectorAll('img').length, none:x.querySelectorAll('.bn-dfc.none').length};});
+  })()`);
+  check('whole-body diff frames: form II has none', diffs.length === 2 && diffs.every(d => d.img === 1 && d.none === 1), JSON.stringify(diffs));
+
+  // 16. 时间轴两层都在
   const tl = await evalJS(`(function(){ return {js:!!document.querySelector('.bn-tl-js i'), css:!!document.querySelector('.bn-tl-css i'), lab:document.querySelector('.bn-tl-lab').textContent}; })()`);
   check('timeline has both layers', tl.js && tl.css, tl.lab);
 
-  // 11. 暗色主题下也不裂
+  // 17. 暗色
   await evalJS(`document.getElementById('theme').click()`);
   await sleep(500);
   await shot('08-dark.png');
 
-  // 12. 窄屏
+  // 18. 窄屏
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 1400, deviceScaleFactor: 2, mobile: true });
   await sleep(600);
   await shot('09-mobile.png');
