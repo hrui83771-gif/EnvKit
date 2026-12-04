@@ -582,6 +582,13 @@
   .pet-fx span.paint{width:6px;height:6px;border-radius:50%;animation:petFxPaint .9s ease-out forwards}
   #pet.dizzy #pet-float{animation:petShake .45s ease-in-out infinite}
   /* 三视图 + 八帧表情（v4.0 重绘）：交叉淡化（默认正面；侧面=行走/拖拽；背面=背身） */
+  /* SVG 里的 <image> 一律不吃鼠标事件。
+     SVG 的命中判定看 painted 而不看 opacity —— 一帧一帧叠上去的立绘即使
+     opacity:0 也照样参与 hit-test，于是用户点到的是 image 而不是 #pet；
+     引导层里 clone 出来的那份（id 已抹掉）还会盖住旁边的菜单按钮，
+     elementFromPoint 直接返回 image，按钮点不动。
+     桌宠的点击 / 拖拽 / 摸头都挂在 #pet 上用坐标判定，这里关掉不影响交互。 */
+  #petSvg image, #ob-pet-slot svg image{pointer-events:none}
   .pet-view{opacity:0;transition:opacity .16s linear}
   #pet-win{opacity:1;transition:opacity .16s linear}
   #pet-img{opacity:1;transform-origin:0 0}
@@ -622,7 +629,7 @@
   #pet[data-st="sleep"] #pet-whale-back{opacity:0}
   #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
   #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
-  /* 醒来：躺→睁眼→坐起→揉眼→站好。四张帧都盖在睡姿的位置上，
+  /* 醒来：躺→睁眼→坐起→揉眼→跪起→站好→半睁迷糊→伸懒腰。五张帧都盖在睡姿的位置上，
      所以命中时先把 sleep 帧关掉，再开对应形态的那一拍。 */
   #pet[data-form="fish"].waking-open #petSvg #pet-img-sleep,
   #pet[data-form="fish"].waking-sit #petSvg #pet-img-sleep,
@@ -640,12 +647,43 @@
   #pet[data-form="whale"].waking-sit #petSvg #pet-whale-sit,
   #pet[data-form="whale"].waking-rub #petSvg #pet-whale-rub,
   #pet[data-form="whale"].waking-rise #petSvg #pet-whale-rise{opacity:1}
+  /* 站好之后的"迷糊"拍（v5.1）：半睁眼揉后脑勺。这一拍 data-st 已回 idle，
+     所以在同一条线上要先把常规站立帧关掉，再开迷糊帧。 */
+  #pet.waking-groggy #petSvg .pet-view,
+  #pet.waking-groggy #petSvg #pet-win{opacity:0}
+  #pet[data-form="fish"].waking-groggy #petSvg #pet-img-groggy,
+  #pet[data-form="whale"].waking-groggy #petSvg #pet-whale-groggy{opacity:1}
   /* 站好之后那一拍：整身换成"举手伸懒腰"，普通视图让位（不然站着叠加一层） */
   #pet[data-form="fish"].wake-stretch #petSvg #pet-win,
   #pet[data-form="fish"].wake-stretch #petSvg .pet-view{opacity:0}
   #pet[data-form="fish"].wake-stretch #petSvg #pet-img-stretch{opacity:1}
   #pet[data-form="whale"].wake-stretch #petSvg .pet-view{opacity:0}
   #pet[data-form="whale"].wake-stretch #petSvg #pet-whale-stretch{opacity:1}
+  /* 入睡过渡（v5.1）：原来"站着"直接淡成"躺着"，中间 900ms 只是原地压矮，
+     相当于换了一张图。现在补两拍真动作：站着打哈欠 → 坐地上犯困 → 再躺下。
+     这两拍期间 data-st 还是 idle（不触发睡姿规则），靠 drowsy-yawn / drowsy-sit 两个类
+     开关动作帧；standing 帧让位，和 petting / idle-swing 是同一套写法。 */
+  #pet.drowsy-yawn #petSvg .pet-view,
+  #pet.drowsy-yawn #petSvg #pet-win,
+  #pet.drowsy-sit #petSvg .pet-view,
+  #pet.drowsy-sit #petSvg #pet-win{opacity:0}
+  #pet[data-form="fish"].drowsy-yawn #petSvg #pet-img-yawn,
+  #pet[data-form="whale"].drowsy-yawn #petSvg #pet-whale-yawn,
+  #pet[data-form="fish"].drowsy-sit #petSvg #pet-img-dozesit,
+  #pet[data-form="whale"].drowsy-sit #petSvg #pet-whale-dozesit{opacity:1}
+  /* 打哈欠：身体微微后仰、往下沉一点，配合"捂嘴仰头"那张图 */
+  #pet.drowsy-yawn #pet-float{animation:petYawn 1.4s ease-in-out both}
+  @keyframes petYawn{
+    0%{transform:translateY(0) scale(1,1)}
+    42%{transform:translateY(2px) scale(.994,1.014)}
+    78%{transform:translateY(3.4px) scale(1.004,.978)}
+    100%{transform:translateY(1px) scale(1,.997)}}
+  /* 坐下去：整只往下沉、横向微压，读起来是"矮下去"而不是"淡出去" */
+  #pet.drowsy-sit #pet-float{animation:petDozeSit 1.3s cubic-bezier(.3,.8,.4,1) both}
+  @keyframes petDozeSit{
+    0%{transform:translateY(1px) scale(1,.997)}
+    62%{transform:translateY(9px) scale(1.02,.955)}
+    100%{transform:translateY(7px) scale(1.012,.966)}}
   /* 动作帧（v4.3）：摸头 / 鼓脸 / 端碗 / 扒饭 是四张整身单帧，和八帧 sprite 同一套画风。
      动作类命中时，常规视图（含 sprite 容器 #pet-win）整体让位；二形态没有对应帧，
      所以所有规则都挂在 data-form="fish" 上，进化后自动回落到立绘。 */
@@ -704,6 +742,20 @@
     50%{transform:translateY(calc(-1.5px * var(--sway,1))) scale(1.012)}
   }
   /* 最后一拍的起落交给 .eating.s3 的呼吸曲线（见下方 petEatSatisfy） */
+  /* 待机动作（v5.1）：读书。两拍各 2.6s，整段 5.2s：低头看书 → 翻页抬头。
+     两形态共用同一组类名，各自开自己的帧；命中时常规站立帧同样让位。
+     底下垫一记很轻的呼吸（3s），静帧才不像"卡住了"。 */
+  #pet.idle-read #petSvg .pet-view,
+  #pet.idle-read #petSvg #pet-win{opacity:0}
+  #pet[data-form="fish"].idle-read.rd1 #petSvg #pet-img-read,
+  #pet[data-form="fish"].idle-read.rd2 #petSvg #pet-img-flip,
+  #pet[data-form="whale"].idle-read.rd1 #petSvg #pet-whale-read,
+  #pet[data-form="whale"].idle-read.rd2 #petSvg #pet-whale-flip{opacity:1}
+  #pet.idle-read #pet-float{animation:petReadIdle 3s ease-in-out infinite;transform-origin:50% 100%}
+  @keyframes petReadIdle{
+    0%,100%{transform:translateY(0) rotate(0)}
+    50%{transform:translateY(calc(-1.2px * var(--sway,1))) rotate(calc(.9deg * var(--sway,1)))}
+  }
   /* 拖拽：整身换成"被拎起来"的姿态。
      特异性必须压过上面的 .view-side 规则（拖动时 JS 仍会调 setView('side')），
      所以这里多带一级 #petSvg。transition 一并关掉，避免切帧瞬间两张都半透明。 */
@@ -812,18 +864,21 @@
     50%{transform:scale(1.006,1.022)}}
   #pet.waking #pet-float{animation:petWakeShiver .075s linear 8}
   @keyframes petWakeShiver{0%,100%{transform:translate(0,0)}50%{transform:translate(1.8px,-1.3px) rotate(.6deg)}}
-  #pet.waking-open #pet-float{animation:petWakeLie 1.05s ease-in-out both}
+  /* 每一拍的动画时长必须与 50-pet.js 里的时间轴对齐，否则动画早就播完了人还定在那儿。
+     v5.1 起整体放慢约 1.6 倍：原来每拍 700~1000ms，"睁眼"还没看清就换下一张了。 */
+  #pet.waking-open #pet-float{animation:petWakeLie 1.45s ease-in-out both}
   @keyframes petWakeLie{
     0%{transform:translateY(3px) scale(1,.98)}
-    38%{transform:translateY(-2.4px) scale(1,1.022)}
-    72%{transform:translateY(1.2px) scale(1,.99)}
+    30%{transform:translateY(-2.4px) scale(1,1.022)}
+    58%{transform:translateY(1.2px) scale(1,.99)}
+    80%{transform:translateY(-.8px) scale(1,1.006)}
     100%{transform:translateY(0) scale(1,1)}}
-  #pet.waking-sit #pet-float{animation:petWakeSitUp .78s cubic-bezier(.22,.9,.28,1) both}
+  #pet.waking-sit #pet-float{animation:petWakeSitUp 1.3s cubic-bezier(.22,.9,.28,1) both}
   @keyframes petWakeSitUp{
     0%{transform:translateY(24px) scale(1.045,.92)}
     70%{transform:translateY(-3.5px) scale(.985,1.022)}
     100%{transform:translateY(0) scale(1,1)}}
-  #pet.waking-rub #pet-float{animation:petWakeRub 1.05s ease-in-out both}
+  #pet.waking-rub #pet-float{animation:petWakeRub 1.3s ease-in-out both}
   @keyframes petWakeRub{
     0%,100%{transform:rotate(0) translateY(0)}
     14%{transform:rotate(-3.6deg) translateY(0)}
@@ -832,15 +887,25 @@
     68%{transform:rotate(2.2deg) translateY(-1.2px)}
     85%{transform:rotate(-1deg) translateY(0)}}
   /* 跪起：膝盖还在地上、身体已经往上抬，这一拍接的是"坐"和"站"之间那段空白 */
-  #pet.waking-rise #pet-float{animation:petWakeRise .7s cubic-bezier(.3,.85,.35,1) both}
+  #pet.waking-rise #pet-float{animation:petWakeRise 1.1s cubic-bezier(.3,.85,.35,1) both}
   @keyframes petWakeRise{
     0%{transform:translateY(8px) scale(1.03,.955)}
     68%{transform:translateY(-3px) scale(.99,1.018)}
     100%{transform:translateY(0) scale(1,1)}}
+  /* 迷糊：站好了但没醒透，揉后脑勺、身子轻轻晃两下（配合半睁眼那张帧） */
+  #pet.waking-groggy #pet-float{animation:petWakeGroggy 1.15s ease-in-out both}
+  @keyframes petWakeGroggy{
+    0%{transform:rotate(0) translateY(0)}
+    22%{transform:rotate(2.6deg) translateY(1px)}
+    46%{transform:rotate(-2.2deg) translateY(-.8px)}
+    68%{transform:rotate(1.6deg) translateY(.4px)}
+    100%{transform:rotate(0) translateY(0)}}
   /* 伸懒腰时手举过头顶，气泡按原来的 -14px 会压在手上 */
   #pet.wake-stretch .pet-bubble{top:-40px}
-  /* 伸懒腰：整身纵向拉长再松下来，和帧里举起的双手对上 */
-  #pet.wake-stretch #pet-float{animation:petWakeStretch .95s ease-in-out both}
+  /* 伸懒腰：整身纵向拉长再松下来，和帧里举起的双手对上。
+     时长 1.15s 是刻意的：它前面每一拍都在 1.1~1.5s，收尾若压到 .95s，
+     读起来是「越醒越快、最后突然一闪」—— 用户反馈的正是这种闪。 */
+  #pet.wake-stretch #pet-float{animation:petWakeStretch 1.15s ease-in-out both}
   @keyframes petWakeStretch{
     0%{transform:scale(1,1) translateY(0)}
     38%{transform:scale(.975,1.055) translateY(-2px)}

@@ -219,17 +219,17 @@ async function main() {
     thumbs[1] && thumbs[1].h > thumbs[1].box / 90 * 150 - 1, JSON.stringify(thumbs[1]));
   await shot('04-fish-idle-sheet.png');
 
-  // 9. 动作切换：唤醒 5 帧 → 5 张画板
+  // 9. 动作切换：唤醒 6 帧 → 6 张画板（v5.1 在「起身」与「伸懒腰」之间加了「半睁迷糊」）
   await evalJS(`document.querySelector('[data-bn-act="wake"]').click()`);
   await sleep(600);
   const wakeN = await evalJS(`document.querySelectorAll('.bn .bn-board').length`);
-  check('wake act has 5 boards', wakeN === 5, 'n=' + wakeN);
+  check('wake act has 6 boards', wakeN === 6, 'n=' + wakeN);
   await shot('05-fish-wake-sheet.png');
 
   // 10. 新增动作组：drag / sleep 两形态各 1 帧
   const ds = await evalJS(`(async function(){
     var out={};
-    for(var a of ['drag','sleep']){
+    for(var a of ['drag','sleep','doze','read']){
       document.querySelector('[data-bn-act="'+a+'"]').click();
       await new Promise(function(r){setTimeout(r,400);});
       var b=[].slice.call(document.querySelectorAll('.bn .bn-board'));
@@ -239,6 +239,13 @@ async function main() {
   })()`);
   check('drag act exists for both forms', ds.drag && ds.drag.boards === 1 && /fish-drag/.test(ds.drag.src[0] || ''), JSON.stringify(ds.drag));
   check('sleep act exists for both forms', ds.sleep && ds.sleep.boards === 1 && /fish-sleep/.test(ds.sleep.src[0] || ''), JSON.stringify(ds.sleep));
+  // 入睡两拍必须换成新素材：只判板数会漏掉「板还在但图退回 sleep」这种情况
+  check('doze act has yawn then slump',
+    ds.doze && ds.doze.boards === 2 && /fish-yawn/.test(ds.doze.src[0] || '') && /fish-dozesit/.test(ds.doze.src[1] || ''),
+    JSON.stringify(ds.doze));
+  check('read act has read then flip',
+    ds.read && ds.read.boards === 2 && /fish-read/.test(ds.read.src[0] || '') && /fish-flip/.test(ds.read.src[1] || ''),
+    JSON.stringify(ds.read));
 
   // 11. 弃用帧：切回二形态待机，两张都在，且没被灰度
   await evalJS(`document.querySelector('[data-bn-form="whale"]').click()`);

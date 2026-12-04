@@ -213,8 +213,22 @@ const ok = (name, cond, detail) => {
       await sleep(250);
     }
     const seen = await ev(`window.__hcSeen || []`);
+    /* 口径：按「阶段名」聚合，而不是按每次 DOM 变更。
+       #hc-prog-text 推进一个阶段常触发两三次 mutation（先清空再写入，或文本节点
+       被整体替换），这些 20~80ms 的连击会被旧口径当成"两个阶段靠太近"，
+       于是 fastGaps 里混进大量并非「一闪而过」的东西——同一份构建连跑两次
+       分别得到 5 和 7，红得没有规律，等于把对的判成错的。
+       真正的判据是**用户能看见的阶段**之间有没有留白，所以先折叠空串与
+       连续重复值，再算相邻阶段的间隔。阈值一个都没动。 */
+    const uniq = [];
+    for (const x of seen) {
+      const s = (x.s || '').trim();
+      if (!s) continue;
+      if (uniq.length && uniq[uniq.length - 1].s === s) continue;
+      uniq.push({ s: s, at: x.at });
+    }
     const gaps = [];
-    for (let i = 1; i < seen.length; i++) gaps.push(seen[i].at - seen[i - 1].at);
+    for (let i = 1; i < uniq.length; i++) gaps.push(uniq[i].at - uniq[i - 1].at);
     const slowGaps = gaps.filter(g => g >= 200).length;
     // ★ 判据必须落在用户抱怨的那一层：「前面几项太快都看不到」= 一闪而过。
     // 只数 slowGaps 不够：后端真实步骤间隔本来就慢，把前端最小驻留删成 0
@@ -224,9 +238,10 @@ const ok = (name, cond, detail) => {
     const slowRatio = gaps.length ? slowGaps / gaps.length : 0;
     ok('7  阶段逐条可见（留痕 + 无「一闪而过」）',
        !!(rep && rep.status === 'done') && (rep.steps || []).length >= 10 &&
-       seen.length >= 3 && slowGaps >= 2 && fastGaps <= 3 && slowRatio >= 0.6,
-       'steps=' + ((rep && rep.steps) || []).length + ' textChanges=' + seen.length +
-       ' slowGaps=' + slowGaps + ' fastGaps=' + fastGaps + ' slowRatio=' + slowRatio.toFixed(2));
+       uniq.length >= 3 && slowGaps >= 2 && fastGaps <= 3 && slowRatio >= 0.6,
+       'steps=' + ((rep && rep.steps) || []).length + ' stages=' + uniq.length +
+       ' mutations=' + seen.length + ' slowGaps=' + slowGaps + ' fastGaps=' + fastGaps +
+       ' slowRatio=' + slowRatio.toFixed(2));
 
     // ---- 8. 历史入盘 ----
     const u4 = await uiState(TOKEN);

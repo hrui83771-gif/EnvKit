@@ -325,6 +325,14 @@ async function attach(target) {
     const tocOn = await djs(`!!document.querySelector('#toc a[data-anchor].on')`);
     ok(tocOn, '点右目录有高亮反馈');
 
+    // 复制按钮只存在于**含代码块**的节。原先这里直接对「左目录第 5 项」点 .cp，
+    // 而第 5 项是 shortcuts 节（只有表和说明，没有 CODE）→ querySelector 返回 null，
+    // 抛的是 TypeError「Cannot read properties of null」，看起来像页面渲染坏了，
+    // 实际是测试选错了节。改成显式切到 install 节，并先断言按钮真的存在。
+    await djs(`document.querySelector('#tree button[data-sec="install"]').click(); true`);
+    await sleep(300);
+    const cpN = await djs(`document.querySelectorAll('#body .cp').length`);
+    ok(cpN > 0, '安装节有代码块复制按钮（' + cpN + ' 个）');
     await djs(`document.querySelector('#body .cp').click(); true`);
     await sleep(300);
     const copied = await djs(`document.querySelector('#body .cp').textContent`);
@@ -622,15 +630,20 @@ async function attach(target) {
     await sleep(500);
     const en = JSON.parse(await djs(`JSON.stringify((function(){
       var btns=[].slice.call(document.querySelectorAll('#tree button[data-sec]'));
-      var bad='';
+      var bad='', badSec='';
       btns.forEach(function(b){
         b.click();
         // 安装.bat / 卸载.bat 是发布包里的真实中文文件名，英文版也按原名保留。
         var s=document.getElementById('body').textContent.replace(/安装\.bat|卸载\.bat/g,'');
-        if(!bad && /[\\u4e00-\\u9fa5]/.test(s)) bad=(s.match(/[\\u4e00-\\u9fa5]+/g)||[]).slice(0,4).join('|');
+        // 报错只给词不给位置等于没给：旧版本这里只返回前 4 个中文片段，
+        // 24 节里到底哪节漏译还得自己一节节翻。带上 data-sec 才能直接定位。
+        if(!bad && /[\\u4e00-\\u9fa5]/.test(s)){
+          badSec = b.dataset.sec;
+          bad = (s.match(/[\\u4e00-\\u9fa5]+/g)||[]).slice(0,4).join('|');
+        }
       });
       var nav=document.getElementById('tree').textContent+document.getElementById('toc').textContent;
-      return { cjk:!!bad, sample:bad, navCjk:/[\\u4e00-\\u9fa5]/.test(nav),
+      return { cjk:!!bad, sample:bad, badSec:badSec, navCjk:/[\\u4e00-\\u9fa5]/.test(nav),
         h1:document.getElementById('hero-t').textContent,
         sub:document.getElementById('hero-p').textContent,
         langBtn:document.getElementById('lang').textContent,
@@ -639,7 +652,7 @@ async function attach(target) {
         themeSvg:!!document.querySelector('#theme svg'),
         stored: localStorage.getItem('ek-lang'), path:location.pathname };
     })())`));
-    ok(!en.cjk, '切英文后每节正文都没有中文残留（' + en.sample + '）');
+    ok(!en.cjk, '切英文后每节正文都没有中文残留（' + en.badSec + '：' + en.sample + '）');
     ok(!en.navCjk, '英文模式左目录 / 右栏也没有中文');
     ok(/Docs/.test(en.h1) && /From install/.test(en.sub), '英文模式页头标题与副标题切成英文（' + en.h1 + '）');
     ok(en.langBtn === '中文' && /Chinese/.test(en.langTitle),

@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-
 func TestProjectInspectFindsDBCandidateWithoutLeakingPassword(t *testing.T) {
 	root := t.TempDir()
 	front := filepath.Join(root, "web")
@@ -127,7 +126,6 @@ func TestCollectSecretValuesUsesStructuredParsers(t *testing.T) {
 	}
 }
 
-
 func TestScanProjectSQLFilesPrefersSchemaAndSkipsDeps(t *testing.T) {
 	root := t.TempDir()
 	back := filepath.Join(root, "server")
@@ -145,4 +143,3 @@ func TestScanProjectSQLFilesPrefersSchemaAndSkipsDeps(t *testing.T) {
 		t.Fatalf("sql path = %q", files[0].Path)
 	}
 }
-

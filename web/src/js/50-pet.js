@@ -208,7 +208,8 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     // 有情绪时先把朝向收回正面：行走中切到 error/success 时，
     // 残留的 view-side 会把表情帧整块淡出，看起来像"没反应"。
     if(next !== 'idle') setView('front');
-    pet.classList.remove('thinking','busy','error','success','confirm','sleep','dizzy','show-badge','show-bubble','show-ring','show-tip','show-face');
+    pet.classList.remove('thinking','busy','error','success','confirm','sleep','dizzy','show-badge','show-bubble','show-ring','show-tip','show-face',
+      'drowsy-yawn','drowsy-sit','waking-groggy','wake-stretch');
     // 状态切换时清掉上一条气泡：confirm 结束后 DOM 里还留着「点我确认！」，
     // 虽然 CSS 隐藏了，但无障碍朗读 / 样式变化时它会被读出来，看着像还能点。
     bubble.textContent = '';
@@ -776,7 +777,8 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(!isFinite(petX) || !isFinite(petVX)){ petReadPos(); petVX = 0; }   // 防御：位置/速度一旦成 NaN 立即从实际矩形恢复
     const drawerOpen = document.getElementById('ai-drawer').classList.contains('open');
     const canMove = st === 'idle' && !drawerOpen && petMode !== 'still'
-      && !idleSeqBusy && !pet.classList.contains('min');
+      && !idleSeqBusy && !pet.classList.contains('min')
+      && !drowsing();      // 打哈欠/往下坐的时候别走着走着一头栽下去
     if(!canMove){ petTargetX = null; if(petWalking){ petWalking = false; pet.classList.remove('walking'); setView('front'); } return; }
     if(petMode === 'follow'){
       if(mouseX !== null) petTargetX = petClampX(mouseX - PET_W / 2);
@@ -954,10 +956,12 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   /* 待机动作（v5.0）：二形态荡秋千、一形态变电饭锅共用一套节拍器。
      每拍 step 毫秒、整段 steps × step（三拍 5.4s），拍与拍之间只切一次图，
      底层再叠 CSS 的慢摆/呼吸，静帧才读得出"在做一件事"。
-     中途状态一变（点击/投喂/开抽屉/睡着）立刻撤场，不让两套图层叠在一起。 */
+     中途状态一变（点击/投喂/开抽屉/睡着）立刻撤场，不让两套图层叠在一起。
+     v5.1 加读书（两形态共用）：两拍各 2.6s。 */
   const IDLE_SEQS = {
     swing: { form: 'whale', cls: 'idle-swing', steps: ['sw1', 'sw2', 'sw3'], step: 1800 },
-    rice: { form: 'fish', cls: 'idle-rice', steps: ['rc1', 'rc2', 'rc3'], step: 1800 }
+    rice: { form: 'fish', cls: 'idle-rice', steps: ['rc1', 'rc2', 'rc3'], step: 1800 },
+    read: { form: 'both', cls: 'idle-read', steps: ['rd1', 'rd2'], step: 2600 }
   };
   let idleSeqBusy = false, idleSeqGuard = 0, idleSeqTimers = [];
   function idleSeqStop(hop){
@@ -973,12 +977,15 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   function petIdleSeq(key){
     const s = IDLE_SEQS[key];
     if(!s || idleSeqBusy || REDUCED) return;
-    if(petForm !== s.form || st !== 'idle' || pet.classList.contains('min')) return;
+    /* form:'both' 的动作（读书）两形态都能演；其余限定形态，进化后自动不触发 */
+    if(s.form !== 'both' && petForm !== s.form) return;
+    if(st !== 'idle' || pet.classList.contains('min')) return;
+    if(drowsing()) return;      // 半睡状态下不启动新的待机动作
     // 正在迈步时不起动作：一边走一边"荡"会让人物拖着秋千横移
     if(petWalking || pet.classList.contains('walking')) return;
     idleSeqBusy = true;
     pet.classList.add(s.cls, s.steps[0]);
-    idleSeqGuard = setInterval(()=>{ if(st !== 'idle' || petForm !== s.form) idleSeqStop(false); }, 260);
+    idleSeqGuard = setInterval(()=>{ if(st !== 'idle' || (s.form !== 'both' && petForm !== s.form)) idleSeqStop(false); }, 260);
     s.steps.forEach((c, i)=>{
       if(!i) return;
       idleSeqTimers.push(setTimeout(()=>{
@@ -989,6 +996,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   }
   function petSwingIdle(){ petIdleSeq('swing'); }
   function petRiceIdle(){ petIdleSeq('rice'); }
+  function petReadIdle(){ petIdleSeq('read'); }
   foodPanel.addEventListener('click', e=>{
     const btn = e.target.closest && e.target.closest('[data-food]'); if(!btn) return;
     const f = btn.getAttribute('data-food');
@@ -1152,12 +1160,16 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   const idleLines = [t('在呢~'), t('随时待命'), t('环境很健康'), t('有话直说~')];
   function idleBehavior(){
     if(st!=='idle') return;
+    if(drowsing()) return;      // 正在打哈欠/往下坐，别再叠一个蹦跳
     const pick = Math.random();
     /* 待机动作先抽一次：这是两形态各自的招牌动作（一形态变电饭锅、二形态荡秋千），
        不该被蹦跳/台词那套随机挤没了。抽中后 5.4s 整段演完，
-       idleSeqBusy 会挡住下一次触发。 */
+       idleSeqBusy 会挡住下一次触发。
+       v5.1 加读书：两形态共用，占用一形态 22%~36%、二形态 45%~57% 这段区间，
+       不改既有两套招牌动作的概率。 */
     if(petForm === 'whale' && pick < .45){ petSwingIdle(); return; }
     if(petForm === 'fish' && pick < .22){ petRiceIdle(); return; }
+    if(pick >= .22 && pick < .36){ petReadIdle(); return; }
     if(pick < .3){
       petSwayAct();
     } else if(pick < .55){
@@ -1177,34 +1189,67 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   (function idleLoop(){ setTimeout(()=>{ idleBehavior(); idleLoop(); }, 8000+Math.random()*8000); })();
 
   /* ---------- 打瞌睡 ---------- */
-  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, wakeT4 = null, wakeT5 = null, wakeT6 = null, stretchT = null, lastWakeAt = 0;
+  let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, wakeT4 = null, wakeT5 = null, wakeT6 = null, stretchT = null, groggyT = null, lastWakeAt = 0;
+  /* 入睡前的两拍过渡（v5.1）。原来这里只有 900ms 的原地压矮 + 淡出淡入，
+     等于"站着"直接换成"躺着"，没有"人是怎样睡下去的"。
+     现在补：站着打哈欠（1.4s）→ 坐地上犯困（1.3s）→ 才躺下。 */
+  let dozeP1 = 0, dozeP2 = 0;
+  /* 入睡过渡的 2.7s 里 st 仍是 'idle'（还没真躺下），所以走路 / 待机动作 / 读书
+     都有机会插进来，把人物从"半睡"状态拽走。统一用一个函数判。 */
+  function drowsing(){
+    return pet.classList.contains('drowsy-yawn') || pet.classList.contains('drowsy-sit');
+  }
+  function clearDozeSeq(){
+    clearTimeout(dozeP1); clearTimeout(dozeP2); dozeP1 = dozeP2 = 0;
+    pet.classList.remove('drowsy-yawn', 'drowsy-sit');
+  }
   function armSleep(){
     clearTimeout(sleepTimer); clearInterval(zzzT);
-    // 伸懒腰还没演完就被点/重新入睡：收掉，不要挂在待机状态上
-    clearTimeout(stretchT);
-    pet.classList.remove('wake-stretch');
+    // 伸懒腰/迷糊还没演完就被点/重新入睡：收掉，不要挂在待机状态上
+    clearTimeout(stretchT); clearTimeout(groggyT);
+    pet.classList.remove('wake-stretch', 'waking-groggy');
+    clearDozeSeq();
     if(REDUCED) return;
     sleepTimer = setTimeout(()=>{
       if(st!=='idle' || Object.keys(tasks).length) return;
-      st = 'sleep';
-      // 睡眠不走 setSt，这里得自己写 data-st —— 睡姿图和八帧的切格都靠它
-      pet.dataset.st = 'sleep';
-      /* 入睡过渡（900ms）：dozing 让站立帧先淡出、睡姿层延迟 320ms 再淡入
-         （见 app.css），看着像"矮下去躺好"，而不是原地换了一张图。 */
-      pet.classList.add('sleep','dozing');
+      // 有别的待机动作正在演（秋千/电饭锅/读书）就先让位，下一轮再睡
+      idleSeqStop(false);
+      // 第一拍：站着打哈欠
+      pet.classList.add('drowsy-yawn');
       pet.classList.remove('show-bubble');
-      clearTimeout(dozeT);
-      dozeT = setTimeout(()=>pet.classList.remove('dozing'), 900);
-      sleepFlipped = false; svg.style.transform = '';
-      zzzT = setInterval(()=>{
-        const z = document.createElement('span'); z.className='zzz'; z.textContent = Math.random() < .2 ? 'Z' : 'z';
-        // 两张睡姿都是左侧躺，z 从脑袋那边冒出来，不再按站姿的中上位置
-        z.style.left = (12+Math.random()*12)+'%'; z.style.top = '34%';
-        z.style.fontSize = (11+Math.random()*7)+'px';
-        fx.appendChild(z); setTimeout(()=>z.remove(), 2500);
-      }, 1800);
-      armRoll();
+      dozeP1 = setTimeout(()=>{
+        if(st !== 'idle'){ clearDozeSeq(); return; }
+        // 第二拍：坐在地上犯困
+        pet.classList.remove('drowsy-yawn');
+        pet.classList.add('drowsy-sit');
+        dozeP2 = setTimeout(()=>{
+          if(st !== 'idle'){ clearDozeSeq(); return; }
+          clearDozeSeq();
+          enterSleep();
+        }, 1300);
+      }, 1400);
     }, 30000);
+  }
+  /* 真正躺下。原来是 armSleep 里内联的一大段，抽出来给"入睡三拍"的最后一步复用。 */
+  function enterSleep(){
+    st = 'sleep';
+    // 睡眠不走 setSt，这里得自己写 data-st —— 睡姿图和八帧的切格都靠它
+    pet.dataset.st = 'sleep';
+    /* 躺下去这 900ms：dozing 让上一步的坐姿帧先淡出、睡姿层延迟 340ms 再淡入
+       （见 app.css），叠上 petDoze 的压矮，读起来是"倒下去躺好"。 */
+    pet.classList.add('sleep','dozing');
+    pet.classList.remove('show-bubble');
+    clearTimeout(dozeT);
+    dozeT = setTimeout(()=>pet.classList.remove('dozing'), 900);
+    sleepFlipped = false; svg.style.transform = '';
+    zzzT = setInterval(()=>{
+      const z = document.createElement('span'); z.className='zzz'; z.textContent = Math.random() < .2 ? 'Z' : 'z';
+      // 两张睡姿都是左侧躺，z 从脑袋那边冒出来，不再按站姿的中上位置
+      z.style.left = (12+Math.random()*12)+'%'; z.style.top = '34%';
+      z.style.fontSize = (11+Math.random()*7)+'px';
+      fx.appendChild(z); setTimeout(()=>z.remove(), 2500);
+    }, 1800);
+    armRoll();
   }
   /* 翻身（v4.1）：两形态各只有**一张**睡姿，没有 B 帧。所以不换图，翻的是整个 svg：
      scaleX 从 1 过渡到 -1，中间必然经过 0 —— 压扁、翻过去、再展开，看起来就是真的翻了个身。
@@ -1219,14 +1264,16 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       armRoll();
     }, 45000 + Math.random()*25000);
   }
-  /* 唤醒（v4.6）：近 5s 六拍 —— 抽一下 → 睁眼（还躺着）→ 撑着坐起 → 揉眼睛打哈欠 →
-     跪着撑起来 → 站好 → 伸懒腰。
-     上一版少了"起身"那一拍：坐着直接跳成站着，等于瞬移；站好后 1.4s 也没有画面变化。
+  /* 唤醒（v5.1）：整段约 7.4s 七拍 —— 抽一下 → 睁眼（还躺着）→ 撑着坐起 → 揉眼睛 →
+     跪着撑起来 → 站好 → 半睁眼揉头（迷糊）→ 伸懒腰。
+     上一版每拍 650~1000ms，用户反馈"动作闪一下就过去了"：睁眼那一拍只有 950ms，
+     还要和动画的 1.05s 抢时间，实际看到的就是一闪。现在每拍 1.1~1.7s，
+     动画时长在 app.css 里同步放慢，帧与动画才咬得住。
      一秒内被碰第二次直接惊醒，跳过中间所有帧。 */
   function wake(){
     const now = Date.now();
     // 450ms 内被碰第二次才算"连点惊醒"。原来是 1200ms——hover 叫醒后过一秒再点一下，
-    // 整段 5s 就被砍成"直接站好"，这也是用户说的"一瞬间"来源之一。
+    // 整段 7s 就被砍成"直接站好"，这也是用户说的"一瞬间"来源之一。
     if(st === 'sleep' && waking && now - lastWakeAt < 450){
       lastWakeAt = now;
       finishWake(true);
@@ -1246,19 +1293,20 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       const late = isLateNight();
       clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
       clearTimeout(wakeT4); clearTimeout(wakeT5); clearTimeout(wakeT6);
-      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 250);
+      // 0.6s 抽动（CSS 的 8 次 × 75ms）→ 之后每拍对齐 app.css 的动画时长
+      wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 600);
       wakeT2 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-open'); pet.classList.add('waking-sit'); }
-      }, 1200);
+      }, 2100);
       wakeT3 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-sit'); pet.classList.add('waking-rub'); }
-      }, 1950);
+      }, 3500);
       wakeT4 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-rub'); pet.classList.add('waking-rise'); }
-      }, 2950);
+      }, 4900);
       wakeT5 = setTimeout(()=>{
-        if(st === 'sleep') finishWake(false, late);
-      }, 3600);
+        if(st === 'sleep'){ pet.classList.remove('waking-rise'); finishWake(false, late); }
+      }, 6100);
       return;
     }
     armSleep();      // 醒着时的任何交互，只把睡眠计时往后推
@@ -1279,16 +1327,25 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     }
     waking = false;
     armSleep();
-    /* 站好之后那一拍：换成举手的整身伸懒腰帧。
+    /* 站好之后还有两拍，都挂在这里：
+       ① 迷糊（v5.1）：半睁着眼揉后脑勺 1.15s —— 从"跪起"直接跳到"举手伸懒腰"
+          中间什么都没，读起来像瞬移过去就开始伸了。
+       ② 伸懒腰：换成举手的整身帧。
        必须挂在 finishWake 之后——上一版把定时器写进 wake()，结果被这里的 clearTimeout 清掉，
        整段只剩"站着不动"（对照板上第⑥⑦格看着一模一样就是这个原因）。 */
     if(wasSleeping){
-      clearTimeout(stretchT);
+      clearTimeout(stretchT); clearTimeout(groggyT);
+      groggyT = setTimeout(()=>{
+        if(st !== 'idle' || pet.classList.contains('eating')) return;
+        pet.classList.add('waking-groggy');
+        setTimeout(()=>pet.classList.remove('waking-groggy'), 1150);
+      }, 320);
       stretchT = setTimeout(()=>{
         if(st !== 'idle' || pet.classList.contains('eating')) return;
+        pet.classList.remove('waking-groggy');
         pet.classList.add('wake-stretch');
-        setTimeout(()=>pet.classList.remove('wake-stretch'), 960);
-      }, 460);
+        setTimeout(()=>pet.classList.remove('wake-stretch'), 1150);
+      }, 1620);
     }
   }
   function isLateNight(){

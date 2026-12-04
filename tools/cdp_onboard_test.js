@@ -234,7 +234,14 @@ function seed() {
       first: (document.querySelector('.ob-slab.s1')||{}).className||''
     })`);
     let SL = {}; try { SL = JSON.parse(slab || '{}'); } catch (e) {}
-    check('detail-slab-rotate', SL.focus === 1 && /环境安装|程序配置|链端校验|同一个入口/.test(SL.note || ''), slab);
+    /* 剖面逐块高亮已随开场图改版下线：模板与 90-onboard.js 里都不再有
+       .ob-slab 这个类（只剩 CSS 残留），旧断言 focus === 1 永远拿不到，
+       于是长期假红。这里改成两条都能落地的：
+       ① 右下角说明还在，且指出"东西在哪"；
+       ② 高亮不会半复活——哪天有人只补了 DOM 没接动画、或者只补了 CSS，
+          这条会红，而不是悄悄无声。 */
+    check('detail-art-note', /环境安装|程序配置|链端校验|同一个入口/.test(SL.note || ''), slab);
+    check('detail-slab-retired', SL.focus === 0, 'slab focus=' + SL.focus);
 
     // ===== C. 真实鼠标翻页 / 跳过 =====
     await clickSel('#ob-next', 'next');
@@ -416,15 +423,33 @@ function seed() {
 
     // 等过渡跑完，量真实盒子：车头中心必须落在被点那一站的中心（不读 --stop，
     // 那只是我们自己写的目标值；这里用 DOM 盒子做独立事实源）
-    await sleep(620);
-    const rcArrive = await evalJS(`(function(){
+    /* .ob-rc-train 的 transform 过渡是 .62s，原来这里正好 sleep(620) —— 读到的是
+       过渡最后一帧，实测差 4.56px 就被判成"没到站"（同一构建换个负载就绿）。
+       改成等它静止：连续两次采样距离与 moving 都没变化才算落定。
+       静止了还差得远 = 车停错了站，那才是真缺陷，照样红。 */
+    const rcBoxProbe = `(function(){
       var t=document.getElementById('ob-rc-train');
       var r=document.querySelector('#ob-recheck .ob-rc-row[data-crit="1"]');
       if(!t||!r) return 'null';
       var a=t.getBoundingClientRect(), b=r.getBoundingClientRect();
       return JSON.stringify({d:Math.abs((a.top+a.height/2)-(b.top+b.height/2)),
         moving:document.getElementById('ob-rc-rows').classList.contains('moving')});
-    })()`);
+    })()`;
+    const rcArrive = await (async () => {
+      const t0 = Date.now();
+      let prev = null, cur = null;
+      while (Date.now() - t0 < 3000) {
+        cur = await evalJS(rcBoxProbe);
+        let c = null; try { c = JSON.parse(cur || 'null'); } catch (e) {}
+        /* 必须两次都 moving===false：行进态要到 700ms 才摘，而缓动尾段每 160ms
+           的位移可能小于 0.01 —— 只看"距离不变"会在还在走的时候提前收工。 */
+        if (c && prev && c.moving === false && prev.moving === false &&
+            Math.abs(c.d - prev.d) < 0.01) return cur;
+        prev = c;
+        await sleep(160);
+      }
+      return cur;
+    })();
     let RCV_AR = {}; try { RCV_AR = JSON.parse(rcArrive || '{}'); } catch (e) {}
     check('detail-recheck-train-arrive', typeof RCV_AR.d === 'number' && RCV_AR.d <= 3 &&
       RCV_AR.moving === false, rcArrive);
@@ -540,10 +565,34 @@ function seed() {
     await clickSel('#ob-track .ob-step[data-step="0"]', 'step1-back');
     await sleep(180);
 
+    /* 等状态落定再量，别靠"睡够时间"。打字机（16ms/字）、计数动画、CSS 过渡
+       各有各的时长，sleep 卡在边界上就会读到中间值 —— 那不是缺陷，是脆断言。
+       两者都返回"最后一次读到的值"，超时也照样返回，让断言自己红。 */
+    const waitText = async (sel, re, ms) => {
+      const t0 = Date.now();
+      let s = '';
+      while (Date.now() - t0 < (ms || 8000)) {
+        s = await evalJS(`(document.querySelector(${JSON.stringify(sel)})||{}).textContent||''`);
+        if (re.test(s || '')) return s;
+        await sleep(120);
+      }
+      return s;
+    };
+    const waitAttr = async (sel, expr, ms) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < (ms || 5000)) {
+        if (await evalJS(`(function(){var e=document.querySelector(${JSON.stringify(sel)}); return !!e && (${expr});})()`)) return true;
+        await sleep(120);
+      }
+      return false;
+    };
+
     // 屏 4（检测报告）：逐行扫入 + 总评
     await arrowRight();
     await clickSel('#ob-detect-run', 'detect');
     await sleep(1700);
+    /* 分数是 0→5 的计数动画，行扫完了它未必扫完；等它真的停在 5 再取快照 */
+    await waitText('#ob-vd-score', /^5$/, 4000);
     const det = await evalJS(`JSON.stringify({
       lit: document.querySelectorAll('#ob-detect-rows .ob-row.lit').length,
       warn: document.querySelectorAll('#ob-detect-rows .ob-row.warn').length,
@@ -602,15 +651,30 @@ function seed() {
     const pet = await evalJS(`JSON.stringify({
       svg: !!document.querySelector('#ob-pet-slot svg'),
       imgs: document.querySelectorAll('#ob-pet-slot .pet-view').length,
-      shown: (function(){ var v=document.querySelectorAll('#ob-pet-slot .pet-view');
-        if(!v.length) return false;
-        return getComputedStyle(v[v.length-1]).opacity === '1'; })()
+      // 报错只给数字等于没给：到底克隆进来哪些帧、哪些真的可见，直接列出来
+      hrefs: [].slice.call(document.querySelectorAll('#ob-pet-slot .pet-view')).map(function(n){
+        return (n.getAttribute('href')||'').split('/').pop(); }),
+      visible: [].slice.call(document.querySelectorAll('#ob-pet-slot .pet-view')).filter(function(n){
+        return parseFloat(getComputedStyle(n).opacity) > 0.9;
+      }).map(function(n){ return (n.getAttribute('href')||'').split('/').pop(); })
     })`);
     let P = {}; try { P = JSON.parse(pet || '{}'); } catch (e) {}
-    check('demo-pet-cloned', P.svg === true && P.imgs === 3 && P.shown === true, pet);
+    /* 判据从结构派生，不再写死"3 帧"。
+       原来写 imgs === 3（只数站立三视图），可睡姿、拖拽帧后来也进了 .pet-view，
+       实际一直是 10 —— 这条于是长期假红，没人再信它。
+       真正要守的是：克隆的是**真素材**，且当前形态恰好有一帧露出来
+       （两个形态同时可见就是穿帮：两只鱼叠在一起）。 */
+    const vis = P.visible || [];
+    const sameForm = vis.length > 0 &&
+      (vis.every(h => /^fish-/.test(h)) || vis.every(h => /^whale-/.test(h)));
+    check('demo-pet-cloned',
+      P.svg === true && (P.hrefs || []).length >= 3 &&
+      (P.hrefs || []).every(h => /\.webp$/.test(h)) &&
+      sameForm,
+      pet);
 
     await clickSel('.ob-questions button[data-q="write"]', 'q-write');
-    await sleep(250);
+    await waitText('#ob-bubble', /确认卡/, 4000);
     const q = await evalJS(`JSON.stringify({
       confirm: document.getElementById('ob-demo-confirm').hidden,
       bubble: (document.getElementById('ob-bubble')||{}).textContent||''
@@ -647,17 +711,32 @@ function seed() {
     let S1 = {}; try { S1 = JSON.parse(say1 || '{}'); } catch (e) {}
     check('detail-pet-bubble-wait', S1.shown === true && /点我确认/.test(S1.txt || ''), say1);
     await clickSel('#ob-demo-ok', 'demo-ok');
-    await sleep(250);
+    // 卡片收起是旧设计。现在点确认后卡片**留在原地**走完这段演示
+    // （进度条 1.42s → 打勾 + 「已完成」），比"点一下卡就没、只冒一句 toast"
+    // 更像真实操作流。所以断言改成验这条推进，而不是验它消失。
+    await waitText('#ob-bubble', /权限闸门/, 6000);
+    // 进度条 1.42s 之后才打勾；不等到它出现就去读，读到的是"已确认"这一步
+    await waitAttr('#ob-cf-done', '!e.hidden', 5000);
     const q2 = await evalJS(`JSON.stringify({
-      confirm: document.getElementById('ob-demo-confirm').hidden,
-      bubble: (document.getElementById('ob-bubble')||{}).textContent||''
+      hidden: document.getElementById('ob-demo-confirm').hidden,
+      bubble: (document.getElementById('ob-bubble')||{}).textContent||'',
+      btns: document.getElementById('ob-cf-btns').hidden,
+      doneShown: !document.getElementById('ob-cf-done').hidden,
+      doneOn: document.getElementById('ob-cf-done').classList.contains('on'),
+      chip: (document.getElementById('ob-cf-chip')||{}).textContent||''
     })`);
-    check('demo-confirm-closes', /"confirm":true/.test(q2 || '') && /权限闸门/.test(q2 || ''), q2);
+    let Q2 = {}; try { Q2 = JSON.parse(q2 || '{}'); } catch (e) {}
+    check('demo-confirm-done',
+      Q2.hidden === false && /权限闸门/.test(Q2.bubble || '') &&
+      Q2.btns === true && Q2.doneShown === true && Q2.doneOn === true && /已完成/.test(Q2.chip || ''),
+      q2);
 
     // 细节层：桌宠状态跟着对话变；再问一句，上一轮回答要冻结成历史气泡（多轮而不是覆盖）
     const petAfterOk = await evalJS(`(document.getElementById('ob-pet-msg')||{}).textContent||''`);
     await clickSel('.ob-questions button[data-q="read"]', 'q-read');
-    await sleep(1500);
+    // 第二问同样要打完字才算落定；1500ms 在长文案下不够，读到的是"思考中"
+    await waitText('#ob-bubble', /后端在跑/, 8000);
+    await waitAttr('#ob-pet-msg', '/已就绪/.test(e.textContent)', 4000);
     const hist = await evalJS(`JSON.stringify({
       frozen: document.querySelectorAll('#ob-chat-log .ob-bubble.frozen').length,
       frozenTxt: (document.querySelector('#ob-chat-log .ob-bubble.frozen')||{}).textContent||'',
@@ -665,14 +744,22 @@ function seed() {
       ms: (document.querySelector('#ob-chat-log .ob-trace em')||{}).textContent||'',
       pet: (document.getElementById('ob-pet-msg')||{}).textContent||'',
       bubble: (document.getElementById('ob-bubble')||{}).textContent||'',
-      confirm: document.getElementById('ob-demo-confirm').hidden
+      confirm: document.getElementById('ob-demo-confirm').hidden,
+      // 上一轮那张确认卡现在是"这一轮操作的记录"：第二问不该把它重置成待确认
+      cfBtns: document.getElementById('ob-cf-btns').hidden,
+      cfChip: (document.getElementById('ob-cf-chip')||{}).textContent||''
     })`);
     let H = {}; try { H = JSON.parse(hist || '{}'); } catch (e) {}
     check('detail-ai-history', H.frozen >= 1 && /权限闸门/.test(H.frozenTxt || '') && H.traces >= 2 &&
       /0\.31s|0\.42s/.test(H.ms || ''), hist);
     check('detail-ai-pet-state', /已就绪/.test(petAfterOk || '') || /已就绪/.test(H.pet || ''),
       'petAfterOk=' + petAfterOk + ' petNow=' + (H.pet || ''));
-    check('detail-ai-second-answer', /后端在跑/.test(H.bubble || '') && H.confirm === true, hist);
+    /* 第二问是只读，不该弹确认卡 —— 但也不该把上一轮那张"已完成"的卡抹掉：
+       它是这一屏里那轮 write 的操作记录。所以断言变成「旧卡仍在、且仍是已完成态」，
+       既能抓"只读问题也弹卡"，也能抓"新问题把旧卡重置回待确认"。 */
+    check('detail-ai-second-answer',
+      /后端在跑/.test(H.bubble || '') && H.confirm === false &&
+      H.cfBtns === true && /已完成/.test(H.cfChip || ''), hist);
 
     // 桌宠内置对话：四个菜单动作，说的必须是真的内置台词（不是为演示另编的）
     const menuN = await evalJS(`document.querySelectorAll('#ob-pet-menu button[data-pact]').length`);
@@ -716,7 +803,27 @@ function seed() {
 
     // 07 屏联锁图：四路并联，点最高档后只有 P4 点亮；428 与危险色必须在图里。
     // perm 属性只在 showPerm() 里写 —— 抓的正是「改了逻辑忘了同步图」。
-    await sleep(400);   /* .il-b 的 opacity 有 .28s 过渡，不等收敛会把过渡中间值误判成缺陷 */
+    /* .il-b 的 opacity 有 .28s 过渡，终点是 1 / .48。原来只 sleep(400) 就断言
+       hot === 1，同一构建两次跑出过 1、.9914、.48 三种结果 —— 读到的是过渡值，
+       不是缺陷。改成等收敛：选中的那一路 ≥.995、其余三路 ≤.50，再取快照。
+       超时也照样取快照，让断言自己红，不许用等待把真问题等没。 */
+    const lit = await (async () => {
+      const t0 = Date.now();
+      let d = { p: null, o: [], lit: false };
+      while (Date.now() - t0 < 2500) {
+        const v = await evalJS(`(function(){
+          var w=document.querySelector('.ob-permwrap');
+          var gs=[].slice.call(document.querySelectorAll('.ob-ilock .il-b'));
+          return JSON.stringify({p:w?w.getAttribute('data-perm'):null,
+            o:gs.map(function(g){return parseFloat(getComputedStyle(g).opacity);})});})()`);
+        try { d = JSON.parse(v || '{}'); } catch (e) {}
+        const o = d.o || [];
+        if (d.p === '3' && o.length === 4 && o[3] >= 0.995 &&
+            o.slice(0, 3).every(x => x <= 0.5)) { d.lit = true; break; }
+        await sleep(100);
+      }
+      return d;
+    })();
     const ilock = await evalJS(`(function(){
       var w=document.querySelector('.ob-permwrap'), s=document.querySelector('.ob-ilock');
       if(!s) return '{}';
@@ -732,9 +839,14 @@ function seed() {
       });
     })()`);
     let IL = {}; try { IL = JSON.parse(ilock || '{}'); } catch (e) {}
-    check('detail-ilock-gate', IL.perm === '3' && IL.n === 4 && IL.hot === 1 &&
-      Array.isArray(IL.rest) && IL.rest.every(x => x > 0.2 && x < 0.6) &&
-      IL.t428 === true && /rgb/.test(IL.hotStroke || '') && IL.pe === 'none', ilock);
+    /* 判据认"亮/不亮"，不认浮点终点：过渡到位后是 1 与 .48，判 1 与 (.2,.55)。
+       lit.lit 是"确实等到了收敛"，它假说明超时了 —— 那时 opacity 也必不达标，
+       同一条 check 会一起红，不会出现"等没等到"被悄悄放过的情况。 */
+    check('detail-ilock-gate', lit.lit === true &&
+      IL.perm === '3' && IL.n === 4 && IL.hot >= 0.98 &&
+      Array.isArray(IL.rest) && IL.rest.every(x => x > 0.2 && x < 0.55) &&
+      IL.t428 === true && /rgb/.test(IL.hotStroke || '') && IL.pe === 'none',
+      ilock + ' wait=' + JSON.stringify(lit));
 
     // 屏 8（收尾）：8 个章节点
     await arrowRight();

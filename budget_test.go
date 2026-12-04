@@ -145,7 +145,6 @@ func TestBudgetGovernor_AllowsFifthCallInReportedCase(t *testing.T) {
 	}
 }
 
-
 // ===== 确认卡执行后的收尾轮 =====
 
 // 确认卡停在最后一轮时（最常见），必须再补一轮：否则「执行 → 复验 → 结论」

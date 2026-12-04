@@ -82,9 +82,9 @@ func TestValidateRejectsBadEnum(t *testing.T) {
 func TestValidateAcceptsModelShapedArgs(t *testing.T) {
 	cases := []map[string]any{
 		{"lines": float64(50), "scope": "all"},
-		{"lines": float64(50)},        // 可选字段缺省
-		{},                            // 全缺省
-		{"scope": "install"},          // 只给枚举
+		{"lines": float64(50)}, // 可选字段缺省
+		{},                     // 全缺省
+		{"scope": "install"},   // 只给枚举
 	}
 	for _, args := range cases {
 		if err := aiValidateToolArgs("get_logs", args); err != nil {
@@ -159,7 +159,6 @@ func TestExecToolRefusesInvalidArgsBeforeExecute(t *testing.T) {
 	}
 }
 
-//
 // TestValidateBrokenSchemaDoesNotBlock 自己的 schema 坏了不许拖垮用户功能。
 //
 // 用不可解析的 $ref 造一个必然编译失败的 schema：这模拟的是"我们写错了"，

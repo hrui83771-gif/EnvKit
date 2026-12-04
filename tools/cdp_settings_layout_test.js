@@ -136,11 +136,16 @@ function seed() {
       var pane = document.querySelector('[data-set-pane="base"]');
       var setCols = pane.querySelector('.set-cols');
       var adv = pane.querySelector('#set-adv-ext');
+      var cols = [].slice.call(setCols.querySelectorAll('.set-col'));
+      function title(c){ var b=c.querySelector('b, .set-h, h4'); return b ? b.textContent.trim().slice(0,12) : c.id || '?'; }
       return JSON.stringify({
         cols: pane.querySelectorAll('.set-cols').length,
         colN: pane.querySelectorAll('.set-col').length,
         legacyGrid: pane.querySelectorAll('.set-grid').length,
         baseCards: setCols.querySelectorAll('.set-col > .set-card').length,
+        // 每列各几张 + 每张的标题：失败时一眼看出是"少了一张"还是"被搬走了"
+        perCol: cols.map(function(c){ return c.querySelectorAll(':scope > .set-card').length; }),
+        titles: [].slice.call(setCols.querySelectorAll('.set-col > .set-card')).map(title),
         advCards: adv ? adv.querySelectorAll('.set-card').length : -1,
         advOpen: adv ? adv.open : null,
         columnCount: getComputedStyle(setCols).columnCount,
@@ -150,13 +155,20 @@ function seed() {
     ok(st.cols === 1, '基础区用 .set-cols 多栏容器');
     ok(st.legacyGrid === 0, '旧的 .set-grid 没复活（它才是"矮卡右边留洞"的来源）→ ' + st.legacyGrid);
     ok(st.colN === 2, '保留两个语义分组容器（布局交给多栏自动配平）→ ' + st.colN);
-    // 13 张 = 左 7 + 右 6。契约 Doctor / 环境事务 / 快照 / MCP 收进「高级」，
-    // 不再占用基础区版面；此前每加一项都要重算两列配平，数字写死就得同步改。
-    ok(st.baseCards === 13, '基础区 13 张卡（7 + 6）→ ' + st.baseCards);
+    /* 基线从「结构恒等」派生，不再写死总数。
+       原来这里写 13（左 7 右 6），设置页后来精简到 10 张，测试就长期假红；
+       而假红最坏的后果不是红，是没人再信它。真正该守的是三件事：
+       ① 基础区没塌；② 两列配平（差 ≤2，布局目标）；③ 卡片总数对得上
+       —— 卡片被搬去「高级」而忘了同步，第三项立刻红。 */
+    ok(st.baseCards >= 8, '基础区还有成规模的卡片（' + st.baseCards + ' 张）');
+    ok(Math.max(...st.perCol) - Math.min(...st.perCol) <= 2,
+      '两列配平（差 ≤2）：' + st.perCol.join(' / '));
+    ok(st.totalCards === st.baseCards + Math.max(st.advCards, 0) + 1,
+      '整页 = 基础 ' + st.baseCards + ' + 高级 ' + st.advCards + ' + 能力开关 → ' + st.totalCards +
+      '｜基础卡：' + st.titles.join('、'));
     ok(st.advCards === 3, '高级区 3 张卡（契约 Doctor / 事务与快照 / MCP）→ ' + st.advCards);
     ok(st.advOpen === false, '高级区默认收起 → open=' + st.advOpen);
     ok(st.columnCount === '2', '1400px 宽时两栏（宽屏自动三栏）→ ' + st.columnCount);
-    ok(st.totalCards === 17, '整页共 17 张卡（13 基础 + 3 高级 + 能力开关）→ ' + st.totalCards);
 
     // ---- B. 盒子：没有洞、多栏配平、整页收紧 ----
     const box = JSON.parse(await evalJS(`(function(){
@@ -221,6 +233,17 @@ function seed() {
     ok(pp.many === 16, '超长清单截到 16 个 → ' + pp.many);
 
     // ---- D. 保存：两个新字段真的落盘 ----
+    /* 关键输入框必须在场。这条是踩过坑才加的：设置页改版把 GOPROXY 字段挪走后，
+       测试里 getElementById('s_goproxy').value=… 直接抛 null，后面所有断言
+       一条都跑不到，而失败的只是"页面异常"，看起来像渲染坏了。
+       现在先点名要用的框，缺哪个一眼看到。 */
+    const ids = JSON.parse(await evalJS(`JSON.stringify(
+      [].slice.call(document.querySelectorAll('[id^="s_"]')).map(function(e){ return e.id; }))`));
+    const hasSave = await evalJS(`!!document.getElementById('btn-set-save')`);
+    const need = ['s_backup_dir', 's_scan_ports', 's_app_title'];
+    const missing = need.filter(x => ids.indexOf(x) < 0);
+    ok(missing.length === 0 && hasSave,
+      '设置页关键控件都在（缺 ' + ((missing.concat(hasSave ? [] : ['btn-set-save'])).join(',') || '无') + '）');
     const BACKUP = 'D:\\BCGD\\FarmTrace\\backups-test';
     await evalJS(`(function(){
       document.getElementById('s_backup_dir').value = ${JSON.stringify(BACKUP)};
@@ -250,9 +273,15 @@ function seed() {
     // ---- E2. 切 tab 不许冲掉没保存的输入 ----
     // 原始问题：填了一半去「开发者」看一眼再切回来，输入框已被服务端值覆盖，
     // 而页面上没有任何提示（这一页是手动保存，没有防抖自动保存兜底）。
-    const PROBE = 'https://probe.invalid,direct';
+    /* 这里原来用 s_goproxy（GOPROXY 输入框）。设置页后来把代理字段挪走了，
+       该 id 在设置 pane 里已不存在 → getElementById 返回 null，
+       整段从"切 tab 不冲掉输入"开始全跑不到。改用仍在页面上的自由文本框：
+       副标题 s_app_title，保存时原样落盘，适合验"写出的是用户输入"。
+       （用端口清单这类会被解析的字段不行：落盘值是被规范化后的数组，
+       没法再论证"写出的就是用户那串"。） */
+    const PROBE = 'EnvKit 未保存探针 · unsaved probe';
     await evalJS(`(function(){
-      var el=document.getElementById('s_goproxy');
+      var el=document.getElementById('s_app_title');
       el.value=${JSON.stringify(PROBE)};
       el.dispatchEvent(new Event('input',{bubbles:true}));
       document.querySelector('[data-set-tab="dev"]').click();
@@ -262,7 +291,7 @@ function seed() {
     // 这条断言就恒真——第一版正是这样，把守卫关掉也照样绿。
     await sleep(900);
     const keep = JSON.parse(await evalJS(`JSON.stringify({
-      after:document.getElementById('s_goproxy').value,
+      after:document.getElementById('s_app_title').value,
       status:(document.getElementById('h-set-save')||{}).textContent||''
     })`));
     ok(keep.after === PROBE,
@@ -274,15 +303,15 @@ function seed() {
     await sleep(2200);
     let saved2 = null;
     try { saved2 = JSON.parse(fs.readFileSync(CFG, 'utf8')); } catch (e) {}
-    ok(saved2 && saved2.goproxy === PROBE,
-      '保存写出的是用户输入，而不是被覆盖后的旧值 → ' + JSON.stringify(saved2 && saved2.goproxy));
+    ok(saved2 && saved2.app_title === PROBE,
+      '保存写出的是用户输入，而不是被覆盖后的旧值 → ' + JSON.stringify(saved2 && saved2.app_title));
 
     // 正向对照：干净状态下切 tab 仍然要重读（别把守卫做成"再也不刷新"）
     await evalJS(`(function(){
-      var el=document.getElementById('s_goproxy');
-      /* 回退到 direct 而不是空串：后端校验「Go 代理不能为空」，
-         用空串回退会拿到 400，那是夹具自己造的失败，不是守卫的问题。 */
-      el.value='direct'; el.dispatchEvent(new Event('input',{bubbles:true}));
+      var el=document.getElementById('s_app_title');
+      /* 回退成空串而不是随便一个值：后端对副标题没有格式要求，
+         空串能存进去，不会把"守卫正常"验成"保存失败"。 */
+      el.value=''; el.dispatchEvent(new Event('input',{bubbles:true}));
       document.getElementById('btn-set-save').click();
     })()`);
     await sleep(2200);

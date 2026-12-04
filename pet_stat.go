@@ -104,14 +104,14 @@ func petStatViewLocked() map[string]any {
 	}
 	credited := len(petStatData.Claimed)
 	return map[string]any{
-		"rice":    rice,
-		"goal":    riceGoal,
-		"perDay":  ricePerDay,
-		"day":     petStatData.Day,
-		"done":    petStatData.Done,
-		"claimed": petStatData.Claimed,
-		"today":   credited,
-		"evolved": petStatData.Evolved,
+		"rice":      rice,
+		"goal":      riceGoal,
+		"perDay":    ricePerDay,
+		"day":       petStatData.Day,
+		"done":      petStatData.Done,
+		"claimed":   petStatData.Claimed,
+		"today":     credited,
+		"evolved":   petStatData.Evolved,
 		"canEvolve": rice >= riceGoal && !petStatData.Evolved,
 	}
 }

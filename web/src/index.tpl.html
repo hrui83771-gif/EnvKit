@@ -1647,6 +1647,25 @@
         <image id="pet-img-rice1" class="pet-act" x="0" y="0" width="140" height="150" preserveAspectRatio="none" href="/pet/fish-idle-rice1.webp"/>
         <image id="pet-img-rice2" class="pet-act" x="0" y="0" width="140" height="150" preserveAspectRatio="none" href="/pet/fish-idle-rice2.webp"/>
         <image id="pet-img-rice3" class="pet-act" x="0" y="0" width="140" height="150" preserveAspectRatio="none" href="/pet/fish-idle-rice3.webp"/>
+        <!-- 入睡过渡（v5.1）：原来"站着"直接淡成"躺着"，中间没有动作。
+             三拍补上：站着打哈欠 → 坐地上犯困 → 躺下。站着和坐着的帧都贴同一条地线
+             （一形态 y+h=150，二形态 y+h=210），所以人不会在过渡里"飘"起来。
+             一形态源图 173×292（缩 0.5 → 86.5×146）；坐姿按站立身高 71% 收，
+             与既有 sit-up 帧同一个比例口径。 -->
+        <image id="pet-img-yawn" class="pet-act" x="27" y="4" width="86.5" height="146" preserveAspectRatio="none" href="/pet/fish-yawn.webp"/>
+        <image id="pet-img-dozesit" class="pet-act" x="36" y="43.5" width="68.6" height="106.5" preserveAspectRatio="none" href="/pet/fish-dozesit.webp"/>
+        <image id="pet-whale-yawn" class="pet-act" x="30.6" y="0" width="78.9" height="210" preserveAspectRatio="none" href="/pet/whale-yawn.webp"/>
+        <image id="pet-whale-dozesit" class="pet-act" x="20.7" y="60.9" width="98.7" height="149.1" preserveAspectRatio="none" href="/pet/whale-dozesit.webp"/>
+        <!-- 醒来的"清醒前一刻"（v5.1）：站好之后、伸懒腰之前，先半睁着眼揉后脑勺。
+             原来从"跪起"直接跳到"举手伸懒腰"，中间没有任何过渡，读起来像瞬移。 -->
+        <image id="pet-img-groggy" class="pet-act" x="27" y="4" width="86.5" height="146" preserveAspectRatio="none" href="/pet/fish-groggy.webp"/>
+        <image id="pet-whale-groggy" class="pet-act" x="30.8" y="0" width="78.5" height="210" preserveAspectRatio="none" href="/pet/whale-groggy.webp"/>
+        <!-- 待机读书（v5.1）：两拍——低头看书 → 翻页抬头。两形态各一套，接在
+             既有待机动作池里，让"一直站着"的时间有第二种归宿。 -->
+        <image id="pet-img-read" class="pet-act" x="27.8" y="4" width="85" height="146" preserveAspectRatio="none" href="/pet/fish-read.webp"/>
+        <image id="pet-img-flip" class="pet-act" x="27.8" y="4" width="85" height="146" preserveAspectRatio="none" href="/pet/fish-flip.webp"/>
+        <image id="pet-whale-read" class="pet-act" x="16.6" y="0" width="106.9" height="210" preserveAspectRatio="none" href="/pet/whale-read.webp"/>
+        <image id="pet-whale-flip" class="pet-act" x="14.4" y="0" width="111.1" height="210" preserveAspectRatio="none" href="/pet/whale-flip.webp"/>
         <!-- 拖拽：被拎起来的姿态（双脚离地、重心下垂、表情失真）。
              松手落地后切回站立帧；左右镜像跟着 #pet-flip，不用第二张素材。 -->
         <image id="pet-img-drag" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-drag.webp"/>

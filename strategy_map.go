@@ -32,8 +32,8 @@ var injectionToStrategy = map[string]string{
 	"db_down":           "db_restart",
 	// 3.11 新类目（默认评测不采，见 recovery_rate 的 stage 标记）：
 	// 两类都是「把服务拉起来」能救的形态，与 kill_service 共用策略。
-	"die_once_restart":  "restart_backend",
-	"clean_stop":        "restart_backend",
+	"die_once_restart": "restart_backend",
+	"clean_stop":       "restart_backend",
 }
 
 // injectionWithoutStrategy 刻意**不**配策略的注入类别，以及理由。

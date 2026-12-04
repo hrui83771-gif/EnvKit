@@ -824,6 +824,13 @@
   function petAct(k){
     var A = PET_ACT[k];
     if(!A) return;
+    /* 先掐掉正在进行的对话打字。
+       确认流程的收尾是 typeText(…, cb) 里调 petState('done')，而 cb 会在
+       打完最后一字时才执行 —— 如果用户在这期间点了桌宠菜单（说一句 / 投喂 /
+       天气），petState('done') 随后就把气泡改写成「✓ 搞定」，用户看到的
+       是自己刚点的动作没反应。用户主动操作优先于演示动画，所以这里直接
+       取消打字：typingCancel 一断，那个 cb 就不会再跑。 */
+    endType();
     if(k === 'say'){
       petSay(petHTML(A.l[petRot++ % A.l.length], A.d), false, 3400);
       return;

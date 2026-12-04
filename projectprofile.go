@@ -27,14 +27,14 @@ import (
 )
 
 type projectServiceProfile struct {
-	Service      string         `json:"service"`
-	Dir          string         `json:"dir"`
-	Kind         string         `json:"kind"`
-	PortHints    []svcPortHint  `json:"port_hints"`
-	HealthPaths  []string       `json:"health_paths"`
-	Markers      []string       `json:"markers,omitempty"`
-	ConfigFiles  []string       `json:"config_files,omitempty"`
-	ProjectLabel string         `json:"project_label,omitempty"`
+	Service      string        `json:"service"`
+	Dir          string        `json:"dir"`
+	Kind         string        `json:"kind"`
+	PortHints    []svcPortHint `json:"port_hints"`
+	HealthPaths  []string      `json:"health_paths"`
+	Markers      []string      `json:"markers,omitempty"`
+	ConfigFiles  []string      `json:"config_files,omitempty"`
+	ProjectLabel string        `json:"project_label,omitempty"`
 }
 
 // svcPortHint 一条端口线索。Confidence 越高越可信：

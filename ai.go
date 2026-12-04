@@ -785,7 +785,7 @@ func writeAIConfig(w http.ResponseWriter) {
 		"model": ac.Model, "key_set": ac.APIKey != "", "key_masked": masked,
 		"temperature": ac.Temperature, "max_tokens": ac.MaxTokens,
 		"reasoning_effort": ac.ReasoningEffort,
-		"memory_enabled": ac.MemoryEnabled,
+		"memory_enabled":   ac.MemoryEnabled,
 		// utility_model 是"配置值"而不是"生效值"：空串在界面上表示
 		// "留空 = 用主模型"，让前端自己按同一条规则展示，别在两处各算一遍。
 		"utility_model": ac.UtilityModel,

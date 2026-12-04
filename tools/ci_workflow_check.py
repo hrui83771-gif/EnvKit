@@ -31,7 +31,8 @@ EXPECTED_STEPS = [
     "判分器自检",
     "go vet",
     "前端产物与源一致",
-    "Go 单元测试",
+    "Go 单元测试（主包，含 race）",
+    "平台胶水测试（不启用 race）",
     "托盘恢复决策测试",
     "全量评测 + 门禁",
     "冻结基线（仅手动勾选时）",
@@ -154,6 +155,44 @@ def check_python_encoding(steps):
 GATED_STEPS = ("门禁判定", "冻结基线（仅手动勾选时）")
 
 
+def check_test_tiers(steps):
+    """主包测试必须带 `-race`，平台胶水包必须**不带**。
+
+    这两步是故意拆开的，不是重复劳动：`internal/platform` 是 Windows API 胶水
+    （DPAPI / 控制台 / Job 对象），测试二进制会直接载入系统 DLL，race 版在部分
+    MinGW 工具链上启动即 0xc0000139（ENTRYPOINT_NOT_FOUND），与代码无关；
+    而主包的 `config` 是包级全局值，各 handler 靠手工 `cfgMu` 维持纪律，
+    只有 `-race` 能抓到漏锁。两件事**不能合并成一步**，也不能把 `-race`
+    顺手抄给 platform —— 抄过去 CI 会在编译后的启动阶段就死，报的还不是测试失败。
+
+    只判 step 名单变化抓不到这条：名字对得上，run 里悄悄少了 `-race` 照样绿。
+    """
+    by_label = {}
+    for s in steps:
+        by_label[step_label(s)] = s.get("run") or ""
+
+    main = by_label.get("Go 单元测试（主包，含 race）", "")
+    plat = by_label.get("平台胶水测试（不启用 race）", "")
+
+    if not re.search(r"go\s+test\b[^\n]*\s-race\b", main):
+        raise Bad(
+            "主包单元测试没有 `-race`（实际 run=%r）。\n"
+            "  config 是包级全局值，各 handler 靠手工 cfgMu 维持纪律，\n"
+            "  普通 go test 抓不到漏锁/浅拷贝导致的并发读写。" % main.strip()
+        )
+    if re.search(r"\s-race\b", plat):
+        raise Bad(
+            "平台胶水测试带了 `-race`（实际 run=%r）。\n"
+            "  internal/platform 的测试会载入系统 DLL，race 版在部分 MinGW\n"
+            "  工具链上启动即 0xc0000139（ENTRYPOINT_NOT_FOUND），\n"
+            "  与代码无关 —— 这步必须普通模式跑。" % plat.strip()
+        )
+    if "internal/platform" not in plat:
+        raise Bad(
+            "平台胶水测试没在跑 internal/platform（实际 run=%r）。" % plat.strip()
+        )
+
+
 def check_judge_guarded(steps):
     """判定步骤必须挂在上一步的 output 上，不能无条件跑。
 
@@ -237,6 +276,7 @@ def main():
         check_bash_shell(steps)
         check_python_encoding(steps)
         check_judge_guarded(steps)
+        check_test_tiers(steps)
         gov = check_go_version(doc)
 
         n_run = sum(1 for s in steps if s.get("run"))

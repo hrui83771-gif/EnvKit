@@ -1,9 +1,10 @@
 // configparse.go —— 项目配置文件的轻量结构化解析。
 //
 // 只做“把键值摊平”这一件事，不负责业务判断：
-//   application.yml  → spring.datasource.url / username / password
-//   .env             → DB_HOST / DB_PASSWORD
-//   application.properties → spring.datasource.url
+//
+//	application.yml  → spring.datasource.url / username / password
+//	.env             → DB_HOST / DB_PASSWORD
+//	application.properties → spring.datasource.url
 //
 // 这样做是为了让接入向导不再靠“顶格 key + 正则”猜嵌套 YAML；
 // 解析失败时调用方仍会回退到原来的文本扫描，不会因为一个新格式把旧项目弄坏。
