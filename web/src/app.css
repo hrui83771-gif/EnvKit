@@ -679,6 +679,30 @@
   #pet[data-form="whale"].eating.s3 #petSvg #pet-whale-bowldown{opacity:1}
   /* 边被戳烦边被揉：鼓脸优先，别两张脸叠在一起 */
   #pet[data-form="fish"].annoyed #petSvg #pet-img-happy{opacity:0}
+  /* 待机动作（v5.0）：二形态荡秋千。三帧都按同一角色母版重画、按面积归一，
+     逐帧不换人；底层 #pet-float 再加一记慢摆，三张静帧才读得出"在晃"。
+     摆轴压在脚底（50% 100%），头顶摆幅最大也只有 7px 左右，绳子本来就出画，不会露边。 */
+  #pet[data-form="whale"].idle-swing #petSvg .pet-view{opacity:0}
+  #pet[data-form="whale"].idle-swing.sw1 #petSvg #pet-whale-swing1,
+  #pet[data-form="whale"].idle-swing.sw2 #petSvg #pet-whale-swing2,
+  #pet[data-form="whale"].idle-swing.sw3 #petSvg #pet-whale-swing3{opacity:1}
+  #pet[data-form="whale"].idle-swing #pet-float{animation:petSwingIdle 2.4s ease-in-out infinite;transform-origin:50% 100%}
+  @keyframes petSwingIdle{
+    0%,100%{transform:rotate(calc(-2.1deg * var(--sway,1))) translateY(0)}
+    50%{transform:rotate(calc(2.1deg * var(--sway,1))) translateY(calc(-2px * var(--sway,1)))}
+  }
+  /* 待机动作（v5.0）：一形态变电饭锅。三拍各 1.8s，整段 5.4s。
+     拍与拍之间整身让位、底下一记 2.5s 的呼吸，锅冒气的这一拍才不像贴上去的。 */
+  #pet[data-form="fish"].idle-rice #petSvg .pet-view{opacity:0}
+  #pet[data-form="fish"].idle-rice #petSvg #pet-win{opacity:0}
+  #pet[data-form="fish"].idle-rice.rc1 #petSvg #pet-img-rice1,
+  #pet[data-form="fish"].idle-rice.rc2 #petSvg #pet-img-rice2,
+  #pet[data-form="fish"].idle-rice.rc3 #petSvg #pet-img-rice3{opacity:1}
+  #pet[data-form="fish"].idle-rice #pet-float{animation:petRiceIdle 2.5s ease-in-out infinite;transform-origin:50% 100%}
+  @keyframes petRiceIdle{
+    0%,100%{transform:translateY(0) scale(1)}
+    50%{transform:translateY(calc(-1.5px * var(--sway,1))) scale(1.012)}
+  }
   /* 最后一拍的起落交给 .eating.s3 的呼吸曲线（见下方 petEatSatisfy） */
   /* 拖拽：整身换成"被拎起来"的姿态。
      特异性必须压过上面的 .view-side 规则（拖动时 JS 仍会调 setView('side')），

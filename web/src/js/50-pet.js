@@ -776,7 +776,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(!isFinite(petX) || !isFinite(petVX)){ petReadPos(); petVX = 0; }   // 防御：位置/速度一旦成 NaN 立即从实际矩形恢复
     const drawerOpen = document.getElementById('ai-drawer').classList.contains('open');
     const canMove = st === 'idle' && !drawerOpen && petMode !== 'still'
-      && !pet.classList.contains('min');
+      && !idleSeqBusy && !pet.classList.contains('min');
     if(!canMove){ petTargetX = null; if(petWalking){ petWalking = false; pet.classList.remove('walking'); setView('front'); } return; }
     if(petMode === 'follow'){
       if(mouseX !== null) petTargetX = petClampX(mouseX - PET_W / 2);
@@ -951,6 +951,44 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   }
   function feedFish(f){ petEat(f, false); }
   function feedRice(){ petEat('🍚', true); }
+  /* 待机动作（v5.0）：二形态荡秋千、一形态变电饭锅共用一套节拍器。
+     每拍 step 毫秒、整段 steps × step（三拍 5.4s），拍与拍之间只切一次图，
+     底层再叠 CSS 的慢摆/呼吸，静帧才读得出"在做一件事"。
+     中途状态一变（点击/投喂/开抽屉/睡着）立刻撤场，不让两套图层叠在一起。 */
+  const IDLE_SEQS = {
+    swing: { form: 'whale', cls: 'idle-swing', steps: ['sw1', 'sw2', 'sw3'], step: 1800 },
+    rice: { form: 'fish', cls: 'idle-rice', steps: ['rc1', 'rc2', 'rc3'], step: 1800 }
+  };
+  let idleSeqBusy = false, idleSeqGuard = 0, idleSeqTimers = [];
+  function idleSeqStop(hop){
+    idleSeqTimers.forEach(clearTimeout); idleSeqTimers = [];
+    clearInterval(idleSeqGuard); idleSeqGuard = 0;
+    Object.keys(IDLE_SEQS).forEach(k=>{
+      const s = IDLE_SEQS[k];
+      pet.classList.remove(s.cls, ...s.steps);
+    });
+    idleSeqBusy = false;
+    if(hop && st === 'idle') petHop();
+  }
+  function petIdleSeq(key){
+    const s = IDLE_SEQS[key];
+    if(!s || idleSeqBusy || REDUCED) return;
+    if(petForm !== s.form || st !== 'idle' || pet.classList.contains('min')) return;
+    // 正在迈步时不起动作：一边走一边"荡"会让人物拖着秋千横移
+    if(petWalking || pet.classList.contains('walking')) return;
+    idleSeqBusy = true;
+    pet.classList.add(s.cls, s.steps[0]);
+    idleSeqGuard = setInterval(()=>{ if(st !== 'idle' || petForm !== s.form) idleSeqStop(false); }, 260);
+    s.steps.forEach((c, i)=>{
+      if(!i) return;
+      idleSeqTimers.push(setTimeout(()=>{
+        pet.classList.remove(s.steps[i - 1]); pet.classList.add(c);
+      }, s.step * i));
+    });
+    idleSeqTimers.push(setTimeout(()=>idleSeqStop(true), s.step * s.steps.length));
+  }
+  function petSwingIdle(){ petIdleSeq('swing'); }
+  function petRiceIdle(){ petIdleSeq('rice'); }
   foodPanel.addEventListener('click', e=>{
     const btn = e.target.closest && e.target.closest('[data-food]'); if(!btn) return;
     const f = btn.getAttribute('data-food');
@@ -1115,6 +1153,11 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   function idleBehavior(){
     if(st!=='idle') return;
     const pick = Math.random();
+    /* 待机动作先抽一次：这是两形态各自的招牌动作（一形态变电饭锅、二形态荡秋千），
+       不该被蹦跳/台词那套随机挤没了。抽中后 5.4s 整段演完，
+       idleSeqBusy 会挡住下一次触发。 */
+    if(petForm === 'whale' && pick < .45){ petSwingIdle(); return; }
+    if(petForm === 'fish' && pick < .22){ petRiceIdle(); return; }
     if(pick < .3){
       petSwayAct();
     } else if(pick < .55){
@@ -1385,6 +1428,12 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(pos && pos.x && pos.y){ pet.style.left=pos.x; pet.style.top=pos.y; pet.style.right='auto'; pet.style.bottom='auto'; }
   }catch(_){}
   setPetForm(petForm, true);   // 恢复上次的形态（静默，不打断开场问候）
+  /* 手动触发一次待机动作：?pet-idle=rice / swing。只做验收和演示用，
+     正常跑还是由 idleLoop 按概率抽 —— 不然每次开页面都固定演同一个动作。 */
+  try{
+    const forcedIdle = new URLSearchParams(location.search).get('pet-idle');
+    if(forcedIdle && IDLE_SEQS[forcedIdle]) setTimeout(()=>petIdleSeq(forcedIdle), 2600);
+  }catch(_){}
 
   /* ---------- 开场问候 ---------- */
   setTimeout(()=>{
