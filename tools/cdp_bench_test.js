@@ -73,6 +73,21 @@ async function main() {
     const r = await send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(OUT, name), Buffer.from(r.result.data, 'base64'));
   };
+  // 按元素裁剪截图：整页视口截图只能拍到折叠线以上，弃用帧区在下面，
+  // 上一版 06-rejects.png 和 01 字节完全相同——判据全绿，视觉零覆盖。
+  const shotEl = async (sel, name) => {
+    const box = await evalJS(`(function(){
+      var e=document.querySelector(${JSON.stringify(sel)}); if(!e) return null;
+      e.scrollIntoView({block:'center',behavior:'instant'});
+      var q=e.getBoundingClientRect();
+      return {x:q.left+window.scrollX, y:q.top+window.scrollY, w:q.width, h:q.height};
+    })()`);
+    if (!box || box.w < 1 || box.h < 1) return false;
+    const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
+      clip: { x: box.x, y: box.y, width: box.w, height: box.h, scale: 1 } });
+    fs.writeFileSync(path.join(OUT, name), Buffer.from(r.result.data, 'base64'));
+    return true;
+  };
 
   await send('Page.enable'); await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1600, deviceScaleFactor: 2, mobile: false });
@@ -98,6 +113,17 @@ async function main() {
   })()`);
   check('contact sheet: one board per frame', sheet.boards === 3 && sheet.per.every(n => n === 1), JSON.stringify(sheet.per));
   check('artboards are 1:1 (140x150)', sheet.cv.every(c => c[0] === 140 && c[1] === 150), JSON.stringify(sheet.cv));
+
+  // 2b. 源图对照在并排视图下也必须有可见效果。这层默认开着，如果它只在聚焦
+  //     面板生效，用户在并排视图点它就毫无反应——会以为开关坏了。
+  const srcOn = await evalJS(`document.querySelectorAll('.bn-sheet .bn-cs').length`);
+  check('source layer visible in contact sheet', srcOn === sheet.boards, 'n=' + srcOn);
+  await evalJS(`document.querySelector('[data-bn-layer="src"]').click()`);
+  await sleep(300);
+  const srcOff = await evalJS(`document.querySelectorAll('.bn-sheet .bn-cs').length`);
+  check('source layer toggle changes contact sheet', srcOff === 0, 'n=' + srcOff);
+  await evalJS(`document.querySelector('[data-bn-layer="src"]').click()`);
+  await sleep(300);
 
   // 3. 灰蒙蒙门禁：任何帧图都不得半透明
   const op = await evalJS(`[].slice.call(document.querySelectorAll('.bn .bn-frame')).map(function(e){return +getComputedStyle(e).opacity;})`);
@@ -162,16 +188,35 @@ async function main() {
     return {on:!!m, op:m?+getComputedStyle(m).opacity:0, sat:m?getComputedStyle(m).filter:'none'};
   })()`);
   check('master overlay is not greyed out', master.on === true && master.op >= 0.45 && !/saturate/.test(master.sat), JSON.stringify(master));
+  // 母版只许出现在聚焦画板：并排小画板也垫母版会各叠出一个半透明人形，
+  // 就是上一版「多帧 28% 叠一张画板」的灰雾换个形式回来。
+  const leak = await evalJS(`document.querySelectorAll('.bn-sheet .bn-master').length`);
+  check('master never leaks into contact sheet', leak === 0, 'sheet masters=' + leak);
   await shot('03-master-overlay.png');
   await evalJS(`document.querySelector('[data-bn-layer="box"]').click()`);
   await evalJS(`document.querySelector('[data-bn-layer="master"]').click()`);
   await sleep(300);
 
-  // 8. 形态切换：切一形态，画板帧全变 fish-*
+  // 8. 形态切换：切一形态，并排画板帧全变 fish-*
+  //    只查 .bn-sheet：形态卡片的缩略图也是 .bn-frame，但它是母版、跟当前形态无关，
+  //    混进来会把这条判据变成「永远红」。
   await evalJS(`document.querySelector('[data-bn-form="fish"]').click()`);
   await sleep(600);
-  const fishFrames = await evalJS(`[].slice.call(document.querySelectorAll('.bn .bn-frame')).map(function(e){return e.getAttribute('href');})`);
+  const fishFrames = await evalJS(`[].slice.call(document.querySelectorAll('.bn .bn-sheet .bn-frame')).map(function(e){return e.getAttribute('href');})`);
   check('form switch to fish', Array.isArray(fishFrames) && fishFrames.length > 0 && fishFrames.every(h => /fish-/.test(h)), JSON.stringify(fishFrames).slice(0, 160));
+  // 形态卡片缩略图：两形态各一张，且二形态立绘（210 高）真的被 150 画板裁掉
+  const thumbs = await evalJS(`(function(){
+    return [].slice.call(document.querySelectorAll('.bn-fcard')).map(function(c){
+      var s=c.querySelector('.bn-fpic svg'); if(!s) return null;
+      var im=s.querySelector('image'); var cv=c.querySelector('.bn-fpic').getBoundingClientRect();
+      return {src:im?im.getAttribute('href'):'', h:im?+im.getAttribute('height'):0, box:Math.round(cv.height)};
+    });
+  })()`);
+  check('form cards render real artboard thumbs',
+    thumbs.length === 2 && thumbs.every(t => t && /fish-happy|whale-front/.test(t.src)),
+    JSON.stringify(thumbs));
+  check('form II thumb is clipped by its artboard',
+    thumbs[1] && thumbs[1].h > thumbs[1].box / 90 * 150 - 1, JSON.stringify(thumbs[1]));
   await shot('04-fish-idle-sheet.png');
 
   // 9. 动作切换：唤醒 5 帧 → 5 张画板
@@ -204,7 +249,23 @@ async function main() {
     return {src:i.src.split('/').pop(), filter:getComputedStyle(i).filter}; })`);
   check('rejected frames shown', Array.isArray(rej) && rej.length === 2, JSON.stringify(rej.map(r => r.src)));
   check('rejected frames keep colour', rej.every(r => !/grayscale/.test(r.filter)), JSON.stringify(rej.map(r => r.filter)));
-  await shot('06-rejects.png');
+  const rejShot = await shotEl('.bn-rej', '06-rejects.png');
+  check('rejected section captured', rejShot === true);
+  // 独立事实判据：滚完之后这一区必须真的落在视口里。只靠「字节不同」太窄——
+  // 页面状态一变字节就不同，判据照样绿，但拍到的可能还是别的区。
+  const rejVis = await evalJS(`(function(){
+    var e=document.querySelector('.bn-rej'); if(!e) return null;
+    e.scrollIntoView({block:'center',behavior:'instant'});
+    var q=e.getBoundingClientRect();
+    return {top:Math.round(q.top), bottom:Math.round(q.bottom), vh:window.innerHeight};
+  })()`);
+  check('rejected section inside viewport after scroll',
+    !!rejVis && rejVis.top >= 0 && rejVis.bottom <= rejVis.vh, JSON.stringify(rejVis));
+  // 上一版这两张图字节完全相同（都拍到了页面顶部），判据却全绿。
+  // 字节相同 = 拍的不是这一区，必须红。
+  const same = fs.readFileSync(path.join(OUT, '01-idle-whale-sheet.png'))
+    .equals(fs.readFileSync(path.join(OUT, '06-rejects.png')));
+  check('rejects shot differs from sheet shot', same === false, same ? 'IDENTICAL BYTES' : '');
 
   // 12. 播放：逐帧推进（聚焦画板跟着换），结束后回到并排
   await evalJS(`document.querySelector('[data-bn-play]').click()`);
@@ -234,7 +295,17 @@ async function main() {
   const after = await evalJS(`[].slice.call(document.querySelectorAll('.bn-fbig i')).map(function(e){return getComputedStyle(e).backgroundPosition;})`);
   check('face click moves both previews', before.length === 2 && before[0] !== after[0] && before[1] !== after[1],
     JSON.stringify(before) + ' -> ' + JSON.stringify(after));
-  await shot('07-faces.png');
+  // 14b. 预览必须真的在表格右边。CSS 注释写着「横向并排而不是上下叠」，
+  //      但 flex-wrap 一挤就掉到下面，注释和实际不符——这条把它钉住。
+  const expr = await evalJS(`(function(){
+    var a=document.querySelector('.bn-faces').getBoundingClientRect();
+    var b=document.querySelector('.bn-fbig').getBoundingClientRect();
+    return {facesW:Math.round(a.width), facesTop:Math.round(a.top), bigW:Math.round(b.width), bigTop:Math.round(b.top)};
+  })()`);
+  check('expression preview sits beside the table',
+    !!expr && expr.bigTop < expr.facesTop + 40, JSON.stringify(expr));
+
+  await shotEl('.bn-expr', '07-faces.png');
 
   // 15. 整身差分帧：happy / puff 只有一形态有，二形态必须是「无对应帧」空位
   const diffs = await evalJS(`(function(){
@@ -247,7 +318,9 @@ async function main() {
   const tl = await evalJS(`(function(){ return {js:!!document.querySelector('.bn-tl-js i'), css:!!document.querySelector('.bn-tl-css i'), lab:document.querySelector('.bn-tl-lab').textContent}; })()`);
   check('timeline has both layers', tl.js && tl.css, tl.lab);
 
-  // 17. 暗色
+  // 17. 暗色（先滚回展板顶部：上面 shotEl 把页面滚到了表情区）
+  await evalJS(`document.querySelector('.bn').scrollIntoView({block:'start',behavior:'instant'})`);
+  await sleep(200);
   await evalJS(`document.getElementById('theme').click()`);
   await sleep(500);
   await shot('08-dark.png');

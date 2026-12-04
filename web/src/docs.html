@@ -302,7 +302,7 @@ button,input{font:inherit;color:inherit}
     transition:border-color .16s,background .16s,box-shadow .16s}
   .bn-fcard:hover{border-color:var(--brand)}
   .bn-fcard.on{border-color:var(--brand);background:var(--brandbg);box-shadow:0 0 0 3px var(--brandbg)}
-  .bn-fpic{flex:none;width:64px;height:68px;border-radius:8px;background:var(--bg);
+  .bn-fpic{flex:none;width:84px;height:90px;border-radius:8px;background:var(--paper);
     border:1px solid var(--line2);overflow:hidden}
   .bn-fpic img{width:100%;height:100%;object-fit:contain;display:block}
   .bn-fmeta{display:flex;flex-direction:column;gap:3px;min-width:0}
@@ -326,7 +326,10 @@ button,input{font:inherit;color:inherit}
   .bn-layer.on i{background:var(--brand);border-color:var(--brand)}
 
   .bn-sheet{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
-  .bn-board{margin:0;flex:none;display:flex;flex-direction:column;gap:5px;padding:4px;
+  /* 宽度写死 151 = 画板 140 + padding 4×2 + border 1.5×2。
+     不能用 flex:none：那样宽度取 max-content，caption 里那行源图信息会把板撑宽，
+     三张板宽度不齐、还挤成 2+1 两行。 */
+  .bn-board{margin:0;flex:0 0 151px;width:151px;display:flex;flex-direction:column;gap:5px;padding:4px;
     border:1.5px solid transparent;border-radius:10px;background:transparent;cursor:pointer}
   .bn-board:hover{border-color:var(--line)}
   .bn-board.on{border-color:var(--brand);background:var(--brandbg)}
@@ -336,7 +339,7 @@ button,input{font:inherit;color:inherit}
       linear-gradient(var(--line2) 1px,transparent 1px) 0 0/100% 10px,
       linear-gradient(90deg,var(--line2) 1px,transparent 1px) 0 0/10px 100%,
       var(--paper)}
-  .bn-cv svg,.bn-fcv svg{display:block;width:100%;height:100%}
+  .bn-cv svg,.bn-fcv svg,.bn-fpic svg{display:block;width:100%;height:100%}
   /* caption 贴画板底部对齐（margin-top:auto），出画量独占第二行：
      挤在帧名右边会换行，换行后又和画板内的基准线标注连成一片。 */
   .bn-cap{margin-top:auto;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 5px;
@@ -344,6 +347,7 @@ button,input{font:inherit;color:inherit}
   .bn-cap b{color:var(--ink);font-weight:600}
   .bn-cap u{font:10px/1 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);text-decoration:none}
   .bn-cap em{flex:1 0 100%;font:10px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--danger);font-style:normal}
+  .bn-cap .bn-cs{flex:1 0 100%;font:10px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
   /* 标注：HTML 叠层，全部落在 bbox 内部，永不溢出画板。
      必须垫底色——数字直接压在角色图上等于没有，浅色头发上尤其读不出来。 */
   .bn-d{position:absolute;font:9px/1 ui-monospace,Menlo,Consolas,monospace;white-space:nowrap;
@@ -368,8 +372,9 @@ button,input{font:inherit;color:inherit}
   .bn-frame{image-rendering:auto}
   .bn-master{opacity:.5}
 
-  /* 聚焦单帧：点某张画板后升为主画板，只有这里才叠母版、才慢摆 */
-  .bn-focus{display:flex;gap:14px;margin-top:12px;flex-wrap:wrap;align-items:flex-start}
+  /* 聚焦单帧：点某张画板后升为主画板，只有这里才叠母版、才慢摆。
+     align-items:stretch —— 读数面板原先只有 170 高，画板 360，下方空一大块。 */
+  .bn-focus{display:flex;gap:14px;margin-top:12px;flex-wrap:wrap;align-items:stretch}
   .bn-fcv{position:relative;flex:none;width:336px;height:360px;border:1px solid var(--line);
     border-radius:8px;box-shadow:var(--shadow);
     background:
@@ -378,12 +383,14 @@ button,input{font:inherit;color:inherit}
       var(--paper)}
   .bn-fcv .bn-d{font-size:12px}
   .bn-read{flex:1 1 200px;min-width:190px;border:1px solid var(--line);border-radius:10px;
-    background:var(--paper);padding:10px 12px;font:12px/1.95 ui-monospace,Menlo,Consolas,monospace}
+    background:var(--paper);padding:10px 12px;font:12px/1.95 ui-monospace,Menlo,Consolas,monospace;
+    display:flex;flex-direction:column}
   .bn-rk{display:flex;gap:8px;align-items:baseline}
   .bn-rk span{color:var(--muted);min-width:52px}
   .bn-rk b{color:var(--ink);font-weight:600}
   .bn-rk.bad span,.bn-rk.bad b{color:var(--danger)}
-  .bn-src{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px;display:flex;gap:10px;align-items:center}
+  /* margin-top:auto 把源图块压到面板底：面板被拉满画板高后，中间那段空白由它收掉 */
+  .bn-src{margin-top:auto;border-top:1px dashed var(--line);padding-top:8px;display:flex;gap:10px;align-items:center}
   .bn-src img{width:56px;height:74px;object-fit:contain;background:var(--bg);
     border:1px solid var(--line2);border-radius:6px;flex:none}
   .bn-src div{font-size:11px;color:var(--muted);line-height:1.7}
@@ -408,30 +415,32 @@ button,input{font:inherit;color:inherit}
 
   /* ④ 表情：两形态逐行对照 + 索引差异 + 整身差分帧。
      表格与预览横向并排而不是上下叠：八行表格本来就有 500 多高，
-     预览再叠在下面会把整节撑到一屏半。 */
-  .bn-expr{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
-  .bn-faces{flex:1 1 400px;min-width:320px;display:grid;
-    grid-template-columns:52px minmax(0,1fr) 64px minmax(0,1fr);gap:6px 10px;align-items:center}
+     预览再叠在下面会把整节撑到一屏半。行高也收紧——八行 × 松行高
+     同样是一屏半，缩略图从 52×69 降到 46×61 才压得住。 */
+  .bn-expr{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+  .bn-faces{flex:1 1 300px;min-width:300px;display:grid;
+    grid-template-columns:48px minmax(0,1fr) 58px minmax(0,1fr);gap:5px 9px;align-items:center}
   .bn-fhd{font:10.5px ui-monospace,Menlo,Consolas,monospace;color:var(--muted);letter-spacing:.3px;white-space:nowrap}
   .bn-fn{font-size:12.5px;color:var(--ink)}
-  .bn-fc{display:flex;align-items:center;justify-content:center;padding:4px;cursor:pointer;
-    border:1.5px solid var(--line2);border-radius:10px;background:var(--paper);
+  .bn-fc{display:flex;align-items:center;justify-content:center;padding:3px;cursor:pointer;
+    border:1.5px solid var(--line2);border-radius:9px;background:var(--paper);
     transition:border-color .16s,background .16s}
   .bn-fc:hover{border-color:var(--brand)}
   .bn-fc.on{border-color:var(--brand);background:var(--brandbg)}
   .bn-fc i{display:block;background-size:400% 200%;background-repeat:no-repeat}
-  .bn-fc.fish i{width:52px;height:69px;border-radius:5px}
-  .bn-fc.whale i{width:52px;height:52px;border-radius:50%}
+  .bn-fc.fish i{width:46px;height:61px;border-radius:5px}
+  .bn-fc.whale i{width:46px;height:46px;border-radius:50%}
   .bn-fi{display:flex;align-items:center;justify-content:center;gap:3px;
     font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
   .bn-fi b{color:var(--ink);font-weight:600}
   .bn-fi.diff b{color:var(--warn)}
-  .bn-fbig{flex:none;display:flex;flex-direction:column;gap:12px;align-items:center}
+  /* 预览横排：竖排时 196×261 + 196×196 加起来 480 高，比八行表格还高 */
+  .bn-fbig{flex:none;display:flex;flex-direction:row;gap:12px;align-items:flex-end}
   .bn-fbig figure{margin:0;display:flex;flex-direction:column;gap:5px;align-items:center}
   .bn-fbig i{display:block;background-size:400% 200%;background-repeat:no-repeat}
-  .bn-fbig .fish i{width:196px;height:261px;border-radius:12px;border:1px solid var(--line)}
-  .bn-fbig .whale i{width:196px;height:196px;border-radius:50%;border:1px solid var(--line)}
-  .bn-fbig figcaption{font:11px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
+  .bn-fbig .fish i{width:124px;height:165px;border-radius:10px;border:1px solid var(--line)}
+  .bn-fbig .whale i{width:124px;height:124px;border-radius:50%;border:1px solid var(--line)}
+  .bn-fbig figcaption{font:10.5px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
   .bn-diffs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
   .bn-df{border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:9px 10px}
   .bn-df h4{margin:0 0 7px;font-size:12.5px;font-weight:600;color:var(--ink)}
@@ -444,8 +453,9 @@ button,input{font:inherit;color:inherit}
     display:flex;align-items:center;justify-content:center;padding:6px;text-align:center;
     font-size:11px;color:var(--muted)}
 
-  /* ⑤ 弃用帧：保留原色，只加红虚线框与角标——灰度会把"为什么弃用"一起抹掉 */
-  .bn-rej{display:flex;gap:12px;flex-wrap:wrap}
+  /* ⑤ 弃用帧：保留原色，只加红虚线框与角标——灰度会把"为什么弃用"一起抹掉。
+     左上留 8px：角标是 left:-7px/top:-7px 的外挂圆点，容器不留白会被裁掉半个。 */
+  .bn-rej{display:flex;gap:12px;flex-wrap:wrap;padding:8px 0 0 8px}
   .bn-rej figure{margin:0;width:124px}
   .bn-rj{position:relative;border:1.5px dashed var(--danger);border-radius:10px;
     background:var(--dangerbg);padding:7px}
@@ -465,12 +475,12 @@ button,input{font:inherit;color:inherit}
     .bn-forms{grid-template-columns:1fr}
     .bn-focus{flex-direction:column}
     .bn-fcv{width:280px;height:300px}
-    .bn-faces{grid-template-columns:44px minmax(0,1fr) 52px minmax(0,1fr);gap:5px 6px}
-    .bn-fc.fish i{width:42px;height:56px}
-    .bn-fc.whale i{width:42px;height:42px}
-    .bn-fbig{flex-direction:row;flex-wrap:wrap;justify-content:center}
-    .bn-fbig .fish i{width:132px;height:176px}
-    .bn-fbig .whale i{width:132px;height:132px}
+    .bn-faces{grid-template-columns:40px minmax(0,1fr) 46px minmax(0,1fr);gap:4px 5px}
+    .bn-fc.fish i{width:38px;height:50px}
+    .bn-fc.whale i{width:38px;height:38px}
+    .bn-fbig{flex-wrap:wrap;justify-content:center}
+    .bn-fbig .fish i{width:104px;height:138px}
+    .bn-fbig .whale i{width:104px;height:104px}
     .bn-diffs{grid-template-columns:1fr}
   }
   @media (prefers-reduced-motion:reduce){
@@ -1474,14 +1484,17 @@ button,input{font:inherit;color:inherit}
   /* 一张画板 = 一帧。clipPath id 必须逐张唯一：同页多个 url(#id) 指向同一个
      定义时，浏览器只认第一个，别的画板会被按别人的裁切框裁。 */
   var BN_UID = 0;
-  function bnBoardSvg(spec, st, fr, f){
+  /* focus=true 才是聚焦主画板。母版只许进这里：并排小画板也垫母版的话，
+     三张小画板会各叠出一个半透明人形——上一版「多帧 28% 叠一张画板」的灰雾
+     就是这么来的，换成母版叠层是同一个病。 */
+  function bnBoardSvg(spec, st, fr, f, focus){
     var vm = spec.view, uid = 'bnc' + (++BN_UID);
     var svg = bnEl('svg', {viewBox:'0 0 ' + vm.w + ' ' + vm.h});
     var defs = bnEl('defs', {}), cp = bnEl('clipPath', {id:uid});
     cp.appendChild(bnEl('rect', {x:0, y:0, width:vm.w, height:vm.h}));
     defs.appendChild(cp); svg.appendChild(defs);
     var g = bnEl('g', {'clip-path':'url(#' + uid + ')'});
-    if(st.layers.master){
+    if(focus && st.layers.master){
       var fm = bnFormOf(spec, st.form);
       if(fm) g.appendChild(bnEl('image', {'class':'bn-master', x:fm.msx, y:fm.msy, width:fm.msw, height:fm.msh,
         preserveAspectRatio:'none', href:'pet/' + fm.master}));
@@ -1507,9 +1520,12 @@ button,input{font:inherit;color:inherit}
      位置按 viewBox 换算成百分比；越界的值夹到画板边上——数字本身照实写，
      210 写在 150 高的画板上，一眼就看出它出画了。 */
   function bnClamp(p){ return Math.max(0, Math.min(100, p)); }
-  function bnDims(spec, st, f, fr){
+  /* compact=true 是并排小画板：只留 w/h 两个数。140×150 上塞 5 个标注（头顶线、
+     脚底线、w、h、容器尺寸）全压在角色身上，读不出来。基准线是「整个动作」的
+     属性而不是单帧属性，重复印在每张板上纯噪音——挪到分区标题里写一次。 */
+  function bnDims(spec, st, f, fr, compact){
     var vm = spec.view, h = '';
-    if(st.layers.base && f && f.frames.length){
+    if(!compact && st.layers.base && f && f.frames.length){
       var b = bnBase(f);
       h += '<span class="bn-d foot" style="top:' + bnClamp(b.foot / vm.h * 100) + '%">' + b.foot.toFixed(1) + '</span>';
       h += '<span class="bn-d head" style="top:' + bnClamp(b.head / vm.h * 100) + '%">' + b.head.toFixed(1) + '</span>';
@@ -1520,8 +1536,14 @@ button,input{font:inherit;color:inherit}
       h += '<span class="bn-d h" style="left:' + bnClamp((fr.x + fr.w) / vm.w * 100) + '%;top:' +
         bnClamp((fr.y + fr.h / 2) / vm.h * 100) + '%">' + fr.h + '</span>';
     }
-    if(st.layers.box) h += '<span class="bn-d cv">' + vm.w + '×' + vm.h + '</span>';
+    if(!compact && st.layers.box) h += '<span class="bn-d cv">' + vm.w + '×' + vm.h + '</span>';
     return h;
+  }
+  /* 源图对照：并排视图下也必须有可见效果，否则图层开关点下去没反应，
+     用户会以为坏了。落成 caption 里的一行「源图像素 → 缩放比」。 */
+  function bnSrcLine(st, fr){
+    if(!st.layers.src || !fr) return '';
+    return '<span class="bn-cs">' + fr.sw + '×' + fr.sh + 'px · ×' + (fr.w / fr.sw).toFixed(3) + '</span>';
   }
   /* 出画量：下出画（y+h 超容器高）与左出画（x 为负）——秋千那三帧就是这么露的。 */
   function bnOver(spec, fr){
@@ -1549,7 +1571,7 @@ button,input{font:inherit;color:inherit}
     h += '<div class="bn-forms">';
     spec.forms.forEach(function(F){
       h += '<button type="button" class="bn-fcard' + (F.id === st.form ? ' on' : '') + '" data-bn-form="' + F.id + '">' +
-        '<span class="bn-fpic"><img loading="lazy" src="pet/' + F.master + '" alt=""></span>' +
+        '<span class="bn-fpic" data-bn-mslot="' + F.id + '"></span>' +
         '<span class="bn-fmeta"><b>' + esc(v(F.label)) + '</b>' +
         '<i>' + esc(v(z('立绘高 ','Tall '))) + F.tall + '</i>' +
         '<i>' + esc(v(F.face)) + '</i></span></button>';
@@ -1557,8 +1579,11 @@ button,input{font:inherit;color:inherit}
     h += '</div></div>';
 
     /* ② 动作 */
+    var hb = (st.layers.base && f && f.frames.length) ? bnBase(f) : null;
     h += '<div class="bn-sec"><div class="bn-h"><i>2</i><b>' + esc(v(z('动作','Action'))) + '</b><em>ACTION</em>' +
-      '<span>' + (f ? f.frames.length : 0) + ' ' + esc(v(z('帧','frames'))) + '</span></div>';
+      '<span>' + (f ? f.frames.length : 0) + ' ' + esc(v(z('帧','frames'))) +
+      (hb ? ' · ' + esc(v(z('头顶 ','head '))) + hb.head.toFixed(1) + ' · ' + esc(v(z('脚底 ','foot '))) + hb.foot.toFixed(1) : '') +
+      '</span></div>';
     h += '<div class="bn-seg">';
     spec.acts.forEach(function(A){
       var n = A[st.form] ? A[st.form].frames.length : 0;
@@ -1577,9 +1602,9 @@ button,input{font:inherit;color:inherit}
     if(f){
       for(var s = 0; s < f.frames.length; s++){
         h += '<figure class="bn-board' + (st.step === s ? ' on' : '') + '" data-bn-step="' + s + '">' +
-          '<div class="bn-cv" data-bn-slot="' + s + '">' + bnDims(spec, st, f, f.frames[s]) + '</div>' +
+          '<div class="bn-cv" data-bn-slot="' + s + '">' + bnDims(spec, st, f, f.frames[s], true) + '</div>' +
           '<figcaption class="bn-cap"><u>' + (s + 1) + '</u><b>' + esc(v(f.frames[s].note)) + '</b>' +
-          bnOver(spec, f.frames[s]) + '</figcaption></figure>';
+          bnSrcLine(st, f.frames[s]) + bnOver(spec, f.frames[s]) + '</figcaption></figure>';
       }
     }
     h += '</div>';
@@ -1591,6 +1616,14 @@ button,input{font:inherit;color:inherit}
       h += '<div class="bn-rk"><span>' + esc(v(z('帧','Frame'))) + '</span><b>' + esc(v(c.note)) + '</b></div>';
       h += '<div class="bn-rk"><span>x / y</span><b>' + c.x + ' / ' + c.y + '</b></div>';
       h += '<div class="bn-rk"><span>w × h</span><b>' + c.w + ' × ' + c.h + '</b></div>';
+      // 与母版差值：拆解稿里「这一帧比标准立绘矮多少」是最常问的一句。
+      // 母版叠层只在聚焦画板出现，这一行跟它配套，别处看不到。
+      var fm = bnFormOf(spec, st.form);
+      if(fm){
+        var dw = c.w - fm.msw, dh = c.h - fm.msh;
+        h += '<div class="bn-rk"><span>' + esc(v(z('Δ 母版','Δ master'))) + '</span><b>' +
+          (dw >= 0 ? '+' : '') + dw.toFixed(1) + ' / ' + (dh >= 0 ? '+' : '') + dh.toFixed(1) + '</b></div>';
+      }
       var below = (c.y + c.h) - vm.h;
       if(below > 0) h += '<div class="bn-rk bad"><span>' + esc(v(z('下出画','Below'))) + '</span><b>+' + below.toFixed(1) + '</b></div>';
       if(c.x < 0) h += '<div class="bn-rk bad"><span>' + esc(v(z('左出画','Left'))) + '</span><b>' + c.x + '</b></div>';
@@ -1687,6 +1720,16 @@ button,input{font:inherit;color:inherit}
      点一次拍序后，形态/动作/图层切换全部没反应）。document 在分页渲染里是稳定的。 */
   function benchMount(host){
     var spec = BENCH_SPEC, st = BENCH_STATE, f = benchFrames(spec, st.form, st.act);
+    // 形态卡片缩略图：不是整张源图 contain，而是母版按真实坐标画进 140×150 画板。
+    // 整图 contain 时二形态（361×1035）会缩成一条细柱，比一形态小一半；
+    // 按画板画才能看出「二形态 210 高被 150 容器裁掉」——这正是拆解台要看的事。
+    var ms = host.querySelectorAll('[data-bn-mslot]');
+    for(var m = 0; m < ms.length; m++){
+      var mc = ms[m], fm = bnFormOf(spec, mc.getAttribute('data-bn-mslot'));
+      var om = mc.querySelector('svg'); if(om) mc.removeChild(om);
+      if(fm) mc.insertBefore(bnBoardSvg(spec, {layers:{}},
+        {x:fm.msx, y:fm.msy, w:fm.msw, h:fm.msh, src:fm.master}, null, false), mc.firstChild);
+    }
     var slots = host.querySelectorAll('[data-bn-slot]');
     for(var i = 0; i < slots.length; i++){
       var cv = slots[i], s = +cv.getAttribute('data-bn-slot');
@@ -1697,7 +1740,7 @@ button,input{font:inherit;color:inherit}
     if(fs){
       var old2 = fs.querySelector('svg'); if(old2) fs.removeChild(old2);
       if(f && st.step >= 0 && st.step < f.frames.length){
-        fs.insertBefore(bnBoardSvg(spec, st, f.frames[st.step], f), fs.firstChild);
+        fs.insertBefore(bnBoardSvg(spec, st, f.frames[st.step], f, true), fs.firstChild);
       }
     }
   }
