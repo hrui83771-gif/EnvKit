@@ -65,7 +65,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     });
     console.log(rows.join('\n'));
 
-    // 判据：坐姿帧底边必须落在站立地线上（150 / 210），且高度约为站立的 71%
+    // 判据：坐姿帧底边必须落在站立地线上（150 / 210），高度为站立的 71%~82%
+    // （v5.2 把一形态坐姿帧从 71% 提到 80%：原来 yawn -> dozesit 会明显缩一圈）
     const check = (id, floor, ratioLo, ratioHi, refH) => {
       const d = dims[id];
       if (!d) { fails.push(id + ' 缺失'); return; }
@@ -79,7 +80,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (!okR) fails.push(id + ' 身高比 ' + ratio.toFixed(3) + ' 越界');
     };
     console.log('\n坐姿帧：');
-    check('pet-img-dozesit', 150, 0.66, 0.76, 150);
+    check('pet-img-dozesit', 150, 0.66, 0.82, 150);
     check('pet-whale-dozesit', 210, 0.66, 0.76, 210);
     console.log('\n站立帧（脚底应贴地线）：');
     ['pet-img-yawn','pet-img-groggy','pet-img-read','pet-img-flip'].forEach(id => {

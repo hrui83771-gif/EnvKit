@@ -482,13 +482,18 @@
   #pet.min:hover{transform:scale(.55) translateY(60px);opacity:1}
   #petSvg{overflow:visible;transform:scale(var(--pet-scale,1));transform-origin:50% 100%;transition:transform .28s ease-out,opacity .18s linear}
   @keyframes petFloat{0%,100%{transform:translateY(0) rotate(0deg)}25%{transform:translateY(-8px) rotate(-2deg)}75%{transform:translateY(-3px) rotate(2deg)}}
-  #pet-float{animation:petFloat 3.4s ease-in-out infinite;transform-origin:50% 92%}
-  #pet.thinking #pet-float{animation-duration:2.3s}
-  #pet.busy #pet-float{animation:petWorkSway 1s ease-in-out infinite}
-  #pet.confirm #pet-float{animation:petNudge .8s ease-in-out infinite}
+  /* v5.2 分层（见 index.tpl.html 注释）：
+     #pet-breathe 只跑常驻呼吸，永远不被人物的动作覆盖；
+     #pet-float 只跑动作姿态；#pet-lean 只跑速度带来的惯性倾斜。
+     三层是父子关系，transform 相乘，所以走路时呼吸照样在。 */
+  #pet-breathe{animation:petFloat 3.4s ease-in-out infinite;transform-origin:50% 92%}
+  #pet.thinking #pet-breathe{animation-duration:2.3s}
+  #pet.busy #pet-breathe{animation:petWorkSway 1s ease-in-out infinite}
+  #pet.confirm #pet-breathe{animation:petNudge .8s ease-in-out infinite}
+  #pet-lean{transform-origin:50% 100%;will-change:transform}
   #pet.success #pet-float{animation:petJump .65s cubic-bezier(.3,1.6,.5,1) 2}
   #pet.error #pet-float{animation:petShake .4s ease-in-out 4}
-  #pet.sleep #pet-float{animation:petSleep 5s ease-in-out infinite}
+  #pet.sleep #pet-breathe{animation:petSleep 5s ease-in-out infinite}
   @keyframes petWorkSway{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-3px) rotate(-3deg)}70%{transform:translateY(-5px) rotate(3deg)}}
   @keyframes petShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px) rotate(-5deg)}60%{transform:translateX(7px) rotate(5deg)}}
   @keyframes petNudge{0%,100%{transform:translateY(0) rotate(0)}35%{transform:translateY(-9px) rotate(-5deg)}70%{transform:translateY(-2px) rotate(4deg)}}
@@ -592,6 +597,12 @@
   .pet-view{opacity:0;transition:opacity .16s linear}
   #pet-win{opacity:1;transition:opacity .16s linear}
   #pet-img{opacity:1;transform-origin:0 0}
+  /* v5.3 眨眼：闭眼帧是 sprite 里那一格单独抽出来的，尺寸位置和 idle 格一模一样。
+     闪的时候把 idle 格压掉，不然两张叠着会看到"重影眼睛"。
+     110ms 一闭即开，比眨眼动画的常见 120~140ms 略快，小尺寸下更利落。 */
+  #pet-img-blink{opacity:0}
+  #pet.blinking #pet-img{opacity:0}
+  #pet.blinking #pet-img-blink{opacity:1}
   #pet.view-side #pet-img-side{opacity:1}
   #pet.view-side #pet-win{opacity:0}
   #pet.view-back #pet-img-back{opacity:1}
@@ -3529,3 +3540,32 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
   .rice-bar{padding:10px 12px 2px}
   .rice-num b{font-size:17px}
 }
+
+/* ===== v5.2 跨姿态切帧落位 ==========================================
+   坐起 / 躺下 / 读书 / 电饭锅这些"换姿势"的帧，出现时从下方 7px 落到位。
+   原来只有 40ms 交叉淡、两个姿势的 rect 还不同，切换读起来像瞬移；
+   给新帧补 280ms 的位移+透明度过渡，硬切才有"落下来"的重量。
+   只挂在会换姿态的帧上，眨眼/表情这类同姿势帧不加速度，避免整只人在抖。 */
+@keyframes petFrameIn{from{transform:translateY(9px);opacity:0}55%{opacity:1}to{transform:none;opacity:1}}
+@keyframes petFrameInLow{from{transform:translateY(5px);opacity:0}60%{opacity:1}to{transform:none;opacity:1}}
+
+/* 注意：每条都必须带 data-form 限定。这一组只管"何时播过渡"，但 animation 的
+   both 会把 opacity 锁到 1 —— 少了 data-form 就会让一形态的帧在二形态下也亮起来
+   （v5.2 首次提交就踩了这个坑：二形态立绘叠在 Q 版上，两套帧同时可见）。 */
+#pet[data-form="fish"].drowsy-sit #pet-img-dozesit,
+#pet[data-form="fish"].waking-sit #pet-img-sit-up,
+#pet[data-form="fish"].waking-rise #pet-img-rise,
+#pet[data-form="fish"].waking-groggy #pet-img-groggy,
+#pet[data-form="fish"].wake-stretch #pet-img-stretch,
+#pet[data-form="whale"].drowsy-sit #pet-whale-dozesit,
+#pet[data-form="whale"].waking-sit #pet-whale-sit-up,
+#pet[data-form="whale"].waking-rise #pet-whale-rise,
+#pet[data-form="whale"].waking-groggy #pet-whale-groggy{animation:petFrameIn .3s cubic-bezier(.22,.9,.3,1) both}
+
+#pet[data-form="fish"].idle-read.rd1 #pet-img-read,
+#pet[data-form="fish"].idle-read.rd2 #pet-img-flip,
+#pet[data-form="whale"].idle-read.rd1 #pet-whale-read,
+#pet[data-form="whale"].idle-read.rd2 #pet-whale-flip,
+#pet[data-form="fish"].idle-rice.rc1 #pet-img-rice1,
+#pet[data-form="fish"].idle-rice.rc2 #pet-img-rice2,
+#pet[data-form="fish"].idle-rice.rc3 #pet-img-rice3{animation:petFrameInLow .26s cubic-bezier(.22,.9,.3,1) both}

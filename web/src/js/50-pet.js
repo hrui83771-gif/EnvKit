@@ -32,6 +32,8 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   const el = id => document.getElementById(id);
   const pet = el('pet'); if(!pet) return;
   const svg = el('petSvg'), fx = el('pet-fx'), bubble = el('pet-bubble'), badge = el('pet-badge');
+  /* v5.2 惯性层：动作姿态、呼吸、速度倾斜三者分层，见 index.tpl.html 的注释 */
+  const leanEl = el('pet-lean');
   const faceEl = el('pet-face'), faceImg = el('pet-face-img');
   /* 二形态的表情头像：八格 sprite（4x2），索引与排版顺序一致。
      整身 210 高时脸只有 17px 上下，表情必须放大到独立圆头像里才看得见。 */
@@ -775,6 +777,16 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(REDUCED || drag){ if(petWalking){ petWalking = false; pet.classList.remove('walking'); } return; }
     if(!petPosReady && !pet.classList.contains('min')){ petReadPos(); petPosReady = true; }
     if(!isFinite(petX) || !isFinite(petVX)){ petReadPos(); petVX = 0; }   // 防御：位置/速度一旦成 NaN 立即从实际矩形恢复
+    /* v5.2 惯性倾斜：身体上部滞后于位移，向右走时头略向左倾。
+       速度归一化后取 2.6°，一阶低通 7/s —— 起步约 0.3s 倾到位、停步 0.3s 回正。
+       独立 SVG 组，和呼吸、动作姿态的 transform 相乘，互不覆盖。 */
+    const wantLean = petWalking ? Math.max(-1, Math.min(1, -petVX / 320)) * 2.6 : 0;
+    leanCur += (wantLean - leanCur) * Math.min(1, dt * 7);
+    if(Math.abs(leanCur) < .04 && Math.abs(wantLean) < .04){
+      if(leanCur){ leanCur = 0; leanEl.style.transform = ''; }
+    }else{
+      leanEl.style.transform = 'rotate(' + leanCur.toFixed(2) + 'deg)';
+    }
     const drawerOpen = document.getElementById('ai-drawer').classList.contains('open');
     const canMove = st === 'idle' && !drawerOpen && petMode !== 'still'
       && !idleSeqBusy && !pet.classList.contains('min')
@@ -829,8 +841,36 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(!petHopped && Math.abs(petX - petWalkFrom) > 300){ petHopped = true; petHop(); }
   }
   let lastFrame = performance.now(), lastStepAt = 0, lastStepKey = '', petWalkFrom = 0, petHopped = false;
+  let leanCur = 0;   // v5.2 惯性倾斜的当前角度（度）
   requestAnimationFrame(petMotion);
   document.addEventListener('mousemove', e=>{ mouseX = e.clientX; });
+
+  /* ---------- 眨眼（v5.3） ----------
+     待机、没在走路、也没有动作类命中时才眨：2.4~6s 一次，三成概率连眨两下。
+     闭眼帧用的是 sprite 里自带的闭眼格，不是重画的 —— 重画/生成都跟 idle 的脸对不齐，
+     叠上去会像"脸上一块斑"。 */
+  (function petBlinkLoop(){
+    if(REDUCED) return;
+    const busyCls = ['petting','eating','annoyed','idle-read','idle-rice','idle-swing',
+      'drowsy-yawn','drowsy-sit','waking-open','waking-sit','waking-rub','waking-rise','wake-stretch'];
+    let alive = true;
+    const tick = () => {
+      if(!alive) return;
+      setTimeout(()=>{
+        const busy = petWalking || busyCls.some(c=>pet.classList.contains(c));
+        if(!busy && (pet.getAttribute('data-st') || 'idle') === 'idle' && !document.hidden){
+          const blink = ()=> pet.classList.add('blinking');
+          const open = ()=> pet.classList.remove('blinking');
+          blink(); setTimeout(open, 110);
+          if(Math.random() < .32){ setTimeout(blink, 300); setTimeout(open, 410); }
+        }
+        tick();
+      }, 2400 + Math.random() * 3600);
+    };
+    tick();
+    addEventListener('pagehide', ()=>{ alive = false; pet.classList.remove('blinking'); });
+  })();
+
   /* 抽屉在右侧打开：走动后的鱼别被盖住（默认锚点交给 #pet.shifted CSS） */
   try{
     new MutationObserver(()=>{
@@ -908,6 +948,9 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   function petEat(food, isRice){
     if(eatBusy) return;
     eatBusy = true;
+    /* v5.1.1：读书/荡秋千/做饭正在演时被投喂，两套整身帧会同时 opacity:1 叠在一起
+       （实测 idle-read 和 eating.s1 的帧都是 1，书和碗互相压）。交互一律先收掉待机动作。 */
+    idleSeqStop(false);
     /* 睡着时被投喂：直接醒再吃。之前是 wake() 里排 5s 的唤醒动画，
        吃饭的类同时挂上，两套帧会打架（躺着嚼饭）。 */
     if(st === 'sleep') finishWake(false, isLateNight());
@@ -1165,14 +1208,23 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     /* 待机动作先抽一次：这是两形态各自的招牌动作（一形态变电饭锅、二形态荡秋千），
        不该被蹦跳/台词那套随机挤没了。抽中后 5.4s 整段演完，
        idleSeqBusy 会挡住下一次触发。
-       v5.1 加读书：两形态共用，占用一形态 22%~36%、二形态 45%~57% 这段区间，
-       不改既有两套招牌动作的概率。 */
-    if(petForm === 'whale' && pick < .45){ petSwingIdle(); return; }
-    if(petForm === 'fish' && pick < .22){ petRiceIdle(); return; }
-    if(pick >= .22 && pick < .36){ petReadIdle(); return; }
-    if(pick < .3){
+       v5.2 修正：v5.1 把读书写成 [.22,.36)，却排在 whale 的 pick<.45 秋千分支之后，
+       结果二形态的 pick 全被秋千截走，读书自然触发率实际为 0（实测 pick=0.25/0.30
+       都只出 swing）；同时 pick<.3 的 sway 分支两形态都走不到，成了死代码。
+       现在先按形态吃掉专属动作，再用"剩余区间"归一化分给 sway/台词/伸懒腰/蹦跳。 */
+    let rest;
+    if(petForm === 'fish'){
+      if(pick < .22){ petRiceIdle(); return; }
+      if(pick < .36){ petReadIdle(); return; }
+      rest = (pick - .36) / .64;
+    }else{
+      if(pick < .45){ petSwingIdle(); return; }
+      if(pick < .57){ petReadIdle(); return; }
+      rest = (pick - .57) / .43;
+    }
+    if(rest < .3){
       petSwayAct();
-    } else if(pick < .55){
+    } else if(rest < .62){
       notes(2);
       if(Math.random() < .5){
         if(Math.random() < .78) say(fishLine(FISH_LINES));
@@ -1180,7 +1232,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       } else {
         say(Math.random()<.4 ? tips[Math.floor(Math.random()*tips.length)] : idleLines[Math.floor(Math.random()*idleLines.length)]);
       }
-    } else if(pick < .75){
+    } else if(rest < .85){
       petStretch();
     } else {
       petHop();
@@ -1365,6 +1417,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   }
   function petPat(){
     const now = Date.now();
+    idleSeqStop(false);   // 同上：摸头不该和"捧着书/荡秋千"并存
     pet.classList.add('petting');
     setTimeout(()=>pet.classList.remove('petting'), 1200);
     for(let i=0;i<3;i++) spawn('up', {left:(36+Math.random()*28)+'%', top:'18%', color:'#D79AA6', fontSize:'17px', animationDelay:(i*.18)+'s'}, 1700, '♡');

@@ -1577,7 +1577,13 @@
     <!-- 形象（v4.0 重绘）：一形态 = 八帧表情 sprite（正面，4x2 网格）+ 侧身/背面独立图；
          二形态 = 进化后的整身立绘。图片走 /pet/ 静态路由，帧切换由 data-st + CSS transform
          完成，规则见 app.css 的「桌宠表情帧」。 -->
+    <!-- v5.2 分层：原来所有动画都抢 #pet-float 一个 animation 通道，后写的规则
+         直接覆盖前面的 —— 走路时没有呼吸、落地压缩和呼吸互斥，只能一个演完再演下一个。
+         现在拆成三层：动作姿态在 #pet-float，常驻呼吸在 #pet-breathe，
+         惯性倾斜在 #pet-lean，三层 transform 相乘叠加。 -->
     <g id="pet-float">
+      <g id="pet-breathe">
+      <g id="pet-lean">
       <g id="pet-flip">
         <image id="pet-img-back" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-back.webp"/>
         <image id="pet-img-side" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-side.webp"/>
@@ -1585,6 +1591,9 @@
         <image id="pet-img-side2" class="pet-view pet-step" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-side-b.webp"/>
         <svg id="pet-win" x="14" y="0" width="112.5" height="150" viewBox="0 0 112.5 150" overflow="hidden">
           <image id="pet-img" x="0" y="0" width="450" height="300" preserveAspectRatio="none" href="/pet/fish-frames.webp"/>
+<!-- v5.3 眨眼帧：sprite 自带的"站立闭眼"格单独抽出来，和 idle 格同位置同尺寸，
+     所以眨眼只是叠一层、不挪位（自己重画或生成都会跟 idle 的脸对不齐） -->
+<image id="pet-img-blink" x="0" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-blink.webp"/>
         </svg>
         <!-- 动作帧（v4.3）：从姿态板上裁下来的整身单帧，和八帧 sprite 同一套画风。
              只有"表情差分"表达不了"在做一件事"——端碗、扒饭、被揉、鼓脸各一张。
@@ -1653,7 +1662,7 @@
              一形态源图 173×292（缩 0.5 → 86.5×146）；坐姿按站立身高 71% 收，
              与既有 sit-up 帧同一个比例口径。 -->
         <image id="pet-img-yawn" class="pet-act" x="27" y="4" width="86.5" height="146" preserveAspectRatio="none" href="/pet/fish-yawn.webp"/>
-        <image id="pet-img-dozesit" class="pet-act" x="36" y="43.5" width="68.6" height="106.5" preserveAspectRatio="none" href="/pet/fish-dozesit.webp"/>
+        <image id="pet-img-dozesit" class="pet-act" x="27.8" y="30" width="84.4" height="120" preserveAspectRatio="none" href="/pet/fish-dozesit.webp"/>
         <image id="pet-whale-yawn" class="pet-act" x="30.6" y="0" width="78.9" height="210" preserveAspectRatio="none" href="/pet/whale-yawn.webp"/>
         <image id="pet-whale-dozesit" class="pet-act" x="20.7" y="60.9" width="98.7" height="149.1" preserveAspectRatio="none" href="/pet/whale-dozesit.webp"/>
         <!-- 醒来的"清醒前一刻"（v5.1）：站好之后、伸懒腰之前，先半睁着眼揉后脑勺。
@@ -1662,14 +1671,16 @@
         <image id="pet-whale-groggy" class="pet-act" x="30.8" y="0" width="78.5" height="210" preserveAspectRatio="none" href="/pet/whale-groggy.webp"/>
         <!-- 待机读书（v5.1）：两拍——低头看书 → 翻页抬头。两形态各一套，接在
              既有待机动作池里，让"一直站着"的时间有第二种归宿。 -->
-        <image id="pet-img-read" class="pet-act" x="27.8" y="4" width="85" height="146" preserveAspectRatio="none" href="/pet/fish-read.webp"/>
-        <image id="pet-img-flip" class="pet-act" x="27.8" y="4" width="85" height="146" preserveAspectRatio="none" href="/pet/fish-flip.webp"/>
+        <image id="pet-img-read" class="pet-act" x="0" y="0" width="140" height="150" preserveAspectRatio="none" href="/pet/fish-read.webp"/>
+        <image id="pet-img-flip" class="pet-act" x="0" y="0" width="140" height="150" preserveAspectRatio="none" href="/pet/fish-flip.webp"/>
         <image id="pet-whale-read" class="pet-act" x="16.6" y="0" width="106.9" height="210" preserveAspectRatio="none" href="/pet/whale-read.webp"/>
         <image id="pet-whale-flip" class="pet-act" x="14.4" y="0" width="111.1" height="210" preserveAspectRatio="none" href="/pet/whale-flip.webp"/>
         <!-- 拖拽：被拎起来的姿态（双脚离地、重心下垂、表情失真）。
              松手落地后切回站立帧；左右镜像跟着 #pet-flip，不用第二张素材。 -->
         <image id="pet-img-drag" class="pet-view" x="14" y="0" width="112.5" height="150" preserveAspectRatio="none" href="/pet/fish-drag.webp"/>
         <image id="pet-whale-drag" class="pet-view pet-whale-v" x="34.9" y="0" width="70.3" height="210" preserveAspectRatio="none" href="/pet/whale-drag.webp"/>
+      </g>
+      </g>
       </g>
     </g>
   </svg>
