@@ -1656,13 +1656,22 @@
         <image id="pet-img-rice1" class="pet-act" x="0" y="0" width="140" height="150" preserveAspectRatio="none" href="/pet/fish-idle-rice1.webp"/>
         <image id="pet-img-rice2" class="pet-act" x="0" y="0" width="140" height="150" preserveAspectRatio="none" href="/pet/fish-idle-rice2.webp"/>
         <image id="pet-img-rice3" class="pet-act" x="0" y="0" width="140" height="150" preserveAspectRatio="none" href="/pet/fish-idle-rice3.webp"/>
+        <!-- 电饭锅中间拍（v5.2.1）：合掌 -> 双手半张 -> 前伸看锅 -> 开盖。
+             原来合掌直接跳到前伸，手臂是"瞬移"过去的；这张补在一二拍之间。 -->
+        <image id="pet-img-rice-reach" class="pet-act" x="17" y="0" width="105" height="150" preserveAspectRatio="none" href="/pet/fish-rice-reach.webp"/>
         <!-- 入睡过渡（v5.1）：原来"站着"直接淡成"躺着"，中间没有动作。
              三拍补上：站着打哈欠 → 坐地上犯困 → 躺下。站着和坐着的帧都贴同一条地线
              （一形态 y+h=150，二形态 y+h=210），所以人不会在过渡里"飘"起来。
              一形态源图 173×292（缩 0.5 → 86.5×146）；坐姿按站立身高 71% 收，
              与既有 sit-up 帧同一个比例口径。 -->
         <image id="pet-img-yawn" class="pet-act" x="27" y="4" width="86.5" height="146" preserveAspectRatio="none" href="/pet/fish-yawn.webp"/>
-        <image id="pet-img-dozesit" class="pet-act" x="27.8" y="30" width="84.4" height="120" preserveAspectRatio="none" href="/pet/fish-dozesit.webp"/>
+        <image id="pet-img-dozesit" class="pet-act" x="27" y="28" width="86" height="122" preserveAspectRatio="none" href="/pet/fish-dozesit.webp"/>
+        <!-- 入睡链的两张中间姿态（v5.2.1）：
+             站立 -> 屈膝跪坐（站到坐的中间）、坐地 -> 侧身倒下（坐到躺的中间）。
+             两张都贴同一条地线，人物高分别取站立身高的 91% / 75%，
+             卡在 yawn(100%) 与 dozesit(80%)、dozesit(80%) 与 sleep 之间。 -->
+        <image id="pet-img-sitdown" class="pet-act" x="20" y="20" width="99" height="130" preserveAspectRatio="none" href="/pet/fish-sitdown.webp"/>
+        <image id="pet-img-liedown" class="pet-act" x="6.7" y="38" width="126.6" height="112" preserveAspectRatio="none" href="/pet/fish-liedown.webp"/>
         <image id="pet-whale-yawn" class="pet-act" x="30.6" y="0" width="78.9" height="210" preserveAspectRatio="none" href="/pet/whale-yawn.webp"/>
         <image id="pet-whale-dozesit" class="pet-act" x="20.7" y="60.9" width="98.7" height="149.1" preserveAspectRatio="none" href="/pet/whale-dozesit.webp"/>
         <!-- 醒来的"清醒前一刻"（v5.1）：站好之后、伸懒腰之前，先半睁着眼揉后脑勺。

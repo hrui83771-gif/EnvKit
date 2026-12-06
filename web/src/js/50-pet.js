@@ -211,7 +211,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     // 残留的 view-side 会把表情帧整块淡出，看起来像"没反应"。
     if(next !== 'idle') setView('front');
     pet.classList.remove('thinking','busy','error','success','confirm','sleep','dizzy','show-badge','show-bubble','show-ring','show-tip','show-face',
-      'drowsy-yawn','drowsy-sit','waking-groggy','wake-stretch');
+      'drowsy-yawn','drowsy-bend','drowsy-sit','drowsy-fall','waking-groggy','wake-stretch');
     // 状态切换时清掉上一条气泡：confirm 结束后 DOM 里还留着「点我确认！」，
     // 虽然 CSS 隐藏了，但无障碍朗读 / 样式变化时它会被读出来，看着像还能点。
     bubble.textContent = '';
@@ -852,7 +852,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   (function petBlinkLoop(){
     if(REDUCED) return;
     const busyCls = ['petting','eating','annoyed','idle-read','idle-rice','idle-swing',
-      'drowsy-yawn','drowsy-sit','waking-open','waking-sit','waking-rub','waking-rise','wake-stretch'];
+      'drowsy-yawn','drowsy-bend','drowsy-sit','drowsy-fall','waking-open','waking-sit','waking-rub','waking-rise','wake-stretch'];
     let alive = true;
     const tick = () => {
       if(!alive) return;
@@ -1003,7 +1003,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
      v5.1 加读书（两形态共用）：两拍各 2.6s。 */
   const IDLE_SEQS = {
     swing: { form: 'whale', cls: 'idle-swing', steps: ['sw1', 'sw2', 'sw3'], step: 1800 },
-    rice: { form: 'fish', cls: 'idle-rice', steps: ['rc1', 'rc2', 'rc3'], step: 1800 },
+    rice: { form: 'fish', cls: 'idle-rice', steps: ['rc1', 'rr', 'rc2', 'rc3'], step: 1500 },
     read: { form: 'both', cls: 'idle-read', steps: ['rd1', 'rd2'], step: 2600 }
   };
   let idleSeqBusy = false, idleSeqGuard = 0, idleSeqTimers = [];
@@ -1242,18 +1242,23 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
 
   /* ---------- 打瞌睡 ---------- */
   let dozeT = 0, rollT = 0, sleepFlipped = false, waking = false, wakeT = null, wakeT2 = null, wakeT3 = null, wakeT4 = null, wakeT5 = null, wakeT6 = null, stretchT = null, groggyT = null, lastWakeAt = 0;
-  /* 入睡前的两拍过渡（v5.1）。原来这里只有 900ms 的原地压矮 + 淡出淡入，
+  /* 入睡前的四拍过渡（v5.2.1）。原来只有 900ms 的原地压矮 + 淡出淡入，
      等于"站着"直接换成"躺着"，没有"人是怎样睡下去的"。
-     现在补：站着打哈欠（1.4s）→ 坐地上犯困（1.3s）→ 才躺下。 */
-  let dozeP1 = 0, dozeP2 = 0;
+     v5.1 补到两拍：站着打哈欠 → 坐地上犯困 → 躺下，但"站 → 坐""坐 → 躺"
+     两个跨度过大，落位动画补不了，读起来还是跳。
+     v5.2.1 各补一张中间姿态：打哈欠（1.3s）→ 屈膝跪坐下去（1.0s）
+     → 坐地犯困（1.2s）→ 侧身倒下（1.0s）→ 躺好，整段 4.5s。 */
+  let dozeP1 = 0, dozeP2 = 0, dozeP3 = 0, dozeP4 = 0;
   /* 入睡过渡的 2.7s 里 st 仍是 'idle'（还没真躺下），所以走路 / 待机动作 / 读书
      都有机会插进来，把人物从"半睡"状态拽走。统一用一个函数判。 */
   function drowsing(){
-    return pet.classList.contains('drowsy-yawn') || pet.classList.contains('drowsy-sit');
+    return pet.classList.contains('drowsy-yawn') || pet.classList.contains('drowsy-bend') ||
+      pet.classList.contains('drowsy-sit') || pet.classList.contains('drowsy-fall');
   }
   function clearDozeSeq(){
-    clearTimeout(dozeP1); clearTimeout(dozeP2); dozeP1 = dozeP2 = 0;
-    pet.classList.remove('drowsy-yawn', 'drowsy-sit');
+    clearTimeout(dozeP1); clearTimeout(dozeP2); clearTimeout(dozeP3); clearTimeout(dozeP4);
+    dozeP1 = dozeP2 = dozeP3 = dozeP4 = 0;
+    pet.classList.remove('drowsy-yawn', 'drowsy-bend', 'drowsy-sit', 'drowsy-fall');
   }
   function armSleep(){
     clearTimeout(sleepTimer); clearInterval(zzzT);
@@ -1271,15 +1276,27 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       pet.classList.remove('show-bubble');
       dozeP1 = setTimeout(()=>{
         if(st !== 'idle'){ clearDozeSeq(); return; }
-        // 第二拍：坐在地上犯困
+        // 第二拍：屈膝、重心下沉、手往身后撑（站 -> 坐的中间姿态）
         pet.classList.remove('drowsy-yawn');
-        pet.classList.add('drowsy-sit');
+        pet.classList.add('drowsy-bend');
         dozeP2 = setTimeout(()=>{
           if(st !== 'idle'){ clearDozeSeq(); return; }
-          clearDozeSeq();
-          enterSleep();
-        }, 1300);
-      }, 1400);
+          // 第三拍：坐在地上犯困
+          pet.classList.remove('drowsy-bend');
+          pet.classList.add('drowsy-sit');
+          dozeP3 = setTimeout(()=>{
+            if(st !== 'idle'){ clearDozeSeq(); return; }
+            // 第四拍：侧身倒下（坐 -> 躺的中间姿态）
+            pet.classList.remove('drowsy-sit');
+            pet.classList.add('drowsy-fall');
+            dozeP4 = setTimeout(()=>{
+              if(st !== 'idle'){ clearDozeSeq(); return; }
+              clearDozeSeq();
+              enterSleep();
+            }, 1000);
+          }, 1200);
+        }, 1000);
+      }, 1300);
     }, 30000);
   }
   /* 真正躺下。原来是 armSleep 里内联的一大段，抽出来给"入睡三拍"的最后一步复用。 */

@@ -676,31 +676,63 @@
      开关动作帧；standing 帧让位，和 petting / idle-swing 是同一套写法。 */
   #pet.drowsy-yawn #petSvg .pet-view,
   #pet.drowsy-yawn #petSvg #pet-win,
+  #pet.drowsy-bend #petSvg .pet-view,
+  #pet.drowsy-bend #petSvg #pet-win,
   #pet.drowsy-sit #petSvg .pet-view,
-  #pet.drowsy-sit #petSvg #pet-win{opacity:0}
+  #pet.drowsy-sit #petSvg #pet-win,
+  #pet.drowsy-fall #petSvg .pet-view,
+  #pet.drowsy-fall #petSvg #pet-win{opacity:0;transition:opacity 0s linear}
+  /* 站姿是 .16s 淡出，动作帧是硬切进场 —— 两边不同步的话，前 160ms 会看到
+     "站着的她 + 坐下的她"两个人。这里把让位也压成 0ms，一拍一换。 */
   #pet[data-form="fish"].drowsy-yawn #petSvg #pet-img-yawn,
   #pet[data-form="whale"].drowsy-yawn #petSvg #pet-whale-yawn,
+  #pet[data-form="fish"].drowsy-bend #petSvg #pet-img-sitdown,
   #pet[data-form="fish"].drowsy-sit #petSvg #pet-img-dozesit,
-  #pet[data-form="whale"].drowsy-sit #petSvg #pet-whale-dozesit{opacity:1}
+  #pet[data-form="whale"].drowsy-sit #petSvg #pet-whale-dozesit,
+  #pet[data-form="fish"].drowsy-fall #petSvg #pet-img-liedown{opacity:1;transition:opacity 0s linear}
   /* 打哈欠：身体微微后仰、往下沉一点，配合"捂嘴仰头"那张图 */
   #pet.drowsy-yawn #pet-float{animation:petYawn 1.4s ease-in-out both}
   @keyframes petYawn{
     0%{transform:translateY(0) scale(1,1)}
     42%{transform:translateY(2px) scale(.994,1.014)}
     78%{transform:translateY(3.4px) scale(1.004,.978)}
-    100%{transform:translateY(1px) scale(1,.997)}}
-  /* 坐下去：整只往下沉、横向微压，读起来是"矮下去"而不是"淡出去" */
-  #pet.drowsy-sit #pet-float{animation:petDozeSit 1.3s cubic-bezier(.3,.8,.4,1) both}
+    100%{transform:translateY(0) scale(1,1)}}
+  /* 坐下去 / 侧倒：整只往下沉、横向微压，读起来是"矮下去"而不是"淡出去"。
+     注意所有 keyframe 的 100% 必须回到 transform:none —— 上一版 petDozeSit
+     收在 translateY(7px)，下一拍动画一撤就整只弹回原位，等于每拍多一次抖动。
+     现在下沉只是一次"沉下去再坐稳"的起伏，交接时零位移。 */
+  #pet.drowsy-sit #pet-float{animation:petDozeSit 1.2s cubic-bezier(.3,.8,.4,1) both}
   @keyframes petDozeSit{
-    0%{transform:translateY(1px) scale(1,.997)}
-    62%{transform:translateY(9px) scale(1.02,.955)}
-    100%{transform:translateY(7px) scale(1.012,.966)}}
+    0%{transform:translateY(-1px) scale(1,1)}
+    55%{transform:translateY(9px) scale(1.02,.955)}
+    100%{transform:translateY(0) scale(1,1)}}
+  #pet.drowsy-bend #pet-float{animation:petDozeBend 1s cubic-bezier(.3,.8,.4,1) both}
+  @keyframes petDozeBend{
+    0%{transform:translateY(-1px) scale(1,1)}
+    50%{transform:translateY(6px) scale(1.012,.968)}
+    100%{transform:translateY(0) scale(1,1)}}
+  #pet.drowsy-fall #pet-float{animation:petDozeFall 1s cubic-bezier(.3,.8,.4,1) both}
+  @keyframes petDozeFall{
+    0%{transform:translateY(-1px) scale(1,1)}
+    50%{transform:translateY(8px) scale(1.014,.962)}
+    100%{transform:translateY(0) scale(1,1)}}
   /* 动作帧（v4.3）：摸头 / 鼓脸 / 端碗 / 扒饭 是四张整身单帧，和八帧 sprite 同一套画风。
      动作类命中时，常规视图（含 sprite 容器 #pet-win）整体让位；二形态没有对应帧，
      所以所有规则都挂在 data-form="fish" 上，进化后自动回落到立绘。 */
-  /* 动作帧之间的切换只给 70ms：两张姿势不同的整身图交叉淡 140ms 会看到"两个她"，
-     那才是"一闪一闪"里最刺眼的一下。快的切帧 + 底下的位移动画，读起来是"动"。 */
-  .pet-act{opacity:0;transition:opacity .04s linear}
+  /* 动作帧之间的切换：v5.2.2 起改成硬切（0ms）。
+     40ms 的交叉淡在 60fps 下恰好留下 1~2 帧"两个姿势叠在一起"的胖影子 ——
+     实测连拍里这一帧的墨量比前后两张都高（10100 → 11348 → 7315），
+     人眼看就是每拍闪一下，比直接换图更扎眼。动画片本来就是硬切姿势。 */
+  .pet-act{opacity:0;transition:opacity 0s linear}
+  /* 站姿默认是 .16s 淡出。动作帧既然改成硬切，让位也得同步压到 0ms，
+     否则前 160ms 会看到"站着的她 + 动作里的她"叠成双影（连拍里墨量异常偏高那一帧）。 */
+  #pet.petting #petSvg .pet-view, #pet.petting #petSvg #pet-win,
+  #pet.annoyed #petSvg .pet-view, #pet.annoyed #petSvg #pet-win,
+  #pet.eating #petSvg .pet-view, #pet.eating #petSvg #pet-win,
+  #pet.idle-read #petSvg .pet-view, #pet.idle-read #petSvg #pet-win,
+  #pet.idle-rice #petSvg .pet-view, #pet.idle-rice #petSvg #pet-win,
+  #pet.wake-stretch #petSvg .pet-view, #pet.wake-stretch #petSvg #pet-win,
+  #pet.waking-groggy #petSvg .pet-view, #pet.waking-groggy #petSvg #pet-win{transition:opacity 0s linear}
   #pet[data-form="fish"].petting #petSvg #pet-win,
   #pet[data-form="fish"].petting #petSvg .pet-view,
   #pet[data-form="fish"].annoyed #petSvg #pet-win,
@@ -745,6 +777,7 @@
   #pet[data-form="fish"].idle-rice #petSvg .pet-view{opacity:0}
   #pet[data-form="fish"].idle-rice #petSvg #pet-win{opacity:0}
   #pet[data-form="fish"].idle-rice.rc1 #petSvg #pet-img-rice1,
+  #pet[data-form="fish"].idle-rice.rr #petSvg #pet-img-rice-reach,
   #pet[data-form="fish"].idle-rice.rc2 #petSvg #pet-img-rice2,
   #pet[data-form="fish"].idle-rice.rc3 #petSvg #pet-img-rice3{opacity:1}
   #pet[data-form="fish"].idle-rice #pet-float{animation:petRiceIdle 2.5s ease-in-out infinite;transform-origin:50% 100%}
@@ -855,8 +888,20 @@
   #pet.dozing #pet-float{animation:petDoze .9s ease-in-out forwards}
   @keyframes petDoze{0%{transform:translateY(0) scaleY(1)}62%{transform:translateY(3px) scaleY(.972)}100%{transform:translateY(2px) scaleY(.98)}}
   #pet.dozing[data-st="sleep"] #petSvg .pet-view{transition-delay:0s}
+  /* v5.2.2：一形态先躺（drowsy-fall）再入睡，睡姿图必须立刻接手。
+     原来这里统一给 340ms 延迟（为的是"站立淡出、躺姿晚一拍淡入"），
+     现在上一帧已经是躺姿，再等 340ms 就变成"人凭空消失半秒只剩影子" ——
+     连拍里 77~81 帧墨量从 10191 掉到 2198，肉眼就是黑一下。
+     二形态没有 fall 帧，仍保留延迟。 */
   #pet.dozing[data-st="sleep"][data-form="fish"] #petSvg #pet-img-sleep,
   #pet.dozing[data-st="sleep"][data-form="whale"] #petSvg #pet-whale-sleep{transition-delay:.34s}
+  #pet.dozing[data-st="sleep"][data-form="fish"] #petSvg #pet-img-sleep{transition-delay:0s;transition-duration:0s}
+  /* 躺姿图（带鲸鱼枕头）比侧倒帧画得大一圈，硬接手会"人突然变大"。
+     给它 420ms 从 .94 回到 1，读起来是"往枕头上摊开"，把这次尺寸差吃掉。 */
+  #pet.dozing[data-st="sleep"][data-form="fish"] #petSvg #pet-img-sleep{
+    animation:petSettle .42s cubic-bezier(.25,.9,.3,1) both;
+    transform-box:fill-box;transform-origin:50% 88%}
+  @keyframes petSettle{from{transform:scale(.94)}to{transform:scale(1)}}
   /* 睡眠时 #petSvg 的 transform 要能平滑过到镜像（翻身），0.5s 正好一个"翻过去" */
   #pet.sleep #petSvg{transition:transform .5s cubic-bezier(.4,.1,.5,.9),filter .3s ease}
   /* 唤醒六拍（v4.6）：0-250 抽动 / 250-1200 睁眼 / 1200-1950 坐起 / 1950-2950 揉眼 /
@@ -3542,17 +3587,18 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
 }
 
 /* ===== v5.2 跨姿态切帧落位 ==========================================
-   坐起 / 躺下 / 读书 / 电饭锅这些"换姿势"的帧，出现时从下方 7px 落到位。
-   原来只有 40ms 交叉淡、两个姿势的 rect 还不同，切换读起来像瞬移；
-   给新帧补 280ms 的位移+透明度过渡，硬切才有"落下来"的重量。
-   只挂在会换姿态的帧上，眨眼/表情这类同姿势帧不加速度，避免整只人在抖。 */
-@keyframes petFrameIn{from{transform:translateY(9px);opacity:0}55%{opacity:1}to{transform:none;opacity:1}}
-@keyframes petFrameInLow{from{transform:translateY(5px);opacity:0}60%{opacity:1}to{transform:none;opacity:1}}
+   坐起 / 躺下 / 读书 / 电饭锅这些"换姿势"的帧，出现时从下方落到位。
+
+   v5.2.1：只能动 transform，不能动 opacity（动了就有"人消失一瞬"的空档）。
+   v5.2.2：一形态的入睡链全部从这个列表里摘掉。硬切 + #pet-float 的沉坐动画
+   已经够"有重量"，再叠一个 6px 的 translateY 进场，等于每拍先掉一下再归位，
+   连拍里就是"抖一下"。二形态没有沉坐动画，保留这条补间。 */
+@keyframes petFrameIn{from{transform:translateY(6px)}to{transform:none}}
+@keyframes petFrameInLow{from{transform:translateY(3px)}to{transform:none}}
 
 /* 注意：每条都必须带 data-form 限定。这一组只管"何时播过渡"，但 animation 的
    both 会把 opacity 锁到 1 —— 少了 data-form 就会让一形态的帧在二形态下也亮起来
    （v5.2 首次提交就踩了这个坑：二形态立绘叠在 Q 版上，两套帧同时可见）。 */
-#pet[data-form="fish"].drowsy-sit #pet-img-dozesit,
 #pet[data-form="fish"].waking-sit #pet-img-sit-up,
 #pet[data-form="fish"].waking-rise #pet-img-rise,
 #pet[data-form="fish"].waking-groggy #pet-img-groggy,
@@ -3560,12 +3606,13 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
 #pet[data-form="whale"].drowsy-sit #pet-whale-dozesit,
 #pet[data-form="whale"].waking-sit #pet-whale-sit-up,
 #pet[data-form="whale"].waking-rise #pet-whale-rise,
-#pet[data-form="whale"].waking-groggy #pet-whale-groggy{animation:petFrameIn .3s cubic-bezier(.22,.9,.3,1) both}
+#pet[data-form="whale"].waking-groggy #pet-whale-groggy{animation:petFrameIn .22s cubic-bezier(.22,.9,.3,1) both}
 
 #pet[data-form="fish"].idle-read.rd1 #pet-img-read,
 #pet[data-form="fish"].idle-read.rd2 #pet-img-flip,
 #pet[data-form="whale"].idle-read.rd1 #pet-whale-read,
 #pet[data-form="whale"].idle-read.rd2 #pet-whale-flip,
 #pet[data-form="fish"].idle-rice.rc1 #pet-img-rice1,
+#pet[data-form="fish"].idle-rice.rr #pet-img-rice-reach,
 #pet[data-form="fish"].idle-rice.rc2 #pet-img-rice2,
-#pet[data-form="fish"].idle-rice.rc3 #pet-img-rice3{animation:petFrameInLow .26s cubic-bezier(.22,.9,.3,1) both}
+#pet[data-form="fish"].idle-rice.rc3 #pet-img-rice3{animation:petFrameInLow .18s cubic-bezier(.22,.9,.3,1) both}
