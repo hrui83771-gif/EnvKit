@@ -464,16 +464,30 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     if(p) p.classList.toggle('cur', aiTone === 'play');
   }
   function petSetTone(m){
-    aiTone = (m === 'play') ? 'play' : 'work';
-    petPaintTone();
+    const want = (m === 'play') ? 'play' : 'work';
+    if(want === aiTone) return;
+    /* 先存再改界面：过去是先改状态、再 fire-and-forget 一个 POST，
+       存失败（服务重启/令牌过期/磁盘满）时界面照样高亮、气泡照样承诺
+       "从现在起就这样了"，后端其实没变 —— 用户看到的就是"切了没用"。
+       现在失败就原样退回，并说清楚没存上。 */
     fetch('/api/pet/config', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ mode: aiTone })
-    }).catch(()=>{});
-    say(aiTone === 'play' ? t('行吧。从现在起，本鱼说话就这样了。') : t('切回来了。刚才那些话别当真。'));
-    // 再往 AI 对话历史里落一条（见 60-ai.js aiToneIntro）：
-    // 桌宠气泡只是给人看的，只有当它进了 messages，后面的每一轮才会照着这个口吻写。
-    if(typeof aiToneIntro === 'function') aiToneIntro(aiTone);
+      body: JSON.stringify({ mode: want })
+    }).then(r=>{
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(c=>{
+      // 以服务端回的生效值为准，而不是本地刚点的那个
+      aiTone = (c && c.mode === 'play') ? 'play' : 'work';
+      petPaintTone();
+      say(aiTone === 'play' ? t('行吧。从现在起，本鱼说话就这样了。') : t('切回来了。刚才那些话别当真。'));
+      // 再往 AI 对话历史里落一条（见 60-ai.js aiToneIntro）：
+      // 桌宠气泡只是给人看的，只有当它进了 messages，后面的每一轮才会照着这个口吻写。
+      if(typeof aiToneIntro === 'function') aiToneIntro(aiTone);
+    }).catch(()=>{
+      petPaintTone();   // 回滚高亮：没存上就不该显示已切
+      say(t('没存上，还是原来的语气。'), true);
+    });
   }
   fetch('/api/pet/config').then(r=>r.json()).then(c=>{
     aiTone = (c && c.mode === 'play') ? 'play' : 'work';

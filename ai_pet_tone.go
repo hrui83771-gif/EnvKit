@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 )
 
 // 桌宠语气模式（v4.0）：work = 说人话，play = 只换语气。
@@ -162,6 +163,59 @@ func petAIMode() string {
 	m := cfg.Pet.Mode
 	cfgMu.Unlock()
 	return normalizePetMode(m)
+}
+
+// ---- 切换实时性：尾部锚（v5.7，2026-12-06）----
+//
+// 问题（实测）：切语气后 **system 立刻换了，但回答还被历史拽着走**。
+//   · work 聊两轮 → 切 play：干净历史时是「啧，翘班宣言」，带两轮正经历史后
+//     变成「那就先不干。不想动的时候硬坐一小时…」——几乎没嘴；
+//   · play 聊两轮 → 切 work：第一句还在提「今天才吃了 6 份」，而 work 的
+//     system 里根本没有 <pet_state>，那句话只能来自历史里她自己的发言。
+// 连前端切模式时补的那条 aiToneIntro 也只救回一个自称（「…本鱼不劝你」）。
+//
+// 结论：模型对「最近几轮自己说过的话」的模仿权重高于 system。只改 system，
+// 切换要 3~5 轮才"入味"，用户读作"没实时生效"。
+//
+// 修法：切换后的前几个**新回合**，在最后一条真 user 之前插一条极短的语气锚，
+// 明确说"上面是旧格式，别模仿"。位置跟 envStateNotice 同一套原则（动态内容
+// 放在提问之前），只打断锚点之后的一小段，历史前缀照样命中。
+//
+// 为什么只在切换后打 3 次、不是每轮都打：常驻锚会让 work 模式每轮多付一次
+// 消息，而 work 的"零追加"是稳定前缀的硬约束；3 轮之后历史里已经全是新口吻，
+// 锚的边际收益归零。
+const (
+	// 锚用「正面示范」而不是「不要怎样」：实测（2026-12-06）第一版写的是
+	// "上面若是嘲讽腔/白饭就不要模仿"，结果切回 work 的第一句反而主动提起
+	// "今天白饭吃满了 6/6"——否定句把关键词推到了最近位置（白熊效应）。
+	// 现在改成给一句可直接照抄的台词样本，把关键词从指令里去干净。
+	petPlayAnchor = "（系统注入：本轮起按玩耍语气回答。示范口吻：「啧，这也能问？行吧，本鱼看一眼。」" +
+		"——先判决、句子短、一段最多两处嘴；照这个样子写。）"
+
+	petWorkAnchor = "（系统注入：本轮起按工作语气回答。示范口吻：「结论：能跑。原因：端口没被占。下一步：不用改。」" +
+		"——直说结论、自称用「我」、不抖机灵；照这个样子写。）"
+)
+
+// petToneAnchorLeft 切换后还要打几次尾部锚。0 = 不打（常态，work 也零追加）。
+var petToneAnchorLeft int32
+
+// petToneSwitchReset 记录一次真实切换：接下来 3 个新回合各打一次锚。
+func petToneSwitchReset() { atomic.StoreInt32(&petToneAnchorLeft, 3) }
+
+// petToneAnchor 取本轮该插的锚，并消耗一次额度。空串 = 本轮不插。
+//
+// 只应在「新回合的第一次请求」调用：工具续轮重复插，会把"上面是旧格式"
+// 说给模型听三遍，反而干扰。
+func petToneAnchor() string {
+	if atomic.AddInt32(&petToneAnchorLeft, -1) < 0 {
+		// 额度已是 0：减成负数没有意义（再来一次会更负），恢复后再走空路径。
+		atomic.StoreInt32(&petToneAnchorLeft, 0)
+		return ""
+	}
+	if petAIMode() == "play" {
+		return petPlayAnchor
+	}
+	return petWorkAnchor
 }
 
 // petStateDirective 玩耍模式的运行时状态（L4）：今天领了几碗饭、离进化还差多少。

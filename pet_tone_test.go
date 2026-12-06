@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -257,4 +258,55 @@ func TestTimeAnchors(t *testing.T) {
 	if strings.Contains(st, time.Now().Format("2006-01-02")) {
 		t.Fatalf("pet_state 里出现了日期时间戳，会把 system 之后的整段历史缓存打冷：%q", st)
 	}
+}
+
+// TestPetToneAnchorAfterSwitch：切换实时性靠"尾部锚"补位。
+//
+// 实测（2026-12-06）：切 play 后 system 立刻换了，但回答仍沿用历史里的正经口吻
+//（"那就先不干。不想动的时候硬坐一小时…"，几乎没嘴）；切回 work 后第一句还在
+// 提白饭——而 work 的 system 里没有 <pet_state>，那句话只能来自历史。前端的
+// aiToneIntro 也只救回一个自称。
+//
+// 三条锁：
+//  1. 没切换过（常态）一个锚都不许插 —— work 的"零追加"不能被这个功能破掉；
+//  2. 切换后前 3 个新回合各插一次，方向跟着当前模式走；
+//  3. 第 4 次起自动停 —— 常驻锚等于每轮多付消息，且会把"上面是旧格式"念第三遍。
+func TestPetToneAnchorAfterSwitch(t *testing.T) {
+	atomic.StoreInt32(&petToneAnchorLeft, 0)
+
+	// 1. 常态：work 与 play 都不插
+	for _, m := range []string{"work", "play"} {
+		withPetCfg(t, PetConfig{Mode: m})
+		if got := petToneAnchor(); got != "" {
+			t.Fatalf("%s 常态不该插锚，得到 %q", m, got)
+		}
+	}
+
+	// 2. 切到 play：三次都是玩耍示范，且必须给可照抄的台词（不给否定句）
+	withPetCfg(t, PetConfig{Mode: "play"})
+	petToneSwitchReset()
+	for i := 0; i < 3; i++ {
+		got := petToneAnchor()
+		if !strings.Contains(got, "玩耍语气") {
+			t.Fatalf("第 %d 个锚没指向玩耍：%q", i+1, got)
+		}
+		if !strings.Contains(got, "示范口吻") {
+			t.Fatalf("第 %d 个锚没给示范台词：%q", i+1, got)
+		}
+	}
+
+	// 3. 第四次起必须停
+	if got := petToneAnchor(); got != "" {
+		t.Fatalf("额度用完后还在插锚：%q", got)
+	}
+
+	// 4. 切回 work：锚必须给工程口吻的示范
+	withPetCfg(t, PetConfig{Mode: "work"})
+	petToneSwitchReset()
+	got := petToneAnchor()
+	if !strings.Contains(got, "工作语气") || !strings.Contains(got, "结论") {
+		t.Fatalf("work 锚没给工程口吻示范：%q", got)
+	}
+	// 复位，避免影响同包其它测试
+	atomic.StoreInt32(&petToneAnchorLeft, 0)
 }

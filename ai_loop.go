@@ -798,7 +798,7 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 		// 命中率只剩 system + 基线（日志里反复出现的固定 hit=9216）。
 		// 其他问句需要现状时，模型仍可调用 get_system_state / get_logs。
 		if turn == 0 && !confirmed {
-			tail := make([]aiMsg, 0, 3)
+			tail := make([]aiMsg, 0, 4)
 			if memorySnap != "" {
 				tail = append(tail, aiMsg{Role: "user", Content: memorySnap})
 			}
@@ -807,6 +807,12 @@ func aiRunLoop(ctx context.Context, w http.ResponseWriter, fl http.Flusher, msgs
 			}
 			if missionProgress != "" {
 				tail = append(tail, aiMsg{Role: "user", Content: missionProgress})
+			}
+			// 刚切过语气的前 3 个新回合：在真提问之前补一条尾部锚，明确「上面是旧格式」。
+			// 没有这条时，切 play 后的第一句仍会沿用历史里的正经口吻（实测），
+			// 切回 work 后还会继续提白饭。放在 tail 末尾：离提问最近，信号最强。
+			if a := petToneAnchor(); a != "" {
+				tail = append(tail, aiMsg{Role: "user", Content: a})
 			}
 			if len(tail) > 0 {
 				// 真实提问前插入；确认续接轮最后是工具结果，不能往中间插，

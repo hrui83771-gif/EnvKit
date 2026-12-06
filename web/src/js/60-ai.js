@@ -543,19 +543,39 @@ function aiHistSave(){
     else { localStorage.removeItem('ek-ai-hist'); }
   }catch(_){}
 }
-/* aiToneIntro(mode)：切语气时留一条"自述"在历史里。
+/* aiToneIntro(mode)：切语气时留一条"自述"在历史里，并把旧口吻的助手正文压成占位。
    为什么需要这条：系统提示里的示例离当前轮太远，模型更容易模仿**历史里真实
-   出现过的助手发言**。切模式的瞬间她说一句，之后每一轮都拿它当参照，
-   个性化不用靠每轮重新说服一遍。
-   必须同时 push 进 aiApiMessages：只要历史走过一轮，请求带的就是服务端回传的
-   真实协议历史，只写 aiMessages 的话这条根本到不了模型面前。 */
+   出现过的助手发言**。实测（2026-12-06）：只换 system + 一条自述，切 play 后
+   第一句仍然是「那就先不干。不想动的时候硬坐一小时…」，几乎没嘴；切回 work
+   后还在提「今天才吃了 6 份」——而 work 的 system 里没有 pet_state，那句只能
+   来自历史里她自己说过的话。一条自述压不住两轮旧语气，所以这里直接把旧正文
+   压短：保留前 60 字当事实，去掉语气样本。
+
+   只动 aiApiMessages（真正发给模型的那份），不动 aiMessages（屏幕上的气泡，
+   用户翻记录时不该看到被改写的历史）。工具调用消息一律不碰：tool_calls 与
+   tool 结果必须严格配对，改正文会让上游直接报协议错误。 */
+const AI_TONE_SQUASH_HEAD = 60;
+function aiToneSquash(m){
+  if(!m || m.role !== 'assistant' || m.tool_calls || m.tool_call_id) return m;
+  const s = typeof m.content === 'string' ? m.content.trim() : '';
+  if(!s || s.startsWith('（口吻已切换')) return m;
+  const head = s.replace(/\s+/g, ' ').slice(0, AI_TONE_SQUASH_HEAD);
+  return Object.assign({}, m, {content: '（口吻已切换，旧回答仅留事实：' + head + '…）'});
+}
 function aiToneIntro(mode){
   const line = mode === 'play'
     ? '啧，行吧。从现在起本鱼就这么说话——嘴上不客气，手上的活一件不少。\n看不惯就切回去，本鱼还省得费口舌。'
     : '切回来了。刚才那些别当真，干活吧。';
+  // 历史只有渲染用时（还没走过一轮），先拿它建一份 API 历史再压
+  if(!aiApiMessages.length && aiMessages.length){
+    aiApiMessages = aiMessages.map(m=>({role:m.role, content:m.content}));
+  }
+  aiApiMessages = aiApiMessages.map(aiToneSquash);
   aiAdd('ai', line, Date.now());
   aiMessages.push({role:'assistant', content: line});
-  if(aiApiMessages.length) aiApiMessages.push({role:'assistant', content: line});
+  // 必须同时进 aiApiMessages：只要历史走过一轮，请求带的就是服务端回传的
+  // 真实协议历史，只写 aiMessages 的话这条根本到不了模型面前。
+  aiApiMessages.push({role:'assistant', content: line});
   aiHistSave(); aiApiSave();
 }
 function aiHistRestore(){

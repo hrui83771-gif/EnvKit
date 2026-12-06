@@ -291,6 +291,11 @@ func handlePetConfig(w http.ResponseWriter, r *http.Request) {
 	cfgMu.Unlock()
 
 	if saved.Pet != before {
+		// 语气真的变了才打重置：同一模式重复保存（只有城市变了那种）不该
+		// 让锚白白多插三条。锚本身只影响 messages 尾部，不影响 system 前缀。
+		if normalizePetMode(saved.Pet.Mode) != normalizePetMode(before.Mode) {
+			petToneSwitchReset()
+		}
 		saveExternalConfig(saved)
 		auditNow(actUser, "pet_config", "config.json", "pet",
 			resOK, fmt.Sprintf("天气=%v 城市=%q 语气=%s", after.WeatherEnabled, after.WeatherCity, after.Mode))
