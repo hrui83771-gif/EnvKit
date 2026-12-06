@@ -246,12 +246,15 @@ func TestTimeAnchors(t *testing.T) {
 		t.Fatalf("env_state 前言没说明 at 不是现在：%q", n)
 	}
 
-	// pet_state：play 模式下也必须说清「唯一可信的现在」
+	// pet_state：**不许**再带时间戳。
+	//
+	// v5.6 之前这里要求"必须带当前时间"，理由是"唯一可信的现在"。实测证明这个位置
+	// 是错的：pet_state 拼在 system 里，system 后面紧跟整段历史，时间每跨一分钟一变，
+	// 就从这里把整段历史的前缀缓存打断（play 的 Q2 命中率 46%，同期 work 95%）。
+	// 时间由 envStateNotice 提供（在 messages 里，每轮都在 user 之前），这里反向锁住，
+	// 防止有人再加回来。
 	st := petStateDirective()
-	if !strings.Contains(st, now) {
-		t.Fatalf("pet_state 缺当前时间 %s", now)
-	}
-	if !strings.Contains(st, "唯一可信") {
-		t.Fatalf("pet_state 没把时间定成唯一基准：%q", st)
+	if strings.Contains(st, time.Now().Format("2006-01-02")) {
+		t.Fatalf("pet_state 里出现了日期时间戳，会把 system 之后的整段历史缓存打冷：%q", st)
 	}
 }
