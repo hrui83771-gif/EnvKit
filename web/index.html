@@ -14180,7 +14180,7 @@ function aiHistSave(){
    真实协议历史，只写 aiMessages 的话这条根本到不了模型面前。 */
 function aiToneIntro(mode){
   const line = mode === 'play'
-    ? '啧，行吧。从现在起本鱼说话就这样了——嘴上不客气，手上的活一件不少。\n要是不习惯，随时切回去，本鱼不稀罕。'
+    ? '啧，行吧。从现在起本鱼就这么说话——嘴上不客气，手上的活一件不少。\n看不惯就切回去，本鱼还省得费口舌。'
     : '切回来了。刚才那些别当真，干活吧。';
   aiAdd('ai', line, Date.now());
   aiMessages.push({role:'assistant', content: line});
