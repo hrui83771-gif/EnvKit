@@ -845,12 +845,14 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   requestAnimationFrame(petMotion);
   document.addEventListener('mousemove', e=>{ mouseX = e.clientX; });
 
-  /* ---------- 眨眼（v5.3） ----------
-     待机、没在走路、也没有动作类命中时才眨：2.4~6s 一次，三成概率连眨两下。
-     闭眼帧用的是 sprite 里自带的闭眼格，不是重画的 —— 重画/生成都跟 idle 的脸对不齐，
-     叠上去会像"脸上一块斑"。 */
+  /* ---------- 眨眼（v5.3，v5.2.3 起停用） ----------
+     闭眼格是 sprite 里直取的，但两格的底板差 4px：换帧时整只会轻轻弹一下，
+     2.4~6s 来一次，读起来就是"人一会儿抽一下"，不如不眨。代码留着，
+     要恢复把 PET_BLINK_ON 改回 true（或直接删掉这个 if）。
+     注意：DOM 里的 #pet-img-blink 和 .blinking 那几条 CSS 也一并保留。 */
+  const PET_BLINK_ON = false;
   (function petBlinkLoop(){
-    if(REDUCED) return;
+    if(!PET_BLINK_ON || REDUCED) return;
     const busyCls = ['petting','eating','annoyed','idle-read','idle-rice','idle-swing',
       'drowsy-yawn','drowsy-bend','drowsy-sit','drowsy-fall','waking-open','waking-sit','waking-rub','waking-rise','wake-stretch'];
     let alive = true;
@@ -1363,19 +1365,23 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
       clearTimeout(wakeT4); clearTimeout(wakeT5); clearTimeout(wakeT6);
       // 0.6s 抽动（CSS 的 8 次 × 75ms）→ 之后每拍对齐 app.css 的动画时长
+      // v5.3：睁眼之后补一拍"撑手坐起"（waking-push），原来躺着直接坐起来太利索
       wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 600);
       wakeT2 = setTimeout(()=>{
-        if(st === 'sleep'){ pet.classList.remove('waking-open'); pet.classList.add('waking-sit'); }
-      }, 2100);
+        if(st === 'sleep'){ pet.classList.remove('waking-open'); pet.classList.add('waking-push'); }
+      }, 1850);
       wakeT3 = setTimeout(()=>{
-        if(st === 'sleep'){ pet.classList.remove('waking-sit'); pet.classList.add('waking-rub'); }
-      }, 3500);
+        if(st === 'sleep'){ pet.classList.remove('waking-push'); pet.classList.add('waking-sit'); }
+      }, 3100);
       wakeT4 = setTimeout(()=>{
-        if(st === 'sleep'){ pet.classList.remove('waking-rub'); pet.classList.add('waking-rise'); }
-      }, 4900);
+        if(st === 'sleep'){ pet.classList.remove('waking-sit'); pet.classList.add('waking-rub'); }
+      }, 4350);
       wakeT5 = setTimeout(()=>{
+        if(st === 'sleep'){ pet.classList.remove('waking-rub'); pet.classList.add('waking-rise'); }
+      }, 5650);
+      wakeT6 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-rise'); finishWake(false, late); }
-      }, 6100);
+      }, 6850);
       return;
     }
     armSleep();      // 醒着时的任何交互，只把睡眠计时往后推
@@ -1386,7 +1392,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     const wasSleeping = st === 'sleep';
     if(wasSleeping){
       st = 'idle'; pet.dataset.st = 'idle';
-      pet.classList.remove('sleep','waking','waking-open','waking-sit','waking-rub','waking-rise','waking-up','dozing');
+      pet.classList.remove('sleep','waking','waking-open','waking-push','waking-sit','waking-rub','waking-rise','waking-up','dozing');
       pet.classList.add('wake-in');
       setTimeout(()=>pet.classList.remove('wake-in'), 430);
       notes(1);

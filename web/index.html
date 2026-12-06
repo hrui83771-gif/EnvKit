@@ -646,9 +646,10 @@
   #pet[data-st="sleep"] #pet-whale-back{opacity:0}
   #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
   #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
-  /* 醒来：躺→睁眼→坐起→揉眼→跪起→站好→半睁迷糊→伸懒腰。五张帧都盖在睡姿的位置上，
-     所以命中时先把 sleep 帧关掉，再开对应形态的那一拍。 */
+  /* 醒来：躺→睁眼→撑手→坐起→揉眼→跪起→站好→半睁迷糊→伸懒腰（v5.3 补了"撑手"）。
+     新帧都盖在睡姿的位置上，所以命中时先把 sleep 帧关掉，再开对应形态的那一拍。 */
   #pet[data-form="fish"].waking-open #petSvg #pet-img-sleep,
+  #pet[data-form="fish"].waking-push #petSvg #pet-img-sleep,
   #pet[data-form="fish"].waking-sit #petSvg #pet-img-sleep,
   #pet[data-form="fish"].waking-rub #petSvg #pet-img-sleep,
   #pet[data-form="fish"].waking-rise #petSvg #pet-img-sleep,
@@ -657,6 +658,7 @@
   #pet[data-form="whale"].waking-rub #petSvg #pet-whale-sleep,
   #pet[data-form="whale"].waking-rise #petSvg #pet-whale-sleep{opacity:0}
   #pet[data-form="fish"].waking-open #petSvg #pet-img-eyes,
+  #pet[data-form="fish"].waking-push #petSvg #pet-img-pushup,
   #pet[data-form="fish"].waking-sit #petSvg #pet-img-sit,
   #pet[data-form="fish"].waking-rub #petSvg #pet-img-rub,
   #pet[data-form="fish"].waking-rise #petSvg #pet-img-rise,
@@ -778,14 +780,20 @@
     0%,100%{transform:rotate(calc(-2.1deg * var(--sway,1))) translateY(0)}
     50%{transform:rotate(calc(2.1deg * var(--sway,1))) translateY(calc(-2px * var(--sway,1)))}
   }
-  /* 待机动作（v5.0）：一形态变电饭锅。三拍各 1.8s，整段 5.4s。
-     拍与拍之间整身让位、底下一记 2.5s 的呼吸，锅冒气的这一拍才不像贴上去的。 */
+  /* 待机动作（v5.0）：一形态变电饭锅。四拍各 1.5s，整段 6s。
+     拍与拍之间整身让位、底下一记 2.5s 的呼吸，锅冒气的这一拍才不像贴上去的。
+     v5.3 说明：`ri`（端锅入怀）/`ro`（放锅收手）两张素材已经做好并接在这里，
+     但暂不进拍序 —— 现有四拍里锅是"凭空出现在地上冒气"的，把她抱着锅的两帧插进去
+     顺序会变成"怀里 → 地上 → 怀里"，比现在更乱。等把锅的动线整体改成
+     "端来 → 蹲下放地上 → 开盖"，再启用这两个类。 */
   #pet[data-form="fish"].idle-rice #petSvg .pet-view{opacity:0}
   #pet[data-form="fish"].idle-rice #petSvg #pet-win{opacity:0}
+  #pet[data-form="fish"].idle-rice.ri #petSvg #pet-img-rice-in,
   #pet[data-form="fish"].idle-rice.rc1 #petSvg #pet-img-rice1,
   #pet[data-form="fish"].idle-rice.rr #petSvg #pet-img-rice-reach,
   #pet[data-form="fish"].idle-rice.rc2 #petSvg #pet-img-rice2,
-  #pet[data-form="fish"].idle-rice.rc3 #petSvg #pet-img-rice3{opacity:1}
+  #pet[data-form="fish"].idle-rice.rc3 #petSvg #pet-img-rice3,
+  #pet[data-form="fish"].idle-rice.ro #petSvg #pet-img-rice-out{opacity:1}
   #pet[data-form="fish"].idle-rice #pet-float{animation:petRiceIdle 2.5s ease-in-out infinite;transform-origin:50% 100%}
   @keyframes petRiceIdle{
     0%,100%{transform:translateY(0) scale(1)}
@@ -3618,10 +3626,12 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
 #pet[data-form="fish"].idle-read.rd2 #pet-img-flip,
 #pet[data-form="whale"].idle-read.rd1 #pet-whale-read,
 #pet[data-form="whale"].idle-read.rd2 #pet-whale-flip,
+#pet[data-form="fish"].idle-rice.ri #pet-img-rice-in,
 #pet[data-form="fish"].idle-rice.rc1 #pet-img-rice1,
 #pet[data-form="fish"].idle-rice.rr #pet-img-rice-reach,
 #pet[data-form="fish"].idle-rice.rc2 #pet-img-rice2,
-#pet[data-form="fish"].idle-rice.rc3 #pet-img-rice3{animation:petFrameInLow .18s cubic-bezier(.22,.9,.3,1) both}
+#pet[data-form="fish"].idle-rice.rc3 #pet-img-rice3,
+#pet[data-form="fish"].idle-rice.ro #pet-img-rice-out{animation:petFrameInLow .18s cubic-bezier(.22,.9,.3,1) both}
 </style>
 <link rel="stylesheet" href="/xterm/xterm.css" />
 <script>window.__EK_TOKEN__="__TOKEN__";</script>
@@ -5228,7 +5238,7 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
         <image id="pet-whale-back" class="pet-view pet-whale-v" x="36.3" y="0" width="67.4" height="210" preserveAspectRatio="none" href="/pet/whale-back.webp"/>
         <!-- 睡姿：两形态各有一张专属图，躺下比站着矮，y 已按各自高度贴底。
              一形态抱着小鲸鱼蜷成一团，二形态侧躺把长发铺开。 -->
-        <image id="pet-img-sleep" class="pet-view" x="6" y="53" width="128" height="97" preserveAspectRatio="none" href="/pet/fish-sleep.webp"/>
+        <image id="pet-img-sleep" class="pet-view" x="0" y="66" width="140" height="84" preserveAspectRatio="none" href="/pet/fish-sleep.webp"/>
         <image id="pet-whale-sleep" class="pet-view" x="2" y="42" width="136" height="168" preserveAspectRatio="none" href="/pet/whale-sleep.webp"/>
         <!-- 醒来两拍（v4.3）：睁眼还在躺、然后撑着坐起来。两张都拿现有睡姿当参考重画，
              姿势、构图、画风与 sleep 帧严丝合缝 —— 不能用姿态板那两格（那是对着"伸展躺姿"
@@ -5277,6 +5287,10 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
         <!-- 电饭锅中间拍（v5.2.1）：合掌 -> 双手半张 -> 前伸看锅 -> 开盖。
              原来合掌直接跳到前伸，手臂是"瞬移"过去的；这张补在一二拍之间。 -->
         <image id="pet-img-rice-reach" class="pet-act" x="17" y="0" width="105" height="150" preserveAspectRatio="none" href="/pet/fish-rice-reach.webp"/>
+        <!-- 电饭锅的入场 / 收尾（v5.3）：原来锅凭空出现在怀里、又凭空消失。
+             ri = 端到胸前刚放好，ro = 往前放下收手。 -->
+        <image id="pet-img-rice-in" class="pet-act" x="20" y="0" width="100" height="150" preserveAspectRatio="none" href="/pet/fish-rice-in.webp"/>
+        <image id="pet-img-rice-out" class="pet-act" x="13" y="0" width="114" height="150" preserveAspectRatio="none" href="/pet/fish-rice-out.webp"/>
         <!-- 入睡过渡（v5.1）：原来"站着"直接淡成"躺着"，中间没有动作。
              三拍补上：站着打哈欠 → 坐地上犯困 → 躺下。站着和坐着的帧都贴同一条地线
              （一形态 y+h=150，二形态 y+h=210），所以人不会在过渡里"飘"起来。
@@ -5290,6 +5304,10 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
              卡在 yawn(100%) 与 dozesit(80%)、dozesit(80%) 与 sleep 之间。 -->
         <image id="pet-img-sitdown" class="pet-act" x="20" y="20" width="99" height="130" preserveAspectRatio="none" href="/pet/fish-sitdown.webp"/>
         <image id="pet-img-liedown" class="pet-act" x="6.7" y="38" width="126.6" height="112" preserveAspectRatio="none" href="/pet/fish-liedown.webp"/>
+        <!-- 醒来链的中间姿态（v5.3）：躺 -> 撑手半坐 -> 坐起。
+             原来是"睁眼躺"直接跳"坐好"，起身那一下没有发力过程。
+             素材 125×126，与 sit-up 同一地线。 -->
+        <image id="pet-img-pushup" class="pet-act" x="0" y="0" width="140" height="150" preserveAspectRatio="none" href="/pet/fish-pushup.webp"/>
         <image id="pet-whale-yawn" class="pet-act" x="30.6" y="0" width="78.9" height="210" preserveAspectRatio="none" href="/pet/whale-yawn.webp"/>
         <image id="pet-whale-dozesit" class="pet-act" x="20.7" y="60.9" width="98.7" height="149.1" preserveAspectRatio="none" href="/pet/whale-dozesit.webp"/>
         <!-- 醒来的"清醒前一刻"（v5.1）：站好之后、伸懒腰之前，先半睁着眼揉后脑勺。
@@ -12533,12 +12551,14 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
   requestAnimationFrame(petMotion);
   document.addEventListener('mousemove', e=>{ mouseX = e.clientX; });
 
-  /* ---------- 眨眼（v5.3） ----------
-     待机、没在走路、也没有动作类命中时才眨：2.4~6s 一次，三成概率连眨两下。
-     闭眼帧用的是 sprite 里自带的闭眼格，不是重画的 —— 重画/生成都跟 idle 的脸对不齐，
-     叠上去会像"脸上一块斑"。 */
+  /* ---------- 眨眼（v5.3，v5.2.3 起停用） ----------
+     闭眼格是 sprite 里直取的，但两格的底板差 4px：换帧时整只会轻轻弹一下，
+     2.4~6s 来一次，读起来就是"人一会儿抽一下"，不如不眨。代码留着，
+     要恢复把 PET_BLINK_ON 改回 true（或直接删掉这个 if）。
+     注意：DOM 里的 #pet-img-blink 和 .blinking 那几条 CSS 也一并保留。 */
+  const PET_BLINK_ON = false;
   (function petBlinkLoop(){
-    if(REDUCED) return;
+    if(!PET_BLINK_ON || REDUCED) return;
     const busyCls = ['petting','eating','annoyed','idle-read','idle-rice','idle-swing',
       'drowsy-yawn','drowsy-bend','drowsy-sit','drowsy-fall','waking-open','waking-sit','waking-rub','waking-rise','wake-stretch'];
     let alive = true;
@@ -13051,19 +13071,23 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
       clearTimeout(wakeT); clearTimeout(wakeT2); clearTimeout(wakeT3);
       clearTimeout(wakeT4); clearTimeout(wakeT5); clearTimeout(wakeT6);
       // 0.6s 抽动（CSS 的 8 次 × 75ms）→ 之后每拍对齐 app.css 的动画时长
+      // v5.3：睁眼之后补一拍"撑手坐起"（waking-push），原来躺着直接坐起来太利索
       wakeT = setTimeout(()=>{ if(st === 'sleep') pet.classList.add('waking-open'); }, 600);
       wakeT2 = setTimeout(()=>{
-        if(st === 'sleep'){ pet.classList.remove('waking-open'); pet.classList.add('waking-sit'); }
-      }, 2100);
+        if(st === 'sleep'){ pet.classList.remove('waking-open'); pet.classList.add('waking-push'); }
+      }, 1850);
       wakeT3 = setTimeout(()=>{
-        if(st === 'sleep'){ pet.classList.remove('waking-sit'); pet.classList.add('waking-rub'); }
-      }, 3500);
+        if(st === 'sleep'){ pet.classList.remove('waking-push'); pet.classList.add('waking-sit'); }
+      }, 3100);
       wakeT4 = setTimeout(()=>{
-        if(st === 'sleep'){ pet.classList.remove('waking-rub'); pet.classList.add('waking-rise'); }
-      }, 4900);
+        if(st === 'sleep'){ pet.classList.remove('waking-sit'); pet.classList.add('waking-rub'); }
+      }, 4350);
       wakeT5 = setTimeout(()=>{
+        if(st === 'sleep'){ pet.classList.remove('waking-rub'); pet.classList.add('waking-rise'); }
+      }, 5650);
+      wakeT6 = setTimeout(()=>{
         if(st === 'sleep'){ pet.classList.remove('waking-rise'); finishWake(false, late); }
-      }, 6100);
+      }, 6850);
       return;
     }
     armSleep();      // 醒着时的任何交互，只把睡眠计时往后推
@@ -13074,7 +13098,7 @@ let petAIState = ()=>{}, petAIIdle = ()=>{}, petAskConfirm = ()=>{}, petConfirmD
     const wasSleeping = st === 'sleep';
     if(wasSleeping){
       st = 'idle'; pet.dataset.st = 'idle';
-      pet.classList.remove('sleep','waking','waking-open','waking-sit','waking-rub','waking-rise','waking-up','dozing');
+      pet.classList.remove('sleep','waking','waking-open','waking-push','waking-sit','waking-rub','waking-rise','waking-up','dozing');
       pet.classList.add('wake-in');
       setTimeout(()=>pet.classList.remove('wake-in'), 430);
       notes(1);

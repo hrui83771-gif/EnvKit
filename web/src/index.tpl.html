@@ -1610,7 +1610,7 @@
         <image id="pet-whale-back" class="pet-view pet-whale-v" x="36.3" y="0" width="67.4" height="210" preserveAspectRatio="none" href="/pet/whale-back.webp"/>
         <!-- 睡姿：两形态各有一张专属图，躺下比站着矮，y 已按各自高度贴底。
              一形态抱着小鲸鱼蜷成一团，二形态侧躺把长发铺开。 -->
-        <image id="pet-img-sleep" class="pet-view" x="6" y="53" width="128" height="97" preserveAspectRatio="none" href="/pet/fish-sleep.webp"/>
+        <image id="pet-img-sleep" class="pet-view" x="0" y="66" width="140" height="84" preserveAspectRatio="none" href="/pet/fish-sleep.webp"/>
         <image id="pet-whale-sleep" class="pet-view" x="2" y="42" width="136" height="168" preserveAspectRatio="none" href="/pet/whale-sleep.webp"/>
         <!-- 醒来两拍（v4.3）：睁眼还在躺、然后撑着坐起来。两张都拿现有睡姿当参考重画，
              姿势、构图、画风与 sleep 帧严丝合缝 —— 不能用姿态板那两格（那是对着"伸展躺姿"
@@ -1659,6 +1659,10 @@
         <!-- 电饭锅中间拍（v5.2.1）：合掌 -> 双手半张 -> 前伸看锅 -> 开盖。
              原来合掌直接跳到前伸，手臂是"瞬移"过去的；这张补在一二拍之间。 -->
         <image id="pet-img-rice-reach" class="pet-act" x="17" y="0" width="105" height="150" preserveAspectRatio="none" href="/pet/fish-rice-reach.webp"/>
+        <!-- 电饭锅的入场 / 收尾（v5.3）：原来锅凭空出现在怀里、又凭空消失。
+             ri = 端到胸前刚放好，ro = 往前放下收手。 -->
+        <image id="pet-img-rice-in" class="pet-act" x="20" y="0" width="100" height="150" preserveAspectRatio="none" href="/pet/fish-rice-in.webp"/>
+        <image id="pet-img-rice-out" class="pet-act" x="13" y="0" width="114" height="150" preserveAspectRatio="none" href="/pet/fish-rice-out.webp"/>
         <!-- 入睡过渡（v5.1）：原来"站着"直接淡成"躺着"，中间没有动作。
              三拍补上：站着打哈欠 → 坐地上犯困 → 躺下。站着和坐着的帧都贴同一条地线
              （一形态 y+h=150，二形态 y+h=210），所以人不会在过渡里"飘"起来。
@@ -1672,6 +1676,10 @@
              卡在 yawn(100%) 与 dozesit(80%)、dozesit(80%) 与 sleep 之间。 -->
         <image id="pet-img-sitdown" class="pet-act" x="20" y="20" width="99" height="130" preserveAspectRatio="none" href="/pet/fish-sitdown.webp"/>
         <image id="pet-img-liedown" class="pet-act" x="6.7" y="38" width="126.6" height="112" preserveAspectRatio="none" href="/pet/fish-liedown.webp"/>
+        <!-- 醒来链的中间姿态（v5.3）：躺 -> 撑手半坐 -> 坐起。
+             原来是"睁眼躺"直接跳"坐好"，起身那一下没有发力过程。
+             素材 125×126，与 sit-up 同一地线。 -->
+        <image id="pet-img-pushup" class="pet-act" x="0" y="0" width="140" height="150" preserveAspectRatio="none" href="/pet/fish-pushup.webp"/>
         <image id="pet-whale-yawn" class="pet-act" x="30.6" y="0" width="78.9" height="210" preserveAspectRatio="none" href="/pet/whale-yawn.webp"/>
         <image id="pet-whale-dozesit" class="pet-act" x="20.7" y="60.9" width="98.7" height="149.1" preserveAspectRatio="none" href="/pet/whale-dozesit.webp"/>
         <!-- 醒来的"清醒前一刻"（v5.1）：站好之后、伸懒腰之前，先半睁着眼揉后脑勺。

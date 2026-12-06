@@ -640,9 +640,10 @@
   #pet[data-st="sleep"] #pet-whale-back{opacity:0}
   #pet[data-st="sleep"][data-form="fish"] #pet-img-sleep{opacity:1}
   #pet[data-st="sleep"][data-form="whale"] #pet-whale-sleep{opacity:1}
-  /* 醒来：躺→睁眼→坐起→揉眼→跪起→站好→半睁迷糊→伸懒腰。五张帧都盖在睡姿的位置上，
-     所以命中时先把 sleep 帧关掉，再开对应形态的那一拍。 */
+  /* 醒来：躺→睁眼→撑手→坐起→揉眼→跪起→站好→半睁迷糊→伸懒腰（v5.3 补了"撑手"）。
+     新帧都盖在睡姿的位置上，所以命中时先把 sleep 帧关掉，再开对应形态的那一拍。 */
   #pet[data-form="fish"].waking-open #petSvg #pet-img-sleep,
+  #pet[data-form="fish"].waking-push #petSvg #pet-img-sleep,
   #pet[data-form="fish"].waking-sit #petSvg #pet-img-sleep,
   #pet[data-form="fish"].waking-rub #petSvg #pet-img-sleep,
   #pet[data-form="fish"].waking-rise #petSvg #pet-img-sleep,
@@ -651,6 +652,7 @@
   #pet[data-form="whale"].waking-rub #petSvg #pet-whale-sleep,
   #pet[data-form="whale"].waking-rise #petSvg #pet-whale-sleep{opacity:0}
   #pet[data-form="fish"].waking-open #petSvg #pet-img-eyes,
+  #pet[data-form="fish"].waking-push #petSvg #pet-img-pushup,
   #pet[data-form="fish"].waking-sit #petSvg #pet-img-sit,
   #pet[data-form="fish"].waking-rub #petSvg #pet-img-rub,
   #pet[data-form="fish"].waking-rise #petSvg #pet-img-rise,
@@ -772,14 +774,20 @@
     0%,100%{transform:rotate(calc(-2.1deg * var(--sway,1))) translateY(0)}
     50%{transform:rotate(calc(2.1deg * var(--sway,1))) translateY(calc(-2px * var(--sway,1)))}
   }
-  /* 待机动作（v5.0）：一形态变电饭锅。三拍各 1.8s，整段 5.4s。
-     拍与拍之间整身让位、底下一记 2.5s 的呼吸，锅冒气的这一拍才不像贴上去的。 */
+  /* 待机动作（v5.0）：一形态变电饭锅。四拍各 1.5s，整段 6s。
+     拍与拍之间整身让位、底下一记 2.5s 的呼吸，锅冒气的这一拍才不像贴上去的。
+     v5.3 说明：`ri`（端锅入怀）/`ro`（放锅收手）两张素材已经做好并接在这里，
+     但暂不进拍序 —— 现有四拍里锅是"凭空出现在地上冒气"的，把她抱着锅的两帧插进去
+     顺序会变成"怀里 → 地上 → 怀里"，比现在更乱。等把锅的动线整体改成
+     "端来 → 蹲下放地上 → 开盖"，再启用这两个类。 */
   #pet[data-form="fish"].idle-rice #petSvg .pet-view{opacity:0}
   #pet[data-form="fish"].idle-rice #petSvg #pet-win{opacity:0}
+  #pet[data-form="fish"].idle-rice.ri #petSvg #pet-img-rice-in,
   #pet[data-form="fish"].idle-rice.rc1 #petSvg #pet-img-rice1,
   #pet[data-form="fish"].idle-rice.rr #petSvg #pet-img-rice-reach,
   #pet[data-form="fish"].idle-rice.rc2 #petSvg #pet-img-rice2,
-  #pet[data-form="fish"].idle-rice.rc3 #petSvg #pet-img-rice3{opacity:1}
+  #pet[data-form="fish"].idle-rice.rc3 #petSvg #pet-img-rice3,
+  #pet[data-form="fish"].idle-rice.ro #petSvg #pet-img-rice-out{opacity:1}
   #pet[data-form="fish"].idle-rice #pet-float{animation:petRiceIdle 2.5s ease-in-out infinite;transform-origin:50% 100%}
   @keyframes petRiceIdle{
     0%,100%{transform:translateY(0) scale(1)}
@@ -3612,7 +3620,9 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
 #pet[data-form="fish"].idle-read.rd2 #pet-img-flip,
 #pet[data-form="whale"].idle-read.rd1 #pet-whale-read,
 #pet[data-form="whale"].idle-read.rd2 #pet-whale-flip,
+#pet[data-form="fish"].idle-rice.ri #pet-img-rice-in,
 #pet[data-form="fish"].idle-rice.rc1 #pet-img-rice1,
 #pet[data-form="fish"].idle-rice.rr #pet-img-rice-reach,
 #pet[data-form="fish"].idle-rice.rc2 #pet-img-rice2,
-#pet[data-form="fish"].idle-rice.rc3 #pet-img-rice3{animation:petFrameInLow .18s cubic-bezier(.22,.9,.3,1) both}
+#pet[data-form="fish"].idle-rice.rc3 #pet-img-rice3,
+#pet[data-form="fish"].idle-rice.ro #pet-img-rice-out{animation:petFrameInLow .18s cubic-bezier(.22,.9,.3,1) both}
