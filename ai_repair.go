@@ -73,13 +73,13 @@ func aiRepairUserText(msgs []aiMsg) string {
 // 不能每轮按“最后一条 user”重算——工具结果也是 user 角色，会让后缀忽有忽无，
 // 那样反而是每轮换开头，把缓存打散。
 //
-// 拼接顺序固定：L0 基础提示 → L1 语气 → 恢复指令 → L4 运行时状态 → 语言指令。
+// 拼接顺序固定：L0 基础提示 → L1 语气 → L2 人设 → 恢复指令 → L4 运行时状态 → 语言指令。
 // work 模式下第一段之后什么都不加，和 v3.9 的字节完全一致（有测试锁）。
 func aiSystemPromptForTurn(repair bool, lang string) string {
 	mode := petAIMode()
 	p := aiSystemPrompt
 	if mode == "play" {
-		p += aiPetPlayTone
+		p += aiPetPlayTone + aiPetPersona
 	}
 	if repair {
 		p += "\n" + aiRepairDirective

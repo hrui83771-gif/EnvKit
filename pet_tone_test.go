@@ -61,6 +61,44 @@ func TestPetTonePlayAppends(t *testing.T) {
 	}
 }
 
+// TestPetPersonaLayer：人设层（L2）必须紧跟语气层，且 work 模式一个字节都不带。
+//
+// 为什么要单独锁：这一段是「她知道自己是谁」的唯一来源。丢了它，语气还在、人没了 ——
+// 被问「你是谁 / 长什么样 / 为什么叫大肥鱼」时会退回「我是一个 AI 助手」。
+func TestPetPersonaLayer(t *testing.T) {
+	withPetCfg(t, PetConfig{Mode: "play"})
+	got := aiSystemPromptForTurn(false, "zh")
+
+	if !strings.Contains(got, aiPetPersona) {
+		t.Fatal("play 模式缺人设层")
+	}
+	// 顺序：语气 → 人设 → 状态。人设必须在状态块之前，否则会被状态块的数字挤到末尾
+	if i, j := strings.Index(got, aiPetPlayTone), strings.Index(got, aiPetPersona); i < 0 || j < 0 || i > j {
+		t.Fatalf("人设层应紧跟语气层（tone=%d persona=%d）", i, j)
+	}
+	if k := strings.Index(got, "<pet_state>"); k < 0 || k < strings.Index(got, aiPetPersona) {
+		t.Fatalf("人设层应在状态块之前（persona=%d state=%d）", strings.Index(got, aiPetPersona), k)
+	}
+	// 恢复轮同样带人设
+	if !strings.Contains(aiSystemPromptForTurn(true, "zh"), aiPetPersona) {
+		t.Fatal("恢复轮丢了人设层")
+	}
+
+	// 三条核心设定必须真的落在文本里：外号的来历、外观、养成线。
+	// 不锁具体字句，只锁"这几件事有没有告诉她"。
+	for _, want := range []string{"我不是大肥鱼", "鲸尾", "白饭"} {
+		if !strings.Contains(aiPetPersona, want) {
+			t.Fatalf("人设层缺关键设定 %q", want)
+		}
+	}
+
+	// work 模式绝对不能带：全量用户的稳定前缀 + 不换人格
+	withPetCfg(t, PetConfig{})
+	if strings.Contains(aiSystemPromptForTurn(false, "zh"), aiPetPersona) {
+		t.Fatal("work 模式不该带人设层")
+	}
+}
+
 func TestPetToneToolsUnchanged(t *testing.T) {
 	withPetCfg(t, PetConfig{})
 	work, err1 := json.Marshal(aiToolDefsForTurn(false))
