@@ -648,6 +648,7 @@
   #pet[data-form="fish"].waking-rub #petSvg #pet-img-sleep,
   #pet[data-form="fish"].waking-rise #petSvg #pet-img-sleep,
   #pet[data-form="whale"].waking-open #petSvg #pet-whale-sleep,
+  #pet[data-form="whale"].waking-push #petSvg #pet-whale-sleep,
   #pet[data-form="whale"].waking-sit #petSvg #pet-whale-sleep,
   #pet[data-form="whale"].waking-rub #petSvg #pet-whale-sleep,
   #pet[data-form="whale"].waking-rise #petSvg #pet-whale-sleep{opacity:0}
@@ -657,6 +658,7 @@
   #pet[data-form="fish"].waking-rub #petSvg #pet-img-rub,
   #pet[data-form="fish"].waking-rise #petSvg #pet-img-rise,
   #pet[data-form="whale"].waking-open #petSvg #pet-whale-eyes,
+  #pet[data-form="whale"].waking-push #petSvg #pet-whale-push,
   #pet[data-form="whale"].waking-sit #petSvg #pet-whale-sit,
   #pet[data-form="whale"].waking-rub #petSvg #pet-whale-rub,
   #pet[data-form="whale"].waking-rise #petSvg #pet-whale-rise{opacity:1}
@@ -689,9 +691,11 @@
   #pet[data-form="fish"].drowsy-yawn #petSvg #pet-img-yawn,
   #pet[data-form="whale"].drowsy-yawn #petSvg #pet-whale-yawn,
   #pet[data-form="fish"].drowsy-bend #petSvg #pet-img-sitdown,
+  #pet[data-form="whale"].drowsy-bend #petSvg #pet-whale-bend,
   #pet[data-form="fish"].drowsy-sit #petSvg #pet-img-dozesit,
   #pet[data-form="whale"].drowsy-sit #petSvg #pet-whale-dozesit,
-  #pet[data-form="fish"].drowsy-fall #petSvg #pet-img-liedown{opacity:1;transition:opacity 0s linear}
+  #pet[data-form="fish"].drowsy-fall #petSvg #pet-img-liedown,
+  #pet[data-form="whale"].drowsy-fall #petSvg #pet-whale-fall{opacity:1;transition:opacity 0s linear}
   /* 打哈欠：身体微微后仰、往下沉一点，配合"捂嘴仰头"那张图 */
   #pet.drowsy-yawn #pet-float{animation:petYawn 1.4s ease-in-out both}
   @keyframes petYawn{
@@ -3612,6 +3616,9 @@ body[data-theme="dark"] .rice-wrap{background:rgba(8,11,16,.6)}
 #pet[data-form="fish"].waking-groggy #pet-img-groggy,
 #pet[data-form="fish"].wake-stretch #pet-img-stretch,
 #pet[data-form="whale"].drowsy-sit #pet-whale-dozesit,
+#pet[data-form="whale"].drowsy-bend #pet-whale-bend,
+#pet[data-form="whale"].drowsy-fall #pet-whale-fall,
+#pet[data-form="whale"].waking-push #pet-whale-push,
 #pet[data-form="whale"].waking-sit #pet-whale-sit-up,
 #pet[data-form="whale"].waking-rise #pet-whale-rise,
 #pet[data-form="whale"].waking-groggy #pet-whale-groggy{animation:petFrameIn .22s cubic-bezier(.22,.9,.3,1) both}
